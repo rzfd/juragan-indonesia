@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-29 (Fase 2 selesai). Dokumen ini adalah titik resume
 |---|---|---|
 | 0 | Audit baseline: build/test, bug, feature checklist | ✅ SELESAI (471abd0) |
 | 1 | Fondasi TypeScript/Vite/fullscreen/save compatibility | ✅ SELESAI (560fd34) |
-| 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (commit ini) |
+| 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (9a3a057) |
 | 3 | Living world (traffic, pejalan, cuaca, operasi) | ⬜ BELUM |
 | 4 | HUD/navigasi/minimap/panel kontekstual | ⬜ BELUM |
 | 5 | Konstruksi/ekonomi/produksi/logistik/idle | ⬜ BELUM |
@@ -42,7 +42,7 @@ Dikerjakan (satu tugas sesuai rencana fase 1 di ROADMAP): pipeline Vite+TypeScri
 
 ## Fase 2 — renderer dunia PixiJS v8 berdampingan (selesai)
 
-Dikerjakan (satu tugas sesuai rencana fase 2 di ROADMAP): renderer kota PixiJS yang membaca model dunia murni dari `src/ts` (satu sumber dengan legacy), atlas dari sprite eksisting, kamera pixi-viewport, depth-sort i+j, seleksi bangunan — tampil berdampingan dengan SVG legacy yang tetap hidup. Diverifikasi di tiga lapis: model murni (node), paritas markup legacy (jsdom), dan browser nyata WebGL (Playwright/chromium).
+Commit `9a3a057` (terpush). Dikerjakan (satu tugas sesuai rencana fase 2 di ROADMAP): renderer kota PixiJS yang membaca model dunia murni dari `src/ts` (satu sumber dengan legacy), atlas dari sprite eksisting, kamera pixi-viewport, depth-sort i+j, seleksi bangunan — tampil berdampingan dengan SVG legacy yang tetap hidup. Diverifikasi di tiga lapis: model murni (node), paritas markup legacy (jsdom), dan browser nyata WebGL (Playwright/chromium).
 
 - **`src/ts/world.ts` (murni, tanpa DOM/Pixi)**: grid isometrik 8×8 (`GRID/TW/TH/OX/OY`, `isRoad`, `tpos`, invers `tileFromPoint`), okupansi/tileOk/freeTile, dekorasi seeded (`hsh`), `SPRW`/`BIMG`, cuaca `weatherOf`/`raining` + tint `cityLight`, `buildCityScene()` → `CitySceneModel` (64 petak + daftar sprite gabungan TERURUT z naik = depth-sort i+j dengan offset entitas +.5/pohon +.2/lampu +.1), `pickAt()` seleksi. Rumus disalin EKSAK dari `src/v2.js` — paritas diuji, bukan diasumsikan.
 - **Atlas**: `tools/build_atlas.py` (PIL, `.venv`) mem-pack 30 sprite yang SAMA dengan `tools/build_assets.py` (crop bbox + lebar maks identik — tanpa upscale) → `build/atlas-v3/atlas.png` (1024×1174) + `atlas.json` format spritesheet Pixi v8. Disalin Vite via `publicDir` → `dist-v3/`.
@@ -67,6 +67,7 @@ Dikerjakan (satu tugas sesuai rencana fase 2 di ROADMAP): renderer kota PixiJS y
 - Pipeline v3: `npm run typecheck` PASS (strict); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame; `npm run build:vite` → `dist-v3/` hijau (2.3 MB, termasuk atlas 1.5 MB + chunk Pixi).
 - `npm test` (smoke + balance + save + world): PASS semua, ±30 detik. `node tests/world-browser.test.js`: PASS 7/7 di chromium headless.
 - Angka balance identik dengan fase 0/1 — lihat `docs/TEST-RESULTS.md`.
+- Commit fase 2: `9a3a057` "Phase 2: PixiJS v8 world renderer, atlas, camera, depth-sort, selection" (terpush ke origin/feat/living-world-v3).
 
 ## Aksi berikutnya (satu tugas)
 
