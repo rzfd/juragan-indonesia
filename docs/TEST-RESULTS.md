@@ -45,7 +45,7 @@ Aksi bangunan murni (`src/ts/manage.ts`) dibundel esbuild in-memory; angka acuan
 - **M10 urutan nyata** (1): upgrade→promo→porsi beruntun → capex 132 jt vs exp 4.102.200 **tetap terpisah**, `total.exp` naik tepat 4.102.200.
 - **E1 penjaga arsitektur** (1): `upgradeBiz/upgradeAsset/promoBiz/buyPorsi/togglePause/setRecipe/shiftTarget/toggleAutoBuy/porsiPrice` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:world:browser — PASS (61 cek: 7 fase 2 + 6 fase 3 + 14 fase 4 + 10 fase 5.1 + 16 fase 5.2 + W37 penutup)
+## test:world:browser — PASS (61 baris check: W1–W43; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 

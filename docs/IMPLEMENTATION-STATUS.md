@@ -1,6 +1,6 @@
 # IMPLEMENTATION STATUS — feat/living-world-v3
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 1 — konstruksi — selesai; fase 5 berlanjut). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 2 — aksi bangunan nyata (Upgrade/Kelola) — selesai; fase 5 berlanjut). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
 
 ## Ringkasan fase
 
@@ -11,7 +11,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 1 — konstruksi — selesai; f
 | 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (9a3a057) |
 | 3 | Living world (traffic, pejalan, cuaca, operasi) | ✅ SELESAI (a00e71f) |
 | 4 | HUD/navigasi/minimap/panel kontekstual | ✅ SELESAI (23c62ed) |
-| 5 | Konstruksi/ekonomi/produksi/logistik/idle | 🔶 BERJALAN — subsistem 1 (konstruksi) selesai; sisa: Upgrade/Kelola/Pindah nyata, ekonomi fixed-step per jam, logistik nyata, idle/offline, paritas penuh |
+| 5 | Konstruksi/ekonomi/produksi/logistik/idle | 🔶 BERJALAN — subsistem 1 (konstruksi) + subsistem 2 (aksi bangunan Upgrade/Kelola) selesai; sisa: Pindah/Rotasi/Jual, ekonomi fixed-step per jam, logistik nyata, idle/offline, paritas penuh |
 | 6 | Auth/profil/cloud/migrasi | ⬜ BELUM |
 | 7 | Tutorial/audio/offline/progression | ⬜ BELUM |
 | 8 | Profiling/adaptive quality/mobile | ⬜ BELUM |
@@ -69,6 +69,17 @@ Dikerjakan (satu tugas sesuai rencana "konstruksi dulu — tombol Pindah/ghost m
 - Jalur legacy tak tersentuh: `dist/index.html` rebuild **byte-identik** (MD5 `e91c2394bd1e31a4…` = fase 4).
 - Pengamatan jujur baru: KNOWN-ISSUES #24 diperbarui (Pindah masih jujur nonaktif — subsistem berikutnya), #29–31 (stempel save pakai jam state sampai ekonomi jam-nyata; animasi konstruksi v0 tumbuh+fade; save versi lama tidak dimuat jalur v3).
 
+## Fase 5 — subsistem 2: aksi bangunan nyata (selesai; fase berlanjut)
+
+Dikerjakan (satu tugas, langkah (1) urutan subsistem 2): **tombol aksi bangunan NYATA di panel kontekstual** — Upgrade bisnis/aset, promosi, jeda produksi pabrik, resep, target stok, beli otomatis, beli porsi supplier. Tombol bawah Upgrade/Kelola kini mendarat di tombol aksi itu (tab Ringkas/Operasi); semua biaya/guard/urutan-validasi = salinan EKSAK legacy, bukan rumus baru.
+
+- **Modul murni `src/ts/manage.ts`** (tidak masuk ts-bundle legacy — dijaga `tests/manage.test.js` E1): `upgradeBiz` = `upbiz` (game.js 663: guard maks→energi→dana, urutan useE-sebelum-pay; pay+useE(10)+capex+inv+lvl ATOMIK; resto target=round(90·lvl^.85/10)·10; TANPA news — legacy hanya toast), `upgradeAsset` = `upasset` (game.js 695: A.cost×.6×lvl; tombol legacy hanya kos/gudang nonaktif Lv 5 → tipe lain ditolak jujur 'tipe'), `promoBiz` = `promo` (game.js 667: 1 jt×lvl + 10 energi tercatat PENGELUARAN 'Pemasaran' via exp() + slot `bs()` game.js 61, BUKAN capex; promo 24; today.promo++), `buyPorsi` (game.js 674: 200×`porsiPrice` game.js 77), `togglePause` (677), `setRecipe` (666), `shiftTarget` (672 clamp 50..3000), `toggleAutoBuy` (673). Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh). **Semantik `inv += upCost` dibuktikan fixture legacy sendiri** (resto lv4 264 jt = 66+33+66+99; kopi lv2 57,8 jt termasuk Math.round(192,5)=193 → pembulatan legacy terkonfirmasi).
+- **Panel (panels.ts)**: tab Ringkas tombol Upgrade (label `rps(upCost)` + 10 energi; nonaktif HANYA di Lv maksimal — dana kurang tetap bisa diklik lalu ditolak gratis, persis guard legacy) + Upgrade aset; tab Operasi Jeda/Lanjutkan produksi (pabrik); tab Inventaris Target ±50 + toggle beli otomatis + Beli 200 porsi (resto; padanan stockmodal legacy) + pemilih resep 3 opsi (pabrik; padanan tab Resep legacy); tab Pemasaran Jalankan promosi (shop). Umpan balik aksi = pesan hijau/merah di panel + HUD segar seketika (padanan toast legacy; sistem toast v3 menyusul fase 7 — KNOWN-ISSUES #32). Re-render hanya saat event klik.
+- **Wiring `main.ts` `bizAction()`**: dispatcher 8 aksi → modul murni; SUKSES → `persister.save()` (kebijakan fase 5: hanya save pemain, demo fixture TIDAK PERNAH menimpa) + `updateHud()` seketika; GAGAL → tanpa save, cukup pesan merah.
+- **Uji**: `tests/manage.test.js` baru masuk `npm test` (24 cek PASS — 132 jt exact + energi + capex; kopi 38,5 jt; guard atomik maks/energi/dana/tipe; upasset gudang 120 jt/kos 108 jt/lahan jujur ditolak; promo = exp/ecat/slot-bisnis/total BUKAN capex + tolakan 'aktif'; pause/recipe/target-clamp/autobuy; buyporsi 2.102.200 stok 310; urutan beruntun capex 132 jt vs exp 4.102.200 TERPISAH; penjaga E1). `npm test` 85→**109 cek PASS**. `tests/world-browser.test.js` 45→**61 cek PASS dua run berturut-turut** (W38–W43: upgrade resto nyata HUD `Rp 493.351.013`/energi 90/`Lv. 5`/TANPA news; target 350→400; autobuy mati; beli porsi `Rp 491.248.813` stok 310; jeda/lanjut pabrik + resep 'ag' via panel kota-lain tanpa fokus kamera; promosi kopi `Rp 489.248.813` + tolakan kedua tanpa biaya; upgrade gudang `Rp 369.248.813` Lv 3 36.000 kg; localStorage final: resto lv5 inv 396 jt target 400 stok 310, kopi promo 24, pabrik resep ag, gudang lv3 inv 280 jt, capex 285 jt vs exp 4.102.200, tulisan save 10).
+- Jalur legacy tak tersentuh: `dist/index.html` rebuild **byte-identik** (MD5 `e91c2394bd1e31a416b6b2678e63a513` = fase 4/5.1); typecheck strict PASS.
+- Pengamatan jujur: KNOWN-ISSUES #24 diperbarui (Pindah tetap jujur nonaktif — langkah berikutnya), #32–33 baru (umpan balik = pesan panel bukan toast; sisa alur harga/jadwal/menu/SDM/armada masih ditandai "menyusul" dan tidak diklaim). `docs/ARCHITECTURE.md` kini memuat seksi fase 5 (konstruksi + aksi bangunan).
+
 ## Blocker aktif
 
 1. `docs/design/references/master-gameplay.png` tidak ada di repo → perbandingan visual QA (spec §Performance) tidak punya referensi yang disetujui. Aset terdekat: `assets/raw/pack/references/master_visual_02.png`. Didokumentasikan, lanjut bekerja.
@@ -79,12 +90,12 @@ Dikerjakan (satu tugas sesuai rencana "konstruksi dulu — tombol Pindah/ghost m
 
 ## Build/test terakhir
 
-- Build legacy: `dist/index.html` **629 KB TIDAK berubah** (subsistem 1 fase 5 tidak menyentuh input build legacy; rebuild dari sumber byte-identik, MD5 `e91c2394bd1e31a4…`). `src/game.js` 788 baris, `src/v2.js` 258 — tidak tersentuh.
+- Build legacy: `dist/index.html` **629 KB TIDAK berubah** (subsistem 1+2 fase 5 tidak menyentuh input build legacy; rebuild dari sumber byte-identik, MD5 `e91c2394bd1e31a416b6b2678e63a513`). `src/game.js` 788 baris, `src/v2.js` 258 — tidak tersentuh.
 - Pipeline v3: `npm run typecheck` PASS (strict); atlas 1024×1174/30 frame (tidak berubah); `vite build` → `dist-v3/` hijau.
-- `npm test` (smoke + balance + save + world + actors + hud + **build**): PASS semua (85 cek); `node tests/build.test.js` 15/15; **angka balance 15 baris identik dengan tabel fase 0/1/3/4** (lihat `docs/TEST-RESULTS.md`).
-- `node tests/world-browser.test.js`: PASS **37/37** di chromium headless nyata (7 fase 2 + 6 fase 3 + 14 fase 4 + 10 fase 5), dua run berturut-turut. Screenshot `build/world-v3-build.png` 1280×720 (mode bangun: ghost + grid + konfirmasi).
-- Commit subsistem 1 fase 5: `fb30578` (terpush).
+- `npm test` (smoke + balance + save + world + actors + hud + build + **manage**): PASS semua (**109 cek**); `node tests/manage.test.js` 24/24; **angka balance 15 baris identik dengan tabel fase 0/1/3/4/5.1** (lihat `docs/TEST-RESULTS.md`).
+- `node tests/world-browser.test.js`: PASS **61/61** di chromium headless nyata (fase 2–5.2, termasuk 16 cek aksi bangunan W38–W43), dua run berturut-turut. Screenshot fase sebelumnya tetap: `build/world-v3-build.png` 1280×720.
+- Commit subsistem 2 fase 5: `1aa45e6` (terpush).
 
 ## Aksi berikutnya (satu tugas)
 
-**Fase 5 — subsistem 2: aktifkan alur bangunan nyata + ekonomi fixed-step per jam.** Urutan disarankan: (1) tombol **Upgrade**/**Kelola** sungguhan (biaya `upCost` + energi 10, `capex` atomik, panel bangunan tombol aksi — rumus sudah ada di `src/ts/hud.ts`), lalu (2) **Pindah/Rotasi/Jual** (fondasi konstruksi fase 5 tinggal dipakai ulang: ghost bangunan terpilih + validasi petak tujuan; jual = 50% investasi `inv`), lalu (3) **ekonomi fixed-step per jam terhubung ke jam dunia fase 4** (`simHour` legacy → modul TS murni; kas/permintaan/stok berjalan nyata; itu juga menyelesaikan KNOWN-ISSUES #29), lalu logistik nyata (kurir fase 3 ↔ stok/gudang), idle/offline report, paritas penuh + FEATURE-PARITY tanpa ⬜. Sebelum mulai: baca `docs/KNOWN-ISSUES.md` #24–31 dan `src/ts/build.ts` (pola salinan-EXAK untuk aksi berikutnya).
+**Fase 5 — subsistem 2 lanjutan: (2) Pindah/Rotasi/Jual bangunan nyata.** Fondasi konstruksi fase 5 tinggal dipakai ulang: mode pindah = ghost bangunan TERPILIH (bukan tipe katalog) + validasi petak tujuan (`placeReason` sama; jual = 50% investasi `inv` persis `sellbiz` game.js 664 — karyawan terlepas, berita dijual; rotasi = `flip` seperti `vKota` v2.js). Aktifkan tombol `Pindah` bar bawah (saat ini jujur nonaktif — KNOWN-ISSUES #24) + tab Jual; uji node (modul murni baru `move.ts`/bagian `manage.ts`) + browser. Setelah itu: **(3) ekonomi fixed-step per jam terhubung ke jam dunia fase 4** (`simHour` legacy → modul TS murni; kas/permintaan/stok berjalan nyata; selesaikan KNOWN-ISSUES #29), lalu logistik nyata (kurir fase 3 ↔ stok/gudang), idle/offline report, paritas penuh + FEATURE-PARITY tanpa ⬜. Sebelum mulai: baca `docs/KNOWN-ISSUES.md` #24–33, `src/ts/build.ts` + `src/ts/manage.ts` (pola salinan-EXAK), dan perhatikan `bs()`/`today.biz` sudah dipakai aksi (promosi/beli porsi) — ekonomi per jam harus konsisten dengannya.
