@@ -1,18 +1,44 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-29 (Fase 3 — living world). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 4 — HUD/rail/minimap/panel + bersih-bersih legacy). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
 - Node v20.18.2, jsdom ^24, typescript ^5.9, vite ^6.4, esbuild ^0.25, **pixi.js 8.23.0 + pixi-viewport 7.0.3 (runtime), playwright 1.65.1 (devDep)** via `npm install`, `package-lock.json` dikomit. Browser Playwright chromium sudah ada di cache mesin (`~/.cache/ms-playwright`).
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
-- Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10.9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (656 KB, mandiri). **Fase 2: rebuild dari sumber reproduksi `dist/index.html` byte-identik (0 diff) — jalur legacy tak tersentuh.**
-- Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau (2,3 MB total termasuk atlas).
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + **`test:actors`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
+- Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + **`test:hud`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+
+## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
+
+Modul murni dibundel esbuild in-memory (pola `world.test.js`), dicek terhadap nilai legacy yang dihitung terlebih dahulu — bukan salinan rumus di test (tidak melingkar):
+
+- **A format & rumus tampilan** (7): `rp(658.351.012,92)`=`Rp 658.351.013` (id-ID); `rps` batas legacy `≥1e8→toFixed(0)` (`-Rp 400 jt`, `-Rp 40,0 jt`); `need(31)`=26.060; `partOfDay`/`tierOf(31)`=`Manajer Pemula`; suhu fixture hari 62/wseed 1864: jam 0 **33°C cerah**, jam 12 **22°C hujan** (rumus `tempAt` v2.js asli); `upCost(x1)`=Rp 132 jt, `opexPerDay(x1)`=1.016.021, `openCost(resto,sukamaju)`=Rp 66 jt, `bizName(x1)`=`Resto Ayam Sukamaju`; gudang cap 24.000 kg / terpakai 383,69 kg.
+- **B notifikasi** (3): `alertsOf` fixture = tepat 4 peringatan dengan teks & rail persis versi murni `alerts()` legacy (`4 kendaraan perlu perawatan`→logistik, `8 karyawan kelelahan`→sdm, `3 hadiah misi siap diklaim`→misi, `Lab riset menganggur`→riset); ringkasan harian: hari ini 0 (hari baru jam 00:00), kemarin hari 61 berjalan.
+- **C misi & kekayaan** (5): `claimableOf`=3 (m8 Lv30, a1 10.000 pelanggan, a2 kekayaan ≥1 M — konsisten game asli); progres m2=86/90, a4=10/15; `invValue`=8.923.800 (manual); `worth`=1.679.680.436,96 = kas+aset−utang.
+- **D jam dunia** (7): kadens legacy 1 jam/dtk @1x; dt terpecah ≡ dt besar; rollover hari (23:00+1 jam → hari+1); 4x = 4 jam/dtk; jeda membekukan; resume 2x; jam diskrit (akumulator diingat, 0,999+0,001 = 1 jam).
+- **E penjaga arsitektur** (1): modul fase 4 (`alertsOf/claimableOf/missionProgress/createClock/sectionBangun`) tidak bocor ke `build/ts-bundle.js` legacy.
+
+## test:world:browser — PASS (27 cek: 7 fase 2 + 6 fase 3 + 14 fase 4)
+
+Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
+
+- **W14 HUD**: nama/Lv/kas/energi/jam/cuaca+suhu/badge tampil nilai asli save fixture (`Juragan Muda Group`, `Rp 658.351.013`, `120 / 120`, badge 4, XP bar >0).
+- **W15–W16 rail & fokus**: seksi Bisnis 6 baris; klik baris resto → kamera animasi ke petak + `selected()=x1` + panel bangunan.
+- **W17 8 tab bangunan** dengan penanda konten khas per tab (karyawan memuat nama staf x1 `Pak Bowo` dari save; inventaris stok 110/290; dst).
+- **W18 minimap**: 64 petak + 4 titik milik + persegi kamera berubah saat zoom; klik petak resto di minimap → kamera & seleksi.
+- **W19 kecepatan waktu**: 4x → jam +5–6 dalam 1,2 dtk; jeda → jam beku dua sampel; 1x kembali berjalan.
+- **W20 ringkasan harian** collapse: kemarin (hari 61) + nilai Rp tampil.
+- **W21 notifikasi**: badge 4; popover 4 peringatan + berita; klik peringatan armada → seksi Logistik.
+- **W22–W25 bar bawah**: katalog Bangun 11 tipe harga `openCost`; Laporan→Keuangan; Kelola→tab Operasi dengan seleksi tetap; `Pindah` nonaktif jujur (fase 5); audio toggle tanpa error; fullscreen tanpa error.
+- **W26–W27 screenshot + piksel**: `build/world-v3-hud.png` 1280×720 480 KB tanpa error konsol sepanjang suite; verifikasi piksel in-browser: strip HUD cream [253,251,247], rail cream, area dunia tengah berbeda [87,99,69] — dunia tetap primer, bukan halaman dasbor.
+- Catatan pengukuran: `rainOffset` adalah fase modulo-24 → gerak hujan diukur dari `rainDist` (jarak monotonik) setelah sampling fase 3 terbukti bisa ter-alias (26 px maju terbaca 2 px). Headless rAF ±10 fps (probe) — angka FPS sebenarnya diukur fase 8.
+
 
 ## test:smoke — PASS (exit 0, `errors []`)
 
-Dijalankan ulang pasca-migrasi data ke TS (fase 1): perilaku tidak berubah. Cakupan: gerbang akun (masuk sebagai tamu), 14 view NAV + `laporan` (via HUD beranda), semua tab (bisnis op/up/menu/harga/lap; keuangan sum/kas/lr/neraca/pinj; supply rute/sup/armada + servis; aset 4 kategori; event 3; misi 3; laporan over/biz/wil/eko), beli bisnis restoran baru (7 bisnis), riset, rekrut + pelatihan karyawan, tutup 40 hari lewat jalur internal `skipDay`, dan verifikasi node SVG kota tidak diganti saat refresh (regresi "preserve live SVG").
+Dijalankan ulang pasca-migrasi data ke TS (fase 1) dan pasca-bersih-bersih legacy (fase 4, −137 baris kode mati + teks tutorial): perilaku tidak berubah — semua target klik test adalah view hidup, tidak ada yang menyentuh dasbor mati. Cakupan: gerbang akun (masuk sebagai tamu), 14 view NAV + `laporan` (via HUD beranda), semua tab (bisnis op/up/menu/harga/lap; keuangan sum/kas/lr/neraca/pinj; supply rute/sup/armada + servis; aset 4 kategori; event 3; misi 3; laporan over/biz/wil/eko), beli bisnis restoran baru (7 bisnis), riset, rekrut + pelatihan karyawan, tutup 40 hari lewat jalur internal `skipDay`, dan verifikasi node SVG kota tidak diganti saat refresh (regresi "preserve live SVG").
 
 - Hasil 40 hari (mulai skenario Lv 24, Hari 15): Lv 24 → **31**, Hari 22 → **62**, kas Rp 185,6 jt → **Rp 622,6 jt**, tanpa error JS, tanpa elemen hilang.
 - Durasi run ±6 detik (dari ±3 detik sebelum perbaikan; loop hari kini benar-benar mensimulasikan).

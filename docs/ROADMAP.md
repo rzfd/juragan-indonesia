@@ -8,7 +8,7 @@ Rencana eksekusi sesuai `docs/MASTER-SPECIFICATION.md` §Execution phases. Satu 
 | 1 | Fondasi: Vite + TypeScript berdampingan build legacy; tipe state `S` + data game; save `VER` kompatibel | Build legacy tetap hijau; modul TS ter-compile; save lama termuat; `npm test` hijau | ✅ |
 | 2 | PixiJS v8: renderer/camera/world/depth-sort/selection + atlas dari sprite eksisting | Dua renderer hidup berdampingan (legacy SVG tetap); paritas visual scene kota; seleksi bangunan bekerja | ✅ |
 | 3 | Living world: traffic road graph, pejalan, antrean, cuaca→permintaan, operasi bisnis terlihat | Aktor interaktif (bukan dekoratif), spawn/despawn offscreen, satu jam animasi, logistik mulai terhubung | ✅ (`a00e71f`) |
-| 4 | HUD/navigasi/minimap/panel kontekstual; keputusan tombol `Lanjutkan Hari` & bersih-bersih `p01`–`p16` | HUD resmi palet v3; panel kanan kontekstual; minimap; jalur `skipday` jelas | ⬜ |
+| 4 | HUD/navigasi/minimap/panel kontekstual; keputusan tombol `Lanjutkan Hari` & bersih-bersih `p01`–`p16` | HUD resmi palet v3; panel kanan kontekstual; minimap; jalur `skipday` jelas | ✅ |
 | 5 | Konstruksi/ekonomi/produksi/logistik/idle di atas arsitektur baru; parity checklist penuh | FEATURE-PARITY tanpa ⬜ pada bagian baseline; smoke test menutupi mode kota | ⬜ |
 | 6 | Auth/profil/cloud/migrasi (Supabase, RLS, save versi atomik, migrasi tamu) | `AUTH-SETUP.md` terverifikasi bila kredensial ada; kalau tidak → blocker dicatat, tamu tetap aman | ⬜ |
 | 7 | Tutorial/audio/offline/progression (balancing berbasis simulasi 1/7/30/90/180/365 hari) | Hasil simulasi didokumentasikan; tutorial konsisten dengan UI; audio tetap lisensi-aman | ⬜ |

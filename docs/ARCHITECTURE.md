@@ -17,22 +17,22 @@ src/head.html + src/style.css + src/mid.html
 - `tools/cut_sprites.py`: potong ulang sprite dari `master_visual_02.png` (hanya saat potongan berubah).
 - Game tetap satu blok script besar: tidak ada framework runtime; test memuat `dist/index.html` dengan jsdom.
 
-## game.js (±925 baris) — inti
+## game.js (±788 baris) — inti
 
 - **Data katalog pindah ke TS (fase 1)**: `T`, `CURVE`, `MENU`, `REG`, `CITY` kini bersumber dari `src/ts/data.ts`, dirakit esbuild jadi `build/ts-bundle.js` (IIFE global `JDATA`) dan diambil `const {T,CURVE,MENU,REG,CITY}=JDATA` di penanda `/*@@DATA@@*/`. Nilai identik dengan pra-migrasi (regresi `tests/fixtures/catalog-v3.json`). Konstanta pendukung (`RECIPE`, `A`, `V`, `RES`, `SEASONS`, `RANKS`, `RIVALS`, `NAMES`, `ROLES`, `ROLECOL`, `SKIN`, `HAIR`) masih literal di game.js — pindah menyusul bersama subsistemnya.
 - **State**: objek `S` tunggal (`VER=3`), disimpan utuh ke `localStorage` (`juragan-indonesia-v3`; + `:accountId` bila login). `migrate()` menormalkan field lama. RNG LCG seeded (`S.seed`, `S.wseed` cuaca) → deterministik untuk test.
-- **Simulasi**: `simHour()` fixed-step (jam game), dipicu timer 1 detik nyata ÷ `S.speed` (pause/1x/2x/4x); `skipDay()` melompat sampai tengah malam; tagihan gaji/sewa/bunga saat ganti hari; ekonomi per-bisnis per-jam dengan kurva permintaan, stok, reputasi, kompetisi, cuaca, event.
+- **Simulasi**: `simHour()` fixed-step (jam game), dipicu timer 1 detik nyata ÷ `S.speed` (pause/1x/2x/4x); `skipDay()` melompat sampai tengah malam (jalur internal + hook test `window.__T`); tagihan gaji/sewa/bunga saat ganti hari; ekonomi per-bisnis per-jam dengan kurva permintaan, stok, reputasi, kompetisi, cuaca, event.
 - **Render**: `render()` = `renderTop()` (header/stats) + `renderMain()` (panel fitur; view home menambal DOM tanpa merusak `#townslot` via `patchKeepingTown`) + `renderModal()`. Delegasi klik global `data-a` + `data-c` (change) → tabel aksi.
-- **Legacy**: `p01()`–`p16()` = panel dasbor lama, sudah tidak terpanggil (mati; lihat KNOWN-ISSUES).
+- **Bersih-bersih fase 4**: dasbor mockup mati `p01()`–`p16()` beserta helper eksklusifnya (`clockCtl`, `bigPerson`, `ICAT`, `openBtn`, `bizTrend`, `trend`, `ICO_IN/OUT/COIN`) dan handler `A_ACT.skipday` DIHAPUS (−137 baris) — tombol `skipday` terakhir hanya hidup di markup mati itu; jalurnya digantikan kecepatan waktu + klaim offline (lihat KNOWN-ISSUES #4/#5 → selesai).
 
-## v2.js (±261 baris) — living world & fitur v0.2
+## v2.js (±258 baris) — living world & fitur v0.2
 
-- Cuaca seeded per hari (`weatherOf`), suhu, ikon, musim; avatar per peran; toast; tutorial 6 langkah; audio WebAudio sintetis (ambient/musik/SFX).
+- Cuaca seeded per hari (`weatherOf`), suhu, ikon, musim; avatar per peran; toast; tutorial 6 langkah (teks langkah `afk` diperbarui fase 4 — merujuk kecepatan waktu + klaim offline, bukan tombol yang sudah tidak ada); audio WebAudio sintetis (ambient/musik/SFX).
 - **Dunia kota**: `cityScene()` — SVG isometrik 8×8 (jalan, rumput, dekorasi seeded, depth-sort i+j, ghost/highlight bangun, hujan, tint `cityLight` per jam). `townNode()` meng-cache node per isi kota (key = kota + petak + flip) supaya refresh panel tidak merakit ulang dunia.
 - **CityMotion**: satu jam animasi rAF delta-time untuk semua aktor (truk/kurir/angkot/motor/pejalan) di jalur SVG; fade ujung, jeda saat tab tersembunyi, hormati `prefers-reduced-motion`.
 - **Mode Kota**: bangun (ghost + validasi petak/dana/energi + konfirmasi), pindah, rotasi (flip), jual; `tileFromEvent` mengubah pointer → petak isometrik; preview hover tanpa rebuild.
 - **Kamera**: drag + wheel zoom dengan batas (`applyWorldCamera`), world tetap terlihat di semua view (panel mengambang).
-- Peta wilayah/rute (SVG patch), offline (1 jam per 2 menit, cap 24), cloud save artifact DB + papan, bar bawah, kartu cuaca.
+- Peta wilayah (SVG patch), offline (1 jam per 2 menit, cap 24), cloud save artifact DB + papan, bar bawah, kartu cuaca. (`routeMap`+`ROUTES` dihapus fase 4 — pemanggilnya hanya dasbor mati p05.)
 - **Auth opsional**: gerbang `#account-gate` (Supabase REST via `window.JURAGAN_AUTH`), tamu selalu tersedia, save di-key per id akun.
 
 ## art.js — fallback SVG buatan kode
@@ -75,6 +75,26 @@ src/ts/actors.ts (murni) ──┬─→ src/app/world/actorLayer.ts (sprite poo
 - **Renderer**: `actorLayer.ts` pool sprite per id (spawn/despawn tanpa alokasi per frame, tekstur tukar payung tanpa buang sprite), `zIndex` kaki = i+j skala sama dengan bangunan (`z×1000`) → oklusi fasad benar (perbaikan atas legacy yang menggambar aktor selalu paling atas). `ambience.ts`: hujan animasi 130 px/dtk wrap 24 px (menggantikan placeholder statis), awan berarak + wrap, pohon berayun. `cityStage.ts` mengekspos `spriteLayer/trees/overlay/setTint` — tint redrawable untuk pencahayaan gradual saat jam berubah.
 - **Jalur legacy tetap terpisah**: `actors.ts` tidak diimpor `ts-bundle.js`; aktor SVG legacy tetap dekoratif sampai paritas (KNOWN-ISSUES #9 sisa).
 
-## Target arsitektur (spec, fase 4+)
+## Cangkang v3 (fase 4) — HUD/rail/minimap/panel di atas dunia hidup
+
+```
+src/ts/hud.ts (murni) ────────┬─→ src/app/shell/shell.ts (HUD atas, rail kiri, bar bawah,
+  format id-ID, need/maxE,      │    ringkasan harian, popover notifikasi & pengaturan)
+  RANKS/V/RES/A, tempAt,       ├─→ src/app/shell/panels.ts (panel kanan: 9 seksi rail +
+  alertsOf, dailySummary       │    8 tab bangunan — konten dari state+katalog+aktor)
+src/ts/missions.ts (murni) ────┤   src/app/shell/minimap.ts (SVG koordinat dunia: petak,
+  MAIN/DAILY/ACH + worth()     │    titik milik pemain, persegi kamera; klik → fokus+seleksi)
+src/app/clock.ts (murni) ──────┴─→ src/app/main.ts (perekat: SATU ticker — aktor × kecepatan,
+  1 jam game/dtk @1x (legacy)      jam diskrit, tint/cuaca per jam, HUD 2 Hz)
+```
+
+- **HUD resmi palet v3**: avatar (sprite `bos` dari atlas), nama, Lv + bar XP, kas, energi, hari/jam, cuaca + suhu (`tempAt` rumus legacy), lonceng notifikasi (badge = `alertsOf` versi murni `alerts()` game.js, termasuk misi siap klaim dari `claimableOf`), gear pengaturan (audio/reset). Semua nilai asli dari save fixture — `rp(658.351.013)`, suhu 33°C→22°C saat hujan.
+- **Rail kiri collapse** (dunia/bisnis/produksi/logistik/sdm/keuangan/riset/misi/event) → panel kanan kontekstual; **bar bawah** Bangun (katalog + harga `openCost`)/Kelola/Upgrade/Pindah (nonaktif jujur → fase 5)/Logistik/Laporan + jeda/1x/2x/4x + audio + fullscreen.
+- **Jam dunia `src/app/clock.ts`**: kadens legacy (1 jam game per detik nyata @1x, diskrit per jam, rollover hari); tombol kecepatan mengalikan dt aktor DAN jam; jeda membekukan keduanya (hujan/awan tetap beranimasi — visual, seperti legacy). Ekonomi jam-nyara menyusul fase 5; fase 4 jujur menampilkan nilai save + dunia yang bereaksi terhadap jam/cuaca.
+- **Minimap**: SVG dengan koordinat dunia yang sama (900×640) → persegi kamera = `viewport.getVisibleBounds()` langsung (event `moved`, bukan per frame); klik = animasi kamera + seleksi petak milik pemain.
+- **Panel kontekstual**: konten dibangun ulang HANYA saat event (buka seksi/ganti tab/seleksi); angka hidup (`#selops`, `#live-deliv`) diperbarui 2 Hz. Sprite potong dari atlas via background-position (tanpa canvas).
+- **Konstanta salinan** (`RANKS`, `V`, `RES`, `A`, `RECIPE` nama, `ROLESPR`, `MAIN/DAILY/ACH`) disalin EKSAK dari game.js dengan komentar sumber — pola fase 2/3 (legacy tetap otoritatif); unifikasi menyusul bersama migrasi subsistem (fase 5/7). Modul baru TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/hud.test.js` E1).
+
+## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
