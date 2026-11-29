@@ -1,0 +1,2 @@
+# Autonomous agent instructions
+Read docs/MASTER-SPECIFICATION.md completely and inspect docs/design/references/master-gameplay.png if present. Read docs/IMPLEMENTATION-STATUS.md if present, inspect git status and resume the next unfinished task. Execute all feasible phases autonomously, without asking for approval between tasks. Implement, test, debug, commit and push to feat/living-world-v3. Respect harness permissions and repository boundaries. Record blockers and continue independent work. Never merge main or fabricate results.
