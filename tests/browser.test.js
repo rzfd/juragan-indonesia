@@ -237,9 +237,11 @@ async function desktop(page) {
   assert.equal((await page.state()).run, false);
 
   await openWorld(page);
+  await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   await page.screenshot('desktop-isometric');
   await page.click(mode('walk'));
   assert.ok(await page.element('.w3pad'));
+  await page.screenshot('desktop-street');
   await page.click(mode('overview'));
   assert.equal(await page.element('.w3pad'), null);
 
@@ -435,6 +437,7 @@ async function checkDelivery(page) {
 async function mobile(page) {
   await page.click('[data-a="run"]');
   await openWorld(page);
+  await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   await page.screenshot('mobile-isometric');
   await page.click(mode('walk'));
   const forward = await page.element('[data-dir="w"]');

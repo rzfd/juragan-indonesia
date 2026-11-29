@@ -7,7 +7,7 @@ const World3D=(()=>{
   if(overlay)return;
   const token=++generation;
   const el=document.createElement('section');overlay=el;el.className='world3d';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Dunia 3D Juragan Indonesia');
-  el.innerHTML=`<div class="w3bar"><div><b></b><small>Living City · 3D</small></div><div class="w3modes"><button class="btn pri" data-w3="overview">Isometric</button><button class="btn" data-w3="walk">Jelajah</button><button class="btn" data-w3="build">Bangun</button><button class="btn" data-w3-pause>Jeda</button><button class="btn" data-w3="close">Tutup ×</button></div></div>
+  el.innerHTML=`<div class="w3bar"><div class="w3location"><b></b></div><div class="w3modes"><button class="btn pri" data-w3="overview">Peta</button><button class="btn" data-w3="walk">Jelajah</button><button class="btn" data-w3="build">Bangun</button><button class="btn" data-w3-pause>Jeda</button><button class="btn" data-w3="close">Tutup ×</button></div></div>
   <div class="w3canvas"><p class="w3loading">Memuat engine 3D…</p></div>
   <aside class="w3build" hidden><label>Bangunan<select data-w3-type></select></label><p data-w3-status>Pilih petak kosong.</p><button class="btn pri" data-w3-confirm disabled>Bangun sekarang</button></aside>
   <div class="w3inspect" hidden><b data-w3-name></b><button class="btn pri" data-w3-enter hidden>Masuk warung</button><button class="btn sm" data-w3-manage>Kelola bisnis</button>
@@ -32,16 +32,19 @@ const World3D=(()=>{
  }
  function mount(engine,el,city){
   const T3=engine.THREE;
-  const host=el.querySelector('.w3canvas'),scene=new T3.Scene(),sky=new T3.Color('#c8dce5');scene.background=sky;
-  scene.fog=new T3.Fog('#c8dce5',42,95);
+  const host=el.querySelector('.w3canvas'),scene=new T3.Scene(),sky=new T3.Color('#bed2d0');scene.background=sky;
+  scene.fog=new T3.Fog('#bed2d0',38,76);
   const renderer=new T3.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-  const quality={dpr:Math.min(devicePixelRatio||1,1.5),low:false,slow:0,fast:0};renderer.setPixelRatio(quality.dpr);renderer.outputColorSpace=T3.SRGBColorSpace;renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+  const quality={dpr:Math.min(devicePixelRatio||1,1.5),low:false,slow:0,fast:0};renderer.setPixelRatio(quality.dpr);renderer.outputColorSpace=T3.SRGBColorSpace;renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T3.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   host.replaceChildren(renderer.domElement);const canvas=renderer.domElement;canvas.style.touchAction='none';
   const ortho=new T3.OrthographicCamera(-20,20,12,-12,.1,130),persp=new T3.PerspectiveCamera(65,1,.1,110);
-  const hemi=new T3.HemisphereLight('#fff3d9','#8b9c72',2.1),sun=new T3.DirectionalLight('#fff0d1',2.5);sun.position.set(-18,27,13);sun.castShadow=true;
+  const hemi=new T3.HemisphereLight('#fff3dc','#8b936b',1.8),sun=new T3.DirectionalLight('#fff0d1',2.5);sun.position.set(-16,23,12);sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-23,right:23,top:23,bottom:-23,near:1,far:70});sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0004;sun.shadow.normalBias=.035;scene.add(hemi,sun);
+  const shopLight=new T3.PointLight('#ffd2a0',3.4,4,1.5);
+  shopLight.visible=false;
+  scene.add(shopLight);
   const loadedModels=new Map();
   let dead=false;
   function loadModel(name){
@@ -67,20 +70,10 @@ const World3D=(()=>{
   const group=(p,x=0,y=0,z=0)=>{const g=new T3.Group();g.position.set(x,y,z);p.add(g);return g};
   const tile=3.7,coord=i=>(i-3.5)*tile;
   const landscape=group(world);
-  box(landscape,0,-.35,0,51,.65,51,'#a7bd8a',false);
-  box(landscape,0,-.08,0,GRID*tile,.17,GRID*tile,'#dfd5bc',false);
-  // Roads at the exact simulation tile positions.
-  box(landscape,0,.015,coord(3),46,0.08,2.7,'#737c7e',false);
-  box(landscape,coord(4),.02,0,2.7,.08,46,'#737c7e',false);
-  for(let i=0;i<GRID;i++){
-   if(i!==4)box(landscape,coord(i),.07,coord(3),1.1,.015,.06,'#f1e3b2',false);
-   if(i!==3)box(landscape,coord(4),.07,coord(i),.06,.015,1.1,'#f1e3b2',false);
-  }
-  // Sidewalks and streetlights.
-  for(const side of[-1,1]){
-   box(landscape,0,.08,coord(3)+side*1.53,46,.14,.34,'#c8c3ae',false);
-   box(landscape,coord(4)+side*1.53,.08,0,.34,.14,46,'#c8c3ae',false);
-  }
+  const streets=createTownStreets({
+   THREE:T3,landscape,coord,tile,mesh,box,ball,cylinder,group,geometry,
+   trackTexture:texture=>textures.push(texture)
+  });
   const lampMat=new T3.MeshStandardMaterial({color:'#f3dfaa',emissive:'#ffd78c',emissiveIntensity:.1});
   for(let i=0;i<GRID;i+=2){
    if(i!==4){const p=group(landscape,coord(i),0,coord(3)-1.76);cylinder(p,0,1.25,0,.055,2.5,'#66786c');box(p,.23,2.49,0,.48,.07,.08,'#66786c');mesh(p,boxGeo,lampMat,.43,2.43,0,.23,.08,.18,false)}
@@ -93,11 +86,11 @@ const World3D=(()=>{
    const tx=new T3.CanvasTexture(cv);tx.colorSpace=T3.SRGBColorSpace;textures.push(tx);
    const m=new T3.MeshBasicMaterial({map:tx});const plane=geometry('sign',()=>new T3.PlaneGeometry(1,1));mesh(p,plane,m,0,y,z,w,.55,1,false);
   }
-  function tree(x,z,scale=1,parent=world){const p=group(parent,x,0,z);p.scale.setScalar(scale);cylinder(p,0,.65,0,.12,1.3,'#917451');ball(p,0,1.6,0,.65,.84,.65,'#68965f');ball(p,.33,1.38,.1,.47,.55,.47,'#7fa770');ball(p,-.32,1.49,-.05,.43,.57,.45,'#8fb476');return p}
-  function house(p,label,kind,decor=false){
+  function tree(x,z,scale=1,parent=world){const p=group(parent,x,0,z);p.scale.setScalar(scale);streets.contact(p,1.6,1.5);cylinder(p,0,.65,0,.12,1.3,'#917451');ball(p,0,1.6,0,.65,.84,.65,'#68965f');ball(p,.33,1.38,.1,.47,.55,.47,'#7fa770');ball(p,-.32,1.49,-.05,.43,.57,.45,'#8fb476');return p}
+  function house(p,label,kind){
    const shop=['resto','warung','kopi','mini','kios','gerobak','karaoke'].includes(kind),industrial=['pabrik','gudang'].includes(kind);
    const small=['gerobak','kios'].includes(kind),w=small?1.65:2.65,d=small?1.4:2.55,h=industrial?2.1:shop?1.6:1.8;
-   const walls=industrial?'#a6b4bb':kind==='mini'?'#eee4ce':decor?'#e7d1ad':'#f0e2c7';
+   const walls=industrial?'#a6b4bb':kind==='mini'?'#eee4ce':'#f0e2c7';
    box(p,0,.12,0,w+.3,.18,d+.3,'#c4b7a3');
    if(shop){
     box(p,0,h/2+.2,-d/2+.08,w,h,.16,walls);
@@ -107,12 +100,12 @@ const World3D=(()=>{
     box(p,w*.23,.56,-d*.22,w*.35,.68,.47,'#a68d6e');box(p,w*.23,.94,-d*.22,w*.38,.09,.53,'#e1d7bf');box(p,w*.23,1.04,-d*.22,.22,.12,.18,'#5e6b64');mesh(p,boxGeo,lampMat,0,h-.05,0,.45,.06,.16,false);
    }else box(p,0,h/2+.2,0,w,h,d,walls);
    if(industrial){box(p,0,h+.3,0,w+.2,.2,d+.2,'#8199a3');cylinder(p,.83,h+.55,-.6,.17,.9,'#a38f7f')}
-   else roof(p,w+.32,.65,d+.34,h+.2,kind==='mini'?'#819da4':'#b97659');
+   else roof(p,w+.32,.65,d+.34,h+.2,kind==='mini'?'#6e94a5':'#bd704d');
    if(!shop)box(p,.55,.79,d/2+.017,.57,1.18,.035,'#61746e');
    if(!shop)for(const x of[-.68]){box(p,x,1.08,d/2+.025,.75,.68,.05,'#445c60');box(p,x,1.08,d/2+.058,.06,.68,.04,'#d6d7be');box(p,x,1.08,d/2+.058,.75,.055,.04,'#d6d7be')}
    if(shop){const shade=group(p,0,1.62,d/2+.32);for(let k=0;k<6;k++)box(shade,(k-2.5)*w/6,0,0,w/6,.10,.73,k%2?'#e9e2ce':'#8ea99b');box(p,-.52,.46,d/2+.37,.85,.65,.55,'#a88d68');for(let k=0;k<4;k++)box(p,-.83+k*.2,.86,d/2+.31,.13,.16,.17,['#e4bf74','#a6ba83','#d29478','#cfcb9a'][k]);}
    if(shop){for(const x of[-w*.44,w*.44]){cylinder(p,x,.8,d/2+.32,.045,1.5,'#89775b');cylinder(p,x,.23,d/2+.62,.15,.34,'#ba8c6d');ball(p,x,.48,d/2+.62,.21,.27,.2,'#72966b')}}
-   if(!decor)sign(p,label,h+.1,d/2+.06,Math.min(w,2.4));
+   sign(p,label,h+.1,d/2+.06,Math.min(w,2.4));
   }
   function farm(p,type){box(p,0,.08,0,3.3,.12,3.3,'#a78d68');for(let i=0;i<5;i++){box(p,(i-2)*.53,.19,0,.25,.12,2.7,'#806e4a');for(let j=0;j<5;j++)ball(p,(i-2)*.53,.32,(j-2)*.52,.18,.24,.18,'#8daa58')}
    if(type==='sapi'){for(let n=0;n<2;n++){const a=group(p,-.6+n*1.2,0,.65);box(a,0,.55,0,.65,.55,.9,'#e5d8c0');box(a,.14,.59,.12,.35,.45,.38,'#826a58');box(a,0,.62,.58,.43,.42,.38,'#e5d8c0');for(const x of[-.22,.22])for(const z of[-.31,.31])box(a,x,.23,z,.12,.46,.12,'#776657')}}else if(type!=='lahan'){box(p,-.8,.61,-.85,1.3,1,.95,'#e6cdb0');const h=group(p,-.8,0,-.85);roof(h,1.6,.36,1.25,1.12,'#b97659');for(let n=0;n<4;n++){const a=group(p,-.35+n*.4,.15,.8);ball(a,0,.17,0,.17,.17,.23,'#f3dfb9');ball(a,0,.32,.13,.11,.12,.11,'#f3dfb9');ball(a,0,.39,.13,.05,.07,.05,'#bc6e54')}}}
@@ -136,7 +129,7 @@ const World3D=(()=>{
   const warungArt=createWarungArt({engine,renderer,group,house,box,ball,loadModel,releaseScene,isDead});
   function addBuilding(it,animate=false){
    if(!it.o.tile)return;const {i,j}=it.o.tile,x=coord(i),z=coord(j),key=i+','+j;
-   removeDecoration(key);const p=group(world,x,0,z);if(it.o.flip)p.rotation.y=Math.PI;
+   removeDecoration(key);const p=group(world,x,0,z);streets.contact(p,tile*.98,tile*.98);if(it.o.flip)p.rotation.y=Math.PI;
    const label=it.kind==='biz'?bizName(it.o):it.t;
    if(['ternak','sapi','lahan'].includes(it.t))farm(p,it.t);else if(it.t==='bianglala')wheel(p);else if(it.t==='warung')warungArt.add(p,it.o);else house(p,label,it.t);
    const blocker={x,z,r:1.55};
@@ -155,28 +148,33 @@ const World3D=(()=>{
    if(isRoad(i,j)||buildings.has(key))return;
    const x=coord(i),z=coord(j),seed=hsh(i*17+j,city.length*79)%100;
    let node=null,r=0;
-   if(seed<23){node=tree(x,z,.9);r=.4}
-   else if(seed<44){node=group(world,x,0,z);house(node,'','rumah',true);r=1.5}
+   if(seed<23){node=seed%3===0?streets.banana(world,x,z,.97):tree(x,z,.9);r=.4}
+   else if(seed<58){node=streets.home(world,x,z,seed%3,roof);r=1.48}
    if(node){const blocker={x,z,r};blockers.push(blocker);decorations.set(key,{node,blocker})}
   }
   for(const it of cityItems(city))addBuilding(it);
   for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++)decorate(i,j);
-  for(let i=0;i<13;i++){tree(-22+(i%7)*7,-19-Math.floor(i/7)*3,1.4,landscape);tree(-21,-17+i*3,1.15,landscape)}
+  for(let i=0;i<17;i++){
+   const offset=(hsh(i,14)%180)/100;
+   tree(-25+i*3.15,-19-offset*3,1.1+offset*.35,landscape);
+   if(i<9)tree(-19-offset*2,-16+i*4.1,1.1+offset*.2,landscape);
+  }
   // Batch stable meshes by material and geometry. Construction refreshes only
   // these batches, keeping occupied lots and actors independently editable.
-  const scenery=group(world);
+  const scenery=group(world),sceneryColorMaterial=new T3.MeshStandardMaterial({roughness:.92});
   function syncScenery(){
    for(const mesh of [...scenery.children]){
     if(mesh.isInstancedMesh)release(mesh);
     mesh.removeFromParent();
    }
-   const batches=new Map();
+   const batches=new Map(),plainColors=new Set(materials.values());
    const roots=[landscape,...Array.from(decorations.values(),entry=>entry.node)];
    for(const root of roots){
     root.updateMatrixWorld(true);
     root.traverse(mesh=>{
      if(!mesh.isMesh)return;
-     const key=mesh.geometry.id+':'+mesh.material.id+':'+mesh.castShadow;
+     const materialKey=plainColors.has(mesh.material)?'color':mesh.material.id;
+     const key=mesh.geometry.id+':'+materialKey+':'+mesh.castShadow;
      if(!batches.has(key))batches.set(key,[]);
      batches.get(key).push(mesh);
     });
@@ -191,10 +189,15 @@ const World3D=(()=>{
      scenery.add(mesh);
      continue;
     }
-    const instances=new T3.InstancedMesh(sample.geometry,sample.material,batch.length);
+    const useInstanceColors=plainColors.has(sample.material);
+    const instanceMaterial=useInstanceColors?sceneryColorMaterial:sample.material;
+    const instances=new T3.InstancedMesh(sample.geometry,instanceMaterial,batch.length);
     instances.castShadow=sample.castShadow;
     instances.receiveShadow=sample.receiveShadow;
-    batch.forEach((object,index)=>instances.setMatrixAt(index,object.matrixWorld));
+    batch.forEach((object,index)=>{
+     instances.setMatrixAt(index,object.matrixWorld);
+     if(useInstanceColors)instances.setColorAt(index,object.material.color);
+    });
     scenery.add(instances);
    }
    renderer.shadowMap.needsUpdate=true;
@@ -221,8 +224,8 @@ const World3D=(()=>{
   for(let n=0;n<rainCount;n++)rainBase.push({x:(hsh(n,11)%1000/1000-.5)*43,z:(hsh(n,12)%1000/1000-.5)*43,y:hsh(n,13)%1000/1000*12});
   const rainGeo=new T3.BufferGeometry();rainGeo.setAttribute('position',new T3.BufferAttribute(rainArray,3));
   const rain=new T3.LineSegments(rainGeo,new T3.LineBasicMaterial({color:'#b5cfdf',transparent:true,opacity:.4,depthWrite:false}));rain.frustumCulled=false;rain.visible=false;scene.add(rain);
-  let mode='overview',angle=.79,targetAngle=.79,zoom=1,targetZoom=1,yaw=0,pitch=0,lookYaw=0,lookPitch=0,elapsed=0,frame=0,last=0,drag=null,selected=null,inspect=null,inside=null,moving=null;
-  const eye=new T3.Vector3(coord(4),1.55,coord(3)+5),keys=new Set(),movement=new T3.Vector3(),velocity=new T3.Vector3(),center=new T3.Vector3(0,.3,0);
+  let mode='overview',angle=.79,targetAngle=.79,zoom=1,targetZoom=1,yaw=-.12,pitch=-.08,lookYaw=-.12,lookPitch=-.08,elapsed=0,frame=0,last=0,drag=null,selected=null,inspect=null,inside=null,moving=null;
+  const eye=new T3.Vector3(coord(4)-.52,1.48,coord(3)+4.5),keys=new Set(),movement=new T3.Vector3(),velocity=new T3.Vector3(),center=new T3.Vector3(0,.3,0);
   const reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   const buildPanel=el.querySelector('.w3build'),typeSelect=el.querySelector('[data-w3-type]'),status=el.querySelector('[data-w3-status]'),confirm=el.querySelector('[data-w3-confirm]'),inspectPanel=el.querySelector('.w3inspect');
   for(const type of BUILDABLE){const opt=document.createElement('option');opt.value=type;opt.textContent=T[type].n+' · '+rps(openCost(type,city));typeSelect.appendChild(opt)}
@@ -297,9 +300,9 @@ const World3D=(()=>{
   }
   function relocate(b,enter){
    const direction=b.flip?-1:1;
-   eye.set(coord(b.tile.i),enter?1.47:1.55,coord(b.tile.j)+direction*(enter?.68:1.79));
-   yaw=lookYaw=b.flip?Math.PI:0;
-   pitch=lookPitch=enter?-.05:0;
+   eye.set(coord(b.tile.i),enter?1.41:1.48,coord(b.tile.j)+direction*(enter?.68:1.79));
+   yaw=lookYaw=(b.flip?Math.PI:0)-(enter?.09:0);
+   pitch=lookPitch=enter?-.13:0;
    velocity.set(0,0,0);
   }
   function showShop(){
@@ -357,7 +360,7 @@ const World3D=(()=>{
   on(window,'keydown',e=>{if(e.key==='Escape'){if(inside)leaveShop();else if(moving)stopMoving();else close();return}const k=names[e.key]||e.key.toLowerCase();if(mode==='walk'&&'wasd'.includes(k)&&k.length===1){e.preventDefault();keys.add(k)}});
   on(window,'keyup',e=>keys.delete(names[e.key]||e.key.toLowerCase()));on(window,'blur',()=>keys.clear());on(document,'visibilitychange',()=>{keys.clear();velocity.set(0,0,0);last=0;timer=0;count=0});
   for(const b of el.querySelectorAll('[data-dir]')){on(b,'pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.dir)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(b,ev,()=>keys.delete(b.dataset.dir))}
-  const dayColor=new T3.Color('#c8dce5'),nightColor=new T3.Color('#35465d'),lightGoal=new T3.Color(),fogGoal=new T3.Color(),hud=el.querySelector('[data-w3-clock]'),fps=el.querySelector('[data-w3-fps]');
+  const dayColor=new T3.Color('#bed2d0'),nightColor=new T3.Color('#34465b'),lightGoal=new T3.Color(),hud=el.querySelector('[data-w3-clock]'),fps=el.querySelector('[data-w3-fps]');
   let timer=0,count=0,lastShadow=0;
   const free=(x,z)=>{
    if(inside){
@@ -387,7 +390,11 @@ const World3D=(()=>{
     body.position.y=Math.abs(Math.sin(gait))*weight*.035;
    }
    warungArt.update(dt,S.run,reduced);
-   const dark=cityLight(S.hour).opacity/.36;lightGoal.copy(dayColor).lerp(nightColor,dark);sky.lerp(lightGoal,Math.min(1,dt*2));scene.fog.color.copy(sky);sun.intensity=T3.MathUtils.lerp(sun.intensity,(1-dark)*2.4+.18,dt*2);hemi.intensity=T3.MathUtils.lerp(hemi.intensity,1.95-dark*1.1,dt*2);
+   const dark=cityLight(S.hour).opacity/.36;lightGoal.copy(dayColor).lerp(nightColor,dark);sky.lerp(lightGoal,Math.min(1,dt*2));scene.fog.color.copy(sky);
+   scene.fog.near=mode==='walk'?11:36;scene.fog.far=mode==='walk'?54:78;
+   shopLight.visible=!!inside;
+   if(inside){const {i,j}=inside.tile;shopLight.position.set(coord(i),2.05,coord(j));shopLight.intensity=2.1+dark*2.3}
+   sun.intensity=T3.MathUtils.lerp(sun.intensity,(1-dark)*2.35+.18,dt*2);hemi.intensity=T3.MathUtils.lerp(hemi.intensity,1.54-dark*.78,dt*2);
    lampMat.emissiveIntensity=.08+dark*2.4;rain.visible=raining()&&!reduced;if(rain.visible){for(let n=0;n<rainCount;n++){const r=rainBase[n],y=(r.y-elapsed*8%12+12)%12,i=n*6;rainArray[i]=r.x;rainArray[i+1]=y;rainArray[i+2]=r.z;rainArray[i+3]=r.x+.08;rainArray[i+4]=y-.36;rainArray[i+5]=r.z+.05}rainGeo.attributes.position.needsUpdate=true}let camera=ortho;if(mode!=='walk'){angle+=(targetAngle-angle)*blend;zoom+=(targetZoom-zoom)*blend;ortho.position.set(Math.sin(angle)*29,28,Math.cos(angle)*29);ortho.lookAt(center);ortho.zoom=zoom;ortho.updateProjectionMatrix()}
    else{camera=persp;yaw+=(lookYaw-yaw)*blend;pitch+=(lookPitch-pitch)*blend;const f=(keys.has('w')?1:0)-(keys.has('s')?1:0),r=(keys.has('d')?1:0)-(keys.has('a')?1:0);movement.set(-Math.sin(yaw)*f+Math.cos(yaw)*r,0,-Math.cos(yaw)*f-Math.sin(yaw)*r);movement.normalize().multiplyScalar(3);velocity.lerp(movement,1-Math.exp(-dt*12));const dx=velocity.x*dt,dz=velocity.z*dt;if(free(eye.x+dx,eye.z))eye.x+=dx;else velocity.x=0;if(free(eye.x,eye.z+dz))eye.z+=dz;else velocity.z=0;persp.position.copy(eye);persp.rotation.set(pitch,yaw,0,'YXZ');
     if(!inside){
@@ -396,13 +403,14 @@ const World3D=(()=>{
     }
    }
    if(now-lastShadow>=75){renderer.shadowMap.needsUpdate=true;lastShadow=now}
-   renderer.render(scene,camera);if(raw>0){timer+=raw;count++}if(timer>=.5){const measured=count/timer;if(measured<45){quality.slow+=timer;quality.fast=0}else if(measured>57){quality.fast+=timer;quality.slow=0}else{quality.slow=0;quality.fast=0}if(quality.slow>=2&&!quality.low){
+   if(raw>0){timer+=raw;count++}if(timer>=.5){const measured=count/timer;if(measured<45){quality.slow+=timer;quality.fast=0}else if(measured>57){quality.fast+=timer;quality.slow=0}else{quality.slow=0;quality.fast=0}if(quality.slow>=2&&!quality.low){
     quality.low=true;renderer.setPixelRatio(Math.min(1,quality.dpr*.78));renderer.shadowMap.enabled=false;sun.castShadow=false;
     resize();quality.slow=0;
    }else if(quality.fast>=8&&quality.low){
     quality.low=false;renderer.setPixelRatio(quality.dpr);renderer.shadowMap.enabled=true;sun.castShadow=true;
     renderer.shadowMap.needsUpdate=true;resize();quality.fast=0;
    }hud.textContent='Hari '+S.day+' · '+clock()+' · '+wxLabel()+' '+tempAt()+'°C';fps.textContent=Math.round(measured)+' FPS · '+(quality.low?'Eco':'Normal')+' · '+rps(S.cash);if(mode==='build'&&selected)preview(selected);showShop();if(!reduced)couriers.read();fps.dataset.drawCalls=renderer.info.render.calls;fps.dataset.geometries=renderer.info.memory.geometries;fps.dataset.textures=renderer.info.memory.textures;timer=0;count=0}
+   renderer.render(scene,camera);
   }
   frame=requestAnimationFrame(tick);
   const pauseButton=el.querySelector('[data-w3-pause]');
@@ -420,7 +428,7 @@ const World3D=(()=>{
   return()=>{
    dead=true;cancelAnimationFrame(frame);ro.disconnect();handlers.forEach(fn=>fn());
    warungArt.dispose();
-   releaseScene(scene);geometries.forEach(release);materials.forEach(release);textures.forEach(release);
+   releaseScene(scene);release(sceneryColorMaterial);geometries.forEach(release);materials.forEach(release);textures.forEach(release);
    renderer.dispose();
    if(!renderer.getContext().isContextLost()&&renderer.extensions.has('WEBGL_lose_context'))renderer.forceContextLoss();
    canvas.remove();

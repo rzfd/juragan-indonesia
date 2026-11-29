@@ -469,23 +469,32 @@ svg.bthumb{background:var(--g2)}
 /* True 3D world overlay */
 .w3entry{display:flex;gap:5px;flex-wrap:wrap}
 .world3d{position:fixed;inset:0;z-index:10000;background:#dce4d8;display:flex;flex-direction:column;font-family:inherit;color:#34413a}
-.w3bar{background:#f8f5ed;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;gap:12px;flex-wrap:wrap}
-.w3bar small{display:block;color:#69766a}.w3modes{display:flex;gap:6px;flex-wrap:wrap}
+.w3bar{position:relative;background:#f7f4ee;display:flex;justify-content:space-between;align-items:center;padding:8px 14px;gap:8px;flex-wrap:wrap;border-bottom:1px solid #dedacf}
+.w3location{font-size:14px;padding:0 3px}
+.w3modes{display:flex;gap:5px;flex-wrap:wrap}
+.w3modes .btn,.w3shopactions .btn{min-height:36px;padding:6px 10px;font-size:13px;box-shadow:none}
+.w3modes .btn.pri,.w3shopactions .btn.pri{background:#426653;border-color:#426653;color:#fffcf6;box-shadow:none}
 .w3canvas{position:relative;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}.w3canvas canvas{width:100%;height:100%;display:block;outline:none}
-.w3hud{background:#f8f5ed;padding:10px 14px;display:flex;justify-content:space-between;gap:12px;font-size:12px;flex-wrap:wrap}
+.w3hud{background:#f7f4ee;border-top:1px solid #dedacf;padding:7px 14px;display:flex;justify-content:space-between;gap:12px;font-size:12px;flex-wrap:wrap}
 .w3pad{position:absolute;bottom:66px;left:18px;display:flex;flex-direction:column;align-items:center;gap:5px;touch-action:none}
 .w3pad[hidden]{display:none}.w3pad button{width:48px;height:48px;font-size:20px;background:#f8f5edea}.w3pad>div{display:flex;gap:5px}
-@media(max-width:600px){.w3bar{padding:8px}.w3hud{font-size:11px;padding:7px}.w3pad{bottom:85px}}
+@media(max-width:600px){
+ .w3bar{padding:7px 8px;gap:6px}
+ .w3location{width:100%;min-height:36px;display:flex;align-items:center;padding-right:82px}
+ .w3modes .btn[data-w3=close]{position:absolute;top:7px;right:8px}
+ .w3hud{font-size:11px;padding:6px 8px}
+ .w3pad{bottom:76px}
+}
 
 
-.w3build,.w3inspect{position:absolute;top:80px;right:16px;width:min(300px,calc(100% - 32px));padding:14px;background:#faf7efef;border:1px solid #d9d9c8;border-radius:14px;box-shadow:0 5px 20px #273e3820;display:flex;flex-direction:column;gap:8px}.w3build[hidden],.w3inspect[hidden],.w3zoom[hidden]{display:none}.w3build select{display:block;width:100%;margin-top:6px}.w3build p{margin:0;font-size:13px}.w3zoom{position:absolute;right:16px;bottom:65px;display:flex;gap:6px}.w3zoom button{width:44px;height:44px;font-size:20px}.w3bar button:focus-visible,.w3zoom button:focus-visible{outline:2px solid #4f8062;outline-offset:2px}@media(max-width:600px){.w3build,.w3inspect{top:120px;right:8px;width:min(250px,calc(100% - 16px));padding:10px}.w3zoom{right:8px;bottom:85px}}
-.w3warung{position:absolute;top:80px;right:16px;width:min(330px,calc(100% - 32px));padding:14px;background:#fdfbf7f2;border:1px solid #d9d9c8;border-radius:14px;box-shadow:0 5px 20px #273e3820}
+.w3build,.w3inspect{position:absolute;top:65px;right:16px;width:min(300px,calc(100% - 32px));padding:14px;background:#faf7efef;border:1px solid #d9d9c8;border-radius:14px;box-shadow:0 5px 20px #273e3820;display:flex;flex-direction:column;gap:8px}.w3build[hidden],.w3inspect[hidden],.w3zoom[hidden]{display:none}.w3build select{display:block;width:100%;margin-top:6px}.w3build p{margin:0;font-size:13px}.w3zoom{position:absolute;right:16px;bottom:65px;display:flex;gap:6px}.w3zoom button{width:44px;height:44px;font-size:20px}.w3bar button:focus-visible,.w3zoom button:focus-visible{outline:2px solid #4f8062;outline-offset:2px}@media(max-width:600px){.w3build,.w3inspect{top:99px;right:8px;width:min(250px,calc(100% - 16px));padding:10px}.w3zoom{right:8px;bottom:85px}}
+.w3warung{position:absolute;top:65px;right:14px;width:min(304px,calc(100% - 28px));padding:11px;background:#fdfbf7ee;border:1px solid #ddd8c8;border-radius:10px;box-shadow:0 7px 24px #273e3822}
 .w3warung[hidden]{display:none}
 .w3shophead{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .w3shopactions{display:flex;flex-wrap:wrap;gap:6px}
 .w3warung p{font-size:13px;margin:8px 0}
 .w3warung p:empty{display:none}
-@media(max-width:600px){.w3warung{top:100px;right:8px;width:min(300px,calc(100% - 16px));padding:10px}}
+@media(max-width:600px){.w3warung{top:99px;right:8px;width:min(300px,calc(100% - 16px));padding:10px}}
 .has-world3d{overflow:hidden}
 .w3inspect p{margin:0;font-size:13px}
 .w3shopactions[hidden]{display:none}

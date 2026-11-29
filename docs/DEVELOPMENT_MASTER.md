@@ -1,4 +1,14 @@
 # Juragan Indonesia — master development plan
+## Warung and neighborhood art pass
+
+The in-repository art board guided the warmer facade colors, plantings, storefront signage, and food presentation. Warung Nasi has an original textured GLB with a glass food display, an awning, and hanging sachets. The model retains its four attachment anchors and the existing shop floor plan.
+
+The town renderer now adds varied street-facing houses, paved sidewalks, drainage, painted crossings, utility lines and distant hills. It batches solid scenery by geometry and applies the palette per instance. Contact shadows remain visible in Eco. The first-person camera and compact controls give the scene more room. Other business types still use the earlier models.
+
+Chromium 156 on the four-vCPU SwiftShader cloud runner measured 9.76 FPS at 1280 × 800 desktop and 13.94 FPS at 390 × 844 emulated mobile, with 242 draw calls in both views. The earlier build on the same runner measured 18.50 and 24.50 FPS. The art pass increased software-rendering cost. Physical GPU performance is unverified.
+
+The full Chromium suite captures the isometric town, the street and the staffed warung. Set `JURAGAN_BROWSER_OUTPUT=build/reference-pass/final` to keep this evidence separate from earlier runs.
+
 ## Stabilization and Warung Nasi milestone
 
 | Area | Implemented and checked | Remaining |

@@ -9,7 +9,7 @@ pack=os.path.join(ROOT,'build/pack.js')
 if not os.path.exists(pack):raise SystemExit('build/pack.js belum ada, jalankan dulu: python3 tools/build_assets.py')
 ALIAS='for(const[a,b]of[["pabrikB","pabrik"],["scTernak","ternak"],["scGudang","gudang"],["scResto","resto"],["frResto","resto"],["chef","koki"],["daging","bahan_ayam"],["bumbu","bahan_tepung"],["avatar","av_bos"],["detail","resto"]])IMG[a]=IMG[b];\n'
 assets=r('src/art.js')+'const IMG={};for(const k in ART)IMG[k]=[ART[k],200,172];\n'+r('build/pack.js')+'for(const k in PACK)IMG[k]=PACK[k];\n'+ALIAS
-world='\n'.join(r('src/'+name) for name in ('world-traffic.js','world-warung.js','world-couriers.js','world3d.js'))
+world='\n'.join(r('src/'+name) for name in ('world-traffic.js','world-streets.js','world-warung.js','world-couriers.js','world3d.js'))
 game=r('src/game.js').replace('/*@@V2@@*/',r('src/v2.js')).replace('/*@@WORLD3D@@*/',world).replace('/*@@ASSETS@@*/',assets)
 models={}
 for name in ('warung','warung-staff','motor-courier','delivery-pickup'):
