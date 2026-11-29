@@ -1,6 +1,6 @@
 """Build the original Juragan Indonesia GLB models with Blender 4.3+."""
 
-from math import cos, pi, radians, sin
+from math import acos, atan2, cos, hypot, pi, radians, sin
 from pathlib import Path
 
 import bpy
@@ -139,14 +139,14 @@ def build_warung():
 
     # Overlapping roof tiles evoke a low, street-front genteng roof.
     for side in (-1, 1):
-        box("Roof backing", (side * .76, 2.29, -.06), (1.66, .12, 2.79), rust, .023, side * 24)
+        box("Roof backing", (side * .76, 2.207, -.06), (1.66, .12, 2.79), rust, .023, side * 24)
         for row in range(6):
             x = .16 + row * .244
             y = 2.68 - x * .445
             for column in range(11):
                 z = -1.29 + column * .241
                 mat = rust if (row * 7 + column * 3) % 13 < 3 else clay
-                box("Overlapping genteng tile", (side * x, y, z), (.289, .056, .25), mat, 0, side * 24)
+                box("Overlapping genteng tile", (side * x, y, z), (.256, .056, .239), mat, 0, side * 24)
     for column in range(11):
         box("Ridge cap", (0, 2.69, -1.29 + column * .241), (.25, .10, .249), clay, .032)
     box("Lower awning beam", (0, 1.895, 1.71), (2.87, .065, .06), dark, .012)
@@ -282,6 +282,22 @@ def build_staff():
     export("warung-staff.glb")
 
 
+def gait(progress, stride, lift, hip_offset):
+    """Solve two equal leg segments for one flat-footed stance and swing."""
+    if progress < .5:
+        forward = stride * (.5 - 2 * progress)
+        height = 0
+    else:
+        swing = (progress - .5) * 2
+        forward = -.5 * stride * cos(pi * swing)
+        height = lift * sin(pi * swing)
+    down = .62 + hip_offset - height
+    bend = acos(min(1, hypot(down, forward) / .62))
+    thigh = atan2(forward, down) + bend
+    shin = -2 * bend
+    return thigh, shin, -thigh - shin
+
+
 def animate(rig):
     bpy.context.scene.render.fps = 24
     rig.animation_data_create()
@@ -289,21 +305,26 @@ def animate(rig):
     for name, duration in clips.items():
         action = bpy.data.actions.new(name)
         rig.animation_data.action = action
-        for frame in range(1, duration + 2, 4):
-            phase = 2 * pi * (frame - 1) / duration
+        for frame in range(0, duration + 1, 2):
+            phase = 2 * pi * frame / duration
             swing = sin(phase)
-            steps = abs(swing)
             angles = {}
             bob = 0
             if name in ("Walk", "Run", "Carry"):
-                stride = {"Walk": .42, "Run": .76, "Carry": .30}[name]
-                bob = steps * (.049 if name == "Run" else .017)
-                for side, flip in (("L", -1), ("R", 1)):
-                    step = swing * flip
-                    angles["thigh." + side] = stride * step
-                    angles["shin." + side] = -.55 * stride * max(0, step)
-                    angles["foot." + side] = -.19 * step
-                    angles["upper_arm." + side] = .48 if name == "Carry" else -.63 * stride * step
+                stride, lift, hip_drop = {
+                    "Walk": (.32, .11, -.038),
+                    "Run": (.63, .22, -.106),
+                    "Carry": (.24, .08, -.034),
+                }[name]
+                bob = hip_drop - .015 * cos(2 * phase)
+                for side, offset in (("L", 0), ("R", .5)):
+                    progress = (frame / duration + offset) % 1
+                    thigh, shin, foot = gait(progress, stride, lift, bob)
+                    angles["thigh." + side] = thigh
+                    angles["shin." + side] = shin
+                    angles["foot." + side] = foot
+                    arm_swing = cos(phase + 2 * pi * offset)
+                    angles["upper_arm." + side] = .48 if name == "Carry" else -.82 * stride * arm_swing
                     angles["forearm." + side] = .96 if name == "Carry" else .14
                 angles["spine"] = .12 if name == "Run" else .035
             elif name == "Sit":
@@ -335,9 +356,9 @@ def animate(rig):
         rig.animation_data.action = None
         track = rig.animation_data.nla_tracks.new()
         track.name = name
-        track.strips.new(name, 1, action)
+        track.strips.new(name, 0, action)
         track.mute = True
-    bpy.context.scene.frame_set(1)
+    bpy.context.scene.frame_set(0)
 
 
 if __name__ == "__main__":
