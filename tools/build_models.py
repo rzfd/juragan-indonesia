@@ -81,6 +81,16 @@ def cylinder(name, at, radius, height, mat, sides=10):
     return finish(name, mat, 0)
 
 
+def mesh_object(name, points, faces, mat):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([xyz(point) for point in points], [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    mesh.materials.append(mat)
+    return obj
+
+
 def anchor(name, point):
     obj = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(obj)
@@ -127,6 +137,14 @@ def build_warung():
     box("Raised terrazzo slab", (0, .04, 0), (2.80, .08, 2.66), sand)
     box("Threshold", (0, .025, 1.39), (1.18, .05, .22), sand)
     box("Back limewashed masonry", (0, 1.02, -1.26), (2.76, 1.88, .12), cream)
+    gable = [(-1.38, 1.94), (1.38, 1.94), (1.38, 2.015), (0, 2.595), (-1.38, 2.015)]
+    gable_points = [(x, y, z) for z in (-1.315, -1.205) for x, y in gable]
+    gable_faces = [(4, 3, 2, 1, 0), (5, 6, 7, 8, 9)]
+    for index in range(5):
+        next_index = (index + 1) % 5
+        gable_faces.append((index, next_index, next_index + 5, index + 5))
+    mesh_object("Back limewashed gable", gable_points, gable_faces, cream)
+
     for side in (-1, 1):
         box("Side wall", (side * 1.31, 1.02, -.16), (.12, 1.88, 2.15), cream)
         box("Side wall skirting", (side * 1.24, .16, -.15), (.03, .16, 2.16), sage)
