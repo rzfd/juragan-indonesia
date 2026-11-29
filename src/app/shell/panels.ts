@@ -11,7 +11,9 @@
 // Salinan tampilan (pola salinan-EXAK seperti world.ts/actors.ts):
 // bizStatus (game.js 516), ROLESPR (game.js 355), nama resep (game.js 20),
 // biaya promosi (game.js 805), sewa gudang (game.js 208), hunian kos &
-// kapasitas gudang (game.js 455).
+// kapasitas gudang (game.js 455). Tombol aksi fase 5 subsistem 2 memakai
+// rumus murni src/ts/manage.ts (upbiz/upasset/promo/pause/recipe/target/
+// autobuy/buyporsi — salinan EKSA game.js 663-695).
 import type { Asset, Biz, CityId, SaveState, Staff } from '../../ts/types';
 import { CITY, CURVE, MENU, T } from '../../ts/data';
 import {
@@ -22,6 +24,10 @@ import { ACH, DAILY, MAIN, type Mission, claimableOf, isDone, missionProgress, w
 import { bizOps, deliveryOps, type ActorSys } from '../../ts/actors';
 import { cityItems, spriteKeyOf } from '../../ts/world';
 import { BUILDABLE, BUILD_ENERGY, canAfford, type BuildUIState } from '../../ts/build';
+import {
+  MAX_ASSET_LVL, PORSI_PER_BUY, PROMO_ENERGY, TARGET_MAX, TARGET_MIN,
+  UPGRADE_ENERGY, assetUpCost, porsiPrice, promoCost,
+} from '../../ts/manage';
 
 export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun';
 export type BuildingTab = 'ringkas' | 'operasi' | 'karyawan' | 'inventaris' | 'harga' | 'pemasaran' | 'perawatan' | 'keuangan';
@@ -79,6 +85,9 @@ export interface PanelDeps {
   onBuildCancel(): void;
   /** Bangun sekarang — charge atomik divalidasi ulang oleh mesin mode. */
   onBuildConfirm(): void;
+  /** Aksi bangunan fase 5 (subsistem 2) — rumus murni src/ts/manage.ts.
+   *  Kembalikan hasil untuk umpan balik panel (sukses hijau/gagal merah). */
+  onBizAction(action: string, id: string, arg?: string): { ok: boolean; msg: string };
 }
 
 interface PanelMode {
@@ -309,18 +318,29 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       const extra = a.type === 'kos' ? `<div class="row"><span class="grow">Hunian</span><b>${a.occ || 0} / ${10 * a.lvl} kamar</b></div>`
         : a.type === 'gudang' ? `<div class="row"><span class="grow">Kapasitas</span><b>${fmt(12000 * a.lvl)} kg</b></div>`
         : a.type === 'lahan' ? `<div class="row"><span class="grow">Luas</span><b>${a.ha || 2} ha</b></div>` : '';
+      // Tombol upgrade aset: hanya kos/gudang, nonaktif di Lv 5 (game.js 487-488).
+      const upA = a.type === 'kos' || a.type === 'gudang';
+      const maxA = a.lvl >= MAX_ASSET_LVL;
+      const actsA = upA
+        ? `<div class="acts2"><button class="btn pri full" data-act="upasset" ${maxA ? 'disabled' : ''}>${maxA ? 'Level aset maksimal' : 'Upgrade aset · ' + rps(assetUpCost(a))}</button></div>`
+        : '';
       return `<div class="row"><span class="grow">Tipe</span><b>${A[a.type].n}</b></div>
-        <div class="row"><span class="grow">Level</span><b>Lv. ${a.lvl}</b></div>${extra}
-        <p class="note">${esc(A[a.type].d)}. Aksi aset (upgrade/jual) menyusul fase 5.</p>`;
+        <div class="row"><span class="grow">Level</span><b>Lv. ${a.lvl}</b></div>${extra}${actsA}
+        <p class="note">${esc(A[a.type].d)}${upA ? ' · biaya upgrade = harga aset × 0,6 × level (rumus legacy upasset).' : ' · tipe aset ini tidak punya jalur upgrade di aturan legacy.'} Jual/pindah aset menyusul bersama subsistem berikutnya.</p>`;
     }
     const x = o as Biz;
+    const maxUp = x.lvl >= 10, cUp = upCost(x);
+    // Tombol upgrade: padanan upbiz (game.js 406/663) — nonaktif hanya di
+    // level maksimal; dana/energi kurang tetap bisa diklik dan ditolak
+    // tanpa biaya oleh mesin murni (persis guard legacy useE/pay).
     return `<div class="row"><span class="grow">Tipe</span><b>${T[x.type].n} · ${T[x.type].cat}</b></div>
       <div class="row"><span class="grow">Kota</span><b>${esc(CITY[x.city].n)}</b></div>
-      <div class="row"><span class="grow">Level</span><b>Lv. ${x.lvl} · upgrade ${rps(upCost(x))}</b></div>
+      <div class="row"><span class="grow">Level</span><b>Lv. ${x.lvl} · upgrade ${rps(cUp)}</b></div>
       <div class="row"><span class="grow">Reputasi</span><b>${Math.round(x.rep)}%</b></div>${bar(x.rep)}
       <div class="row"><span class="grow">Jam buka</span><b>${hourLabel(x)}</b></div>
       <div class="row"><span class="grow">Status</span>${bizStatus(x, deps.hour())}</div>
-      <p class="note">Tombol upgrade (biaya di atas + 10 energi) aktif di fase 5 bersama alur ekonomi; angka biaya rumus legacy.</p>`;
+      <div class="acts2"><button class="btn pri full" data-act="upgrade" ${maxUp ? 'disabled' : ''}>${maxUp ? 'Level maksimal' : 'Upgrade ke Lv ' + (x.lvl + 1) + ' · ' + rps(cUp) + ' · ' + UPGRADE_ENERGY + ' energi'}</button></div>
+      <p class="note">Upgrade memotong kas + ${UPGRADE_ENERGY} energi dan menambah investasi (rumus legacy upCost · daya tarik naik Lv^0,85). Total investasi ${rps(x.inv)}; jual bisnis menyusul bersama alur pindah/jual.</p>`;
   }
 
   function tabOperasi(o: Biz | Asset, isBiz: boolean): string {
@@ -337,7 +357,12 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       ? `<div class="row"><span class="grow">Permintaan sekarang (kurva katalog)</span><b>${curvePct(T[x.type].cat, deps.hour())}%</b></div>`
         + (T[x.type].cap ? `<div class="row"><span class="grow">Kapasitas layanan katalog</span><b>${fmt(T[x.type].cap as number)}/jam</b></div>` : '')
       : '';
-    return live + dem
+    // Jeda/lanjut produksi pabrik (padanan pause game.js 677 — tombol pri
+    // saat dijeda, persis kartu produksi legacy game.js 426).
+    const pauseBtn = x.type === 'pabrik'
+      ? `<div class="acts2"><button class="btn full ${x.paused ? 'pri' : ''}" data-act="pause">${x.paused ? 'Lanjutkan produksi' : 'Jeda produksi'}</button></div>`
+      : '';
+    return live + dem + pauseBtn
       + `<div class="row"><span class="grow">Slot karyawan</span><b>${state.staff.filter(s => s.biz === x.id).length}/${T[x.type].slots}</b></div>
       <p class="note">Pelanggan antre–masuk–belanja mengikuti kurva permintaan asli (fase 3); angka hidup diperbarui tiap ½ detik.</p>`;
   }
@@ -366,13 +391,29 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     }
     const x = o as Biz;
     if (x.type === 'resto') {
+      // Kelola stok (padanan stockmodal game.js 671): target ±50 clamp
+      // 50..3000 (game.js 672), toggle beli otomatis (673), beli 200 porsi
+      // supplier (674) — harga porsiPrice game.js 77.
       return `<div class="kpin">${kpi('Stok ayam goreng', fmt(x.stock) + ' porsi')}${kpi('Target', fmt(x.target) + ' porsi')}${kpi('Di gudang', fmt(state.inv.ag) + ' porsi')}</div>`
         + bar(x.stock / Math.max(1, x.target) * 100, x.stock < x.target * .3 ? 'or' : '')
-        + '<p class="note">Beli porsi / rute truk otomatis menyusul fase 5 (logistik penuh).</p>';
+        + `<div class="acts2"><button class="btn" data-act="target" data-arg="-50">Target −50</button><button class="btn" data-act="target" data-arg="50">Target +50</button></div>
+        <div class="row click" data-act="autobuy" tabindex="0"><span class="grow">Beli dari supplier otomatis bila stok di bawah 30%</span><span class="pill ${x.auto ? '' : 'gr'}">${x.auto ? 'Aktif' : 'Mati'}</span></div>
+        <div class="acts2"><button class="btn pri full" data-act="buyporsi">Beli ${PORSI_PER_BUY} porsi supplier · ${rps(PORSI_PER_BUY * porsiPrice(state))}</button></div>
+        <p class="note">Target dikunci ${TARGET_MIN}–${TARGET_MAX} porsi (aturan legacy). Truk dari gudang tiap jam 07:00–20:00 (logistik penuh) menyusul fase 5.</p>`;
     }
     if (x.type === 'pabrik') {
+      // Pilih resep produksi (padanan tab Menu/Resep game.js 409-410).
+      const recipes: [string, string][] = [
+        ['auto', 'Otomatis: penuhi stok restoran dulu, sisanya nugget'],
+        ['ag', 'Ayam goreng untuk restoran'],
+        ['ng', 'Nugget beku (dijual grosir)'],
+      ];
       return `<div class="row"><span class="grow">Resep</span><b>${RECIPE_N[x.recipe]}</b></div>
-        <div class="row"><span class="grow">Bahan di gudang</span><b class="nw">${fmt(state.inv.daging)} kg · ${fmt(state.inv.bumbu)} kg</b></div>
+        <h4>Pilih resep</h4>`
+        + recipes.map(([v, l]) => `<div class="row click ${x.recipe === v ? 'on' : ''}" data-act="recipe" data-arg="${v}" tabindex="0">
+          <span class="pill ${x.recipe === v ? '' : 'gr'}">${x.recipe === v ? 'Dipakai' : 'Pilih'}</span>
+          <span class="grow small">${l}</span></div>`).join('')
+        + `<div class="row"><span class="grow">Bahan di gudang</span><b class="nw">${fmt(state.inv.daging)} kg · ${fmt(state.inv.bumbu)} kg</b></div>
         <p class="note">1 porsi ayam goreng = 0,12 kg daging + 0,035 kg bumbu; 1 nugget = 0,05 kg + 0,01 kg (resep legacy).</p>`;
     }
     if (x.type === 'ternak') return '<p class="note">Hasil panen: daging ayam (kg). Penjualan surplus menyusul fase 5.</p>';
@@ -398,8 +439,16 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   function tabPemasaran(o: Biz | Asset, isBiz: boolean): string {
     if (!isBiz) return '<p class="note">Promosi hanya untuk bisnis.</p>';
     const x = o as Biz;
-    return `<div class="row"><span class="grow">Promosi</span>${x.promo > 0 ? `<span class="pill or nw">Aktif · ${Math.round(x.promo)} jam lagi</span>` : '<span class="pill gr">Tidak aktif</span>'}</div>
-      <p class="note">Promosi legacy: 24 jam, permintaan +30%, biaya Rp ${fmt(1e6 * x.lvl)} + 10 energi. Tombol jalankan menyusul fase 5.</p>`;
+    const status = `<div class="row"><span class="grow">Promosi</span>${x.promo > 0 ? `<span class="pill or nw">Aktif · ${Math.round(x.promo)} jam lagi</span>` : '<span class="pill gr">Tidak aktif</span>'}</div>`;
+    // Promosi nyata (padanan promo game.js 667): 1 jt × level + 10 energi,
+    // tercatat sebagai PENGELUARAN pemasaran (exp), 24 jam permintaan +30%.
+    // Tombol tetap aktif saat promosi berjalan — guard legacy menolaknya
+    // tanpa biaya, sama seperti useE/pay pada upbiz.
+    if (T[x.type].kind !== 'shop')
+      return status + '<p class="note">Bisnis produksi tidak memakai promosi (aturan legacy).</p>';
+    return status
+      + `<div class="acts2"><button class="btn pri full" data-act="promo">Jalankan promosi · ${rps(promoCost(x))} · ${PROMO_ENERGY} energi</button></div>
+      <p class="note">Promosi aktif 24 jam, permintaan +30% (aturan legacy). Biaya tercatat sebagai pengeluaran pemasaran, bukan investasi.</p>`;
   }
 
   function tabPerawatan(o: Biz | Asset, isBiz: boolean): string {
@@ -427,6 +476,12 @@ export function createPanel(deps: PanelDeps): CtxPanel {
 
   /* ---------- kerangka ---------- */
 
+  /** Umpan balik aksi bangunan (sukses hijau / gagal merah) — konsumsi
+   *  sekali per render; ganti tab/seksi/objek otomatis menghapusnya. */
+  let actMsg: { ok: boolean; msg: string } | null = null;
+  const msgHTML = (): string => actMsg
+    ? `<p class="note ${actMsg.ok ? 'gn' : 'rd'}">${esc(actMsg.msg)}</p>` : '';
+
   function renderTabs(tab: BuildingTab | null): void {
     tabsEl.innerHTML = tab
       ? BUILDING_TABS.map(([v, l]) =>
@@ -444,9 +499,19 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     if (cancel) (cancel as HTMLElement).addEventListener('click', () => deps.onBuildCancel());
     const confirmBtn = body.querySelector('#buildconfirm');
     if (confirmBtn) (confirmBtn as HTMLElement).addEventListener('click', () => deps.onBuildConfirm());
+    // aksi bangunan (fase 5 subsistem 2): mesin murni src/ts/manage.ts
+    // via main.ts; hasil ditampilkan sebagai umpan balik panel + re-render
+    // HANYA saat event klik (tanpa rebuild dunia).
+    body.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
+      el.addEventListener('click', () => {
+        if (mode.kind !== 'building' || !mode.id) return;
+        actMsg = deps.onBizAction(el.dataset.act!, mode.id, el.dataset.arg);
+        renderBuilding(mode.id, mode.tab || 'ringkas', true);
+      }));
   }
 
   function openSection(id: SectionId): void {
+    actMsg = null;
     mode = { kind: 'section', id, tab: null };
     const s = SECTIONS[id];
     title.textContent = s.label;
@@ -457,11 +522,12 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     wireRows();
   }
 
-  function openBuilding(id: string, tab: BuildingTab = 'ringkas'): void {
+  function renderBuilding(id: string, tab: BuildingTab, keepMsg = false): void {
     const biz = bizOf(id), asset = biz ? undefined : assetOf(id);
     if (!biz && !asset) return;
     const o = (biz || asset) as Biz | Asset;
     const isBiz = !!biz;
+    if (!keepMsg) actMsg = null;
     mode = { kind: 'building', id, tab };
     title.innerHTML = `${thumb(deps, spriteKeyOf(o.type), 30)}<span id="selname">${esc(isBiz ? bizName(biz!) : A[(o as Asset).type].n)}</span>`;
     const cityName = CITY[o.city].n;
@@ -478,9 +544,13 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       perawatan: () => tabPerawatan(o, isBiz),
       keuangan: () => tabKeuangan(o),
     };
-    body.innerHTML = map[tab]();
+    body.innerHTML = msgHTML() + map[tab]();
     root.hidden = false;
     wireRows();
+  }
+
+  function openBuilding(id: string, tab: BuildingTab = 'ringkas'): void {
+    renderBuilding(id, tab);
   }
 
   tabsEl.addEventListener('click', ev => {

@@ -5,6 +5,10 @@
 // animasi konstruksi/charge atomik + save (src/app/buildMode.ts di atas
 // rumus murni src/ts/build.ts), state dari save pemain VER 3 bila ada
 // (src/app/persist.ts — demo fixture tidak menimpa save pemain).
+// Fase 5 (subsistem 2): aksi bangunan nyata di panel kontekstual —
+// upgrade bisnis/aset, promosi, jeda produksi, resep, target stok,
+// beli otomatis, beli porsi (src/ts/manage.ts, salinan EKSA legacy);
+// tombol bawah Upgrade/Kelola mendarat di tombol aksi itu.
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -23,6 +27,10 @@ import { buildCityScene, cityLight, pickAt, weatherOf, type CitySceneModel, type
 import { actorEnv, actorView, bizOps, createActorSys, deliveryOps, stepActorSys } from '../ts/actors';
 import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
 import { claimableOf } from '../ts/missions';
+import {
+  buyPorsi, promoBiz, setRecipe, shiftTarget, toggleAutoBuy, togglePause,
+  upgradeAsset, upgradeBiz, type ManageResult,
+} from '../ts/manage';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
@@ -119,6 +127,37 @@ async function main(): Promise<void> {
     }
   }
 
+  /* ---------- aksi bangunan (fase 5 subsistem 2) ---------- */
+
+  /**
+   * Dispatcher aksi panel bangunan → modul murni src/ts/manage.ts (salinan
+   * EKSA upbiz/upasset/promo/pause/recipe/target/autobuy/buyporsi legacy).
+   * SUKES: save mengikuti kebijakan fase 5 (hanya save pemain; demo fixture
+   * tidak pernah menimpa) + HUD disegarkan seketika. GAGAL: state tak
+   * tersentuh sama sekali (dibuktikan tests/manage.test.js) — cukup
+   * kembalikan pesan untuk panel, tanpa save.
+   */
+  function bizAction(action: string, id: string, arg?: string): { ok: boolean; msg: string } {
+    let r: ManageResult;
+    switch (action) {
+      case 'upgrade': r = upgradeBiz(state, id); break;
+      case 'upasset': r = upgradeAsset(state, id); break;
+      case 'promo': r = promoBiz(state, id); break;
+      case 'pause': r = togglePause(state, id); break;
+      case 'recipe': r = setRecipe(state, id, arg || 'auto'); break;
+      case 'target': r = shiftTarget(state, id, Number(arg || 0)); break;
+      case 'autobuy': r = toggleAutoBuy(state, id); break;
+      case 'buyporsi': r = buyPorsi(state, id); break;
+      default: return { ok: false, msg: 'Aksi tidak dikenal.' };
+    }
+    if (r.ok) {
+      const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
+      if (origin === 'fixture' && !wrote) console.info('Aksi tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    }
+    return { ok: r.ok, msg: r.msg };
+  }
+
   /* ---------- panel kontekstual ---------- */
 
   const panel: CtxPanel = createPanel({
@@ -135,6 +174,7 @@ async function main(): Promise<void> {
       else bm.exit();
     },
     onBuildConfirm() { bm?.confirm(); },
+    onBizAction(action, id, arg) { return bizAction(action, id, arg); },
   });
 
   /* ---------- minimap ---------- */

@@ -2,7 +2,9 @@
 // fase 2 (renderer PixiJS, seleksi, zoom, paritas SVG), fase 3 (aktor
 // hidup, spawn/despawn, hujan animasi, ops non-dekoratif), fase 4 (HUD
 // resmi, rail kiri, bar bawah jeda/1x/2x/4x, minimap klik, panel
-// kontekstual 8 tab, ringkasan harian, notifikasi).
+// kontekstual 8 tab, ringkasan harian, notifikasi), fase 5 (mode bangun
+// konstruksi; aksi bangunan nyata: upgrade bisnis/aset, promosi, jeda
+// produksi, resep, target stok, beli porsi).
 // dist-v3 di-serve lokal → semua diuji di WebGL sungguhan.
 // Jalankan: npm run test:world:browser (butuh dist-v3 hasil build:vite).
 // Tidak masuk rantai `npm test` (butuh browser terpasang) — fase 8 akan
@@ -583,7 +585,206 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     && !!persisted.saved && persisted.saved.d === 62 && persisted.saved.h === 0
     && persisted.news === 'Warung Nasi baru dibangun di Kota Sukamaju!');
 
-  check('W37 tanpa error halaman/konsol sepanjang suite fase 5', errors.length === 0,
+  /* ---------- fase 5 — subsistem 2: aksi bangunan nyata ---------- */
+  // W36 meninggalkan: save pemain termuat (origin local, tulisan 1),
+  // warung dibangun di (0,0) & TERPILIH, mode bangun masih aktif,
+  // kas 625.351.012,92, energi 100. Semua aksi berikut memakai rumus
+  // legacy yang sama dengan tests/manage.test.js (angka acuan sama).
+
+  // keluar sisa mode bangun dulu (batal gratis), kamera ke posisi uji.
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  await page.click('#reset');
+  await page.waitForTimeout(400);
+
+  // W38 tombol Upgrade bar bawah mendarat di panel resto (tab Ringkas)
+  // dengan tombol aksi nyata → charge atomik 132 jt + 10 energi.
+  const ptResto = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(400, 325); // tengah petak (3,4) resto x1
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(ptResto.x, ptResto.y);
+  await page.waitForTimeout(300);
+  await page.click('#bbar [data-bb="upgrade"]');
+  await page.waitForTimeout(250);
+  const upPanel = await page.evaluate(() => ({
+    sel: (window.__W3.selected() || {}).id,
+    hasBtn: !!document.querySelector('[data-act="upgrade"]'),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W38a Upgrade → panel resto: "Upgrade ke Lv 5 · Rp 132 jt · 10 energi" (upbiz legacy)',
+    upPanel.sel === 'x1' && upPanel.hasBtn
+    && upPanel.text.includes('Upgrade ke Lv 5 · Rp 132 jt · 10 energi'));
+  const beforeUp = await page.evaluate(() => window.__W3.snap());
+  await page.click('[data-act="upgrade"]');
+  await page.waitForTimeout(300);
+  const upDone = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    hudEnergy: document.getElementById('hudenergy').textContent,
+    text: document.getElementById('ctxbody').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+  }));
+  check('W38b upgrade nyata: kas −132 jt → ' + upDone.hudCash + ', energi ' + upDone.hudEnergy +
+    ', Lv. 5; TANPA news (upbiz legacy memang tanpa news)',
+    Math.abs(upDone.snap.cash - (625351012.92 - 132e6)) < 1
+    && upDone.snap.energy === 90 && upDone.hudCash === 'Rp 493.351.013'
+    && upDone.text.includes('Lv. 5')
+    && upDone.snap.news === beforeUp.news
+    && !!upDone.msg && /naik ke Lv 5/.test(upDone.msg),
+    'kas=' + Math.round(upDone.snap.cash));
+
+  // W39 kelola stok resto (padanan stockmodal legacy) di tab Inventaris:
+  // target ±50 clamp 50..3000, toggle beli otomatis, beli 200 porsi.
+  await page.click('[data-tab="inventaris"]');
+  await page.waitForTimeout(250);
+  const inv0 = await page.evaluate(() => document.getElementById('ctxbody').textContent);
+  check('W39a inventaris resto: target 350 (dihitung ulang saat upgrade), tombol target/otomatis/porsi tampil',
+    inv0.includes('350 porsi') && inv0.includes('Target +50')
+    && inv0.includes('Beli 200 porsi supplier · Rp 2,1 jt'));
+  await page.click('[data-act="target"][data-arg="50"]');
+  await page.waitForTimeout(200);
+  const tgt = await page.evaluate(() => document.getElementById('ctxbody').textContent);
+  check('W39b target +50 → 400 porsi (clamp legacy 50..3000)',
+    tgt.includes('400 porsi') && tgt.includes('Target stok 400 porsi'));
+  await page.click('[data-act="autobuy"]');
+  await page.waitForTimeout(200);
+  const autoTgl = await page.evaluate(() => document.getElementById('ctxbody').textContent);
+  check('W39c beli otomatis toggle → "Mati" (autobuy legacy, tanpa biaya)',
+    autoTgl.includes('Mati') && autoTgl.includes('Beli otomatis mati'));
+  await page.click('[data-act="buyporsi"]');
+  await page.waitForTimeout(250);
+  const porsi = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W39d beli 200 porsi nyata: kas −2.102.200 → ' + porsi.hudCash + ', stok 110→310',
+    Math.abs(porsi.snap.cash - (625351012.92 - 132e6 - 2102200)) < 1
+    && porsi.hudCash === 'Rp 491.248.813'
+    && porsi.text.includes('310 porsi') && porsi.text.includes('200 porsi dikirim'));
+
+  // W40 pabrik (kota lain — panel tanpa fokus kamera, jujur "di luar kota
+  // ini"): jeda/lanjut produksi + pilih resep.
+  await page.click('#rail [data-rail="bisnis"]');
+  await page.waitForTimeout(250);
+  await page.click('#ctxbody [data-pick="x5"]');
+  await page.waitForTimeout(300);
+  await page.click('[data-tab="operasi"]');
+  await page.waitForTimeout(250);
+  await page.click('[data-act="pause"]');
+  await page.waitForTimeout(250);
+  const pausedTxt = await page.evaluate(() => ({
+    btn: (document.querySelector('[data-act="pause"]') || {}).textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+  }));
+  check('W40a jeda produksi pabrik: tombol jadi "Lanjutkan produksi" (pause legacy, tanpa biaya)',
+    pausedTxt.btn === 'Lanjutkan produksi' && /dijeda/.test(pausedTxt.msg || ''));
+  await page.click('[data-act="pause"]');
+  await page.waitForTimeout(250);
+  const resumedTxt = await page.evaluate(() => ({
+    btn: (document.querySelector('[data-act="pause"]') || {}).textContent,
+  }));
+  check('W40b lanjutkan kembali: tombol "Jeda produksi" (state kembali false)', resumedTxt.btn === 'Jeda produksi');
+  await page.click('[data-tab="inventaris"]');
+  await page.waitForTimeout(250);
+  const rec0 = await page.evaluate(() => ({
+    rows: document.querySelectorAll('#ctxbody [data-act="recipe"]').length,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W40c pabrik inventaris: 3 resep klik-able, resep terpakai bertanda "Dipakai"',
+    rec0.rows === 3 && rec0.text.includes('Dipakai'));
+  await page.click('[data-act="recipe"][data-arg="ag"]');
+  await page.waitForTimeout(250);
+  const rec1 = await page.evaluate(() => document.getElementById('ctxbody').textContent);
+  check('W40d pilih resep ayam goreng: "Resep Pabrik Cirebon: ayam goreng" + baris aktif',
+    /Resep Pabrik Cirebon: ayam goreng/.test(rec1) && rec1.includes('Ayam goreng untuk restoran'));
+
+  // W41 promosi kopi (shop): biaya = PENGELUARAN pemasaran, bukan capex.
+  await page.click('#rail [data-rail="bisnis"]');
+  await page.waitForTimeout(250);
+  await page.click('#ctxbody [data-pick="x2"]');
+  await page.waitForTimeout(300);
+  await page.click('[data-tab="pemasaran"]');
+  await page.waitForTimeout(250);
+  const promo0 = await page.evaluate(() => document.getElementById('ctxbody').textContent);
+  check('W41a pemasaran kopi: "Jalankan promosi · Rp 2,0 jt · 10 energi" (promo legacy 1 jt × lv)',
+    promo0.includes('Jalankan promosi · Rp 2,0 jt · 10 energi'));
+  await page.click('[data-act="promo"]');
+  await page.waitForTimeout(250);
+  const promo1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    hudEnergy: document.getElementById('hudenergy').textContent,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W41b promosi aktif: kas −2 jt → ' + promo1.hudCash + ', energi ' + promo1.hudEnergy +
+    ', "Aktif · 24 jam lagi"',
+    Math.abs(promo1.snap.cash - (625351012.92 - 132e6 - 2102200 - 2e6)) < 1
+    && promo1.hudCash === 'Rp 489.248.813' && promo1.hudEnergy === '80 / 120'
+    && promo1.text.includes('Aktif · 24 jam lagi'));
+  await page.click('[data-act="promo"]');
+  await page.waitForTimeout(250);
+  const promo2 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W41c promosi kedua ditolak tanpa biaya: "Promosi masih berjalan.", kas tak berubah',
+    promo2.text.includes('Promosi masih berjalan.') && promo2.snap.cash === promo1.snap.cash);
+
+  // W42 upgrade aset: pilih gudang (petak 3,2) → upasset 120 jt.
+  const ptGudang = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(500, 275); // tengah petak (3,2) gudang x23
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(ptGudang.x, ptGudang.y);
+  await page.waitForTimeout(300);
+  const gud0 = await page.evaluate(() => ({
+    hasBtn: !!document.querySelector('[data-act="upasset"]'),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W42a gudang terpilih: "Upgrade aset · Rp 120 jt" (upasset legacy 100 jt × .6 × lv2)',
+    gud0.hasBtn && gud0.text.includes('Upgrade aset · Rp 120 jt'));
+  await page.click('[data-act="upasset"]');
+  await page.waitForTimeout(300);
+  const gud1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W42b upgrade aset nyata: kas −120 jt → ' + gud1.hudCash + ', Lv. 3, kapasitas 36.000 kg',
+    Math.abs(gud1.snap.cash - (625351012.92 - 132e6 - 2102200 - 2e6 - 120e6)) < 1
+    && gud1.hudCash === 'Rp 369.248.813'
+    && gud1.text.includes('Lv. 3') && gud1.text.includes('36.000 kg'));
+
+  // W43 kebijakan save: setiap aksi sukses menulis save pemain (tulisan
+  // 10); angka akhir cocok tests/manage.test.js — capex vs exp terpisah.
+  const fin = await page.evaluate(() => {
+    const stats = window.__W3.save();
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    return {
+      stats,
+      x1: s.biz[0], x2: s.biz[1], x5: s.biz[4], x23: s.assets[0],
+      capex: s.today.capex, exp: s.today.exp, ecat: s.today.ecat,
+      promo: s.today.promo, totalExp: s.total.exp, biz: s.biz.length,
+    };
+  });
+  check('W43 localStorage: resto lv5 inv 396 jt target 400 stok 310 auto mati; kopi promo 24; ' +
+    'pabrik resep ag; gudang lv3 inv 280 jt; capex 285 jt vs exp 4.102.200 terpisah',
+    fin.x1.lvl === 5 && fin.x1.inv === 396e6 && fin.x1.target === 400
+    && fin.x1.stock === 310 && fin.x1.auto === false
+    && fin.x2.promo === 24 && fin.x5.recipe === 'ag' && fin.x5.paused === false
+    && fin.x23.lvl === 3 && fin.x23.inv === 280e6
+    && fin.capex === 285e6 && fin.exp === 4102200
+    && fin.ecat['Pemasaran'] === 2e6 && fin.ecat['Bahan Baku'] === 2102200
+    && fin.promo === 1 && fin.biz === 7
+    && Math.abs(fin.totalExp - (1014354343.3092344 + 4102200)) < 1
+    && fin.stats.writes === 10,
+    'tulisan save=' + fin.stats.writes);
+
+  check('W37 tanpa error halaman/konsol sepanjang suite fase 5 (subsistem 1+2)', errors.length === 0,
     errors.slice(0, 3).join('; '));
 
   await browser.close();

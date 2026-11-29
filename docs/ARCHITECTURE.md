@@ -95,6 +95,32 @@ src/app/clock.ts (murni) ──────┴─→ src/app/main.ts (perekat: S
 - **Panel kontekstual**: konten dibangun ulang HANYA saat event (buka seksi/ganti tab/seleksi); angka hidup (`#selops`, `#live-deliv`) diperbarui 2 Hz. Sprite potong dari atlas via background-position (tanpa canvas).
 - **Konstanta salinan** (`RANKS`, `V`, `RES`, `A`, `RECIPE` nama, `ROLESPR`, `MAIN/DAILY/ACH`) disalin EKSAK dari game.js dengan komentar sumber — pola fase 2/3 (legacy tetap otoritatif); unifikasi menyusul bersama migrasi subsistem (fase 5/7). Modul baru TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/hud.test.js` E1).
 
+## Konstruksi & aksi bangunan v3 (fase 5)
+
+```
+src/ts/build.ts  (murni) ────┬─→ src/app/buildMode.ts (mesin mode: enter/pick/hover/
+  BUILDABLE, placeReason,      │   click/confirm/cancel — padanan vKota/kconfirm)
+  canAfford, buildBiz          ├─→ src/app/world/buildLayer.ts (grid hanya-saat-mode,
+  (salinan EKSAK kconfirm/     │   highlight hijau/merah, ghost alpha .6)
+  addBiz/news legacy)          │   src/app/world/cityStage.placeEntity (sisip sprite
+                              │   ter-sort + animasi konstruksi, TANPA rebuild)
+src/ts/manage.ts (murni) ─────┴─→ src/app/main.ts bizAction() dispatcher → panels.ts
+  upgradeBiz/upgradeAsset/       tombol [data-act] (upgrade/upasset/promo/pause/
+  promoBiz/buyPorsi/togglePause/ recipe/target/autobuy/buyporsi) — re-render hanya
+  setRecipe/shiftTarget/         saat event klik; sukses → persister.save() + HUD
+  toggleAutoBuy/porsiPrice        segar; gagal → state tak tersentuh, pesan merah
+  (salinan EKSAK upbiz 663,       (padanan toast legacy, KNOWN-ISSUES #32)
+  upasset 695, promo 667, buyporsi 674, pause 677, recipe 666,
+  target 672, autobuy 673, bs 61, porsiPrice 77)
+src/app/persist.ts ── loadSave() (save pemain VER 3 bila ada, else fixture demo)
+                      makePersister() (tulis HANYA save pemain; fixture tak pernah
+                      menimpa — migrasi save lama tetap fase 6)
+```
+
+- **Rumus satu sumber**: semua biaya/energi/guard disalin EKSAK dari legacy ke modul murni (`build.ts`, `manage.ts`) dengan komentar baris sumber; UI v3 tidak punya rumus sendiri. Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh di test).
+- **Pembukuan jujur**: upgrade/upgrade aset = `capex` (investasi `inv` bertambah, `worth` ikut); promosi/beli porsi = `exp` kategori `Pemasaran`/`Bahan Baku` + slot `today.biz[id]` (padanan `bs()` legacy) — keduanya tidak pernah tertukar (test M10).
+- Modul fase 5 TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/build.test.js` + `tests/manage.test.js` E1) → `dist/index.html` byte-identik.
+
 ## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

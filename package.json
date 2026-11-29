@@ -18,8 +18,9 @@
     "test:actors": "node tests/actors.test.js",
     "test:hud": "node tests/hud.test.js",
     "test:build": "node tests/build.test.js",
+    "test:manage": "node tests/manage.test.js",
     "test:world:browser": "node tests/world-browser.test.js",
-    "test": "npm run test:smoke && npm run test:balance && npm run test:save && npm run test:world && npm run test:actors && npm run test:hud && npm run test:build"
+    "test": "npm run test:smoke && npm run test:balance && npm run test:save && npm run test:world && npm run test:actors && npm run test:hud && npm run test:build && npm run test:manage"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

@@ -125,7 +125,7 @@ export function createShell(d: ShellDeps): Shell {
     <button data-bb="build">Bangun</button>
     <button data-bb="manage">Kelola</button>
     <button data-bb="upgrade">Upgrade</button>
-    <button data-bb="move" disabled title="Mode pindah menyusul di fase 5 (subsistem setelah konstruksi)">Pindah</button>
+    <button data-bb="move" disabled title="Mode pindah menyusul bersama subsistem pindah/rotasi/jual fase 5">Pindah</button>
     <button data-bb="logistics">Logistik</button>
     <button data-bb="reports">Laporan</button>
     <span class="sep"></span>
