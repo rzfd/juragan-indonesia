@@ -9,7 +9,7 @@ Pembaruan terakhir: 2026-11-29 (Fase 3 selesai). Dokumen ini adalah titik resume
 | 0 | Audit baseline: build/test, bug, feature checklist | ✅ SELESAI (471abd0) |
 | 1 | Fondasi TypeScript/Vite/fullscreen/save compatibility | ✅ SELESAI (560fd34) |
 | 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (9a3a057) |
-| 3 | Living world (traffic, pejalan, cuaca, operasi) | ✅ SELESAI (lihat git log terbaru) |
+| 3 | Living world (traffic, pejalan, cuaca, operasi) | ✅ SELESAI (`a00e71f`) |
 | 4 | HUD/navigasi/minimap/panel kontekstual | ⬜ BELUM |
 | 5 | Konstruksi/ekonomi/produksi/logistik/idle | ⬜ BELUM |
 | 6 | Auth/profil/cloud/migrasi | ⬜ BELUM |
@@ -79,7 +79,7 @@ Dikerjakan (satu tugas sesuai rencana fase 3 di ROADMAP): sistem aktor terpisah 
 - Pipeline v3: `npm run typecheck` PASS (strict); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame (tidak berubah — `payung` sudah ada dari fase 2); `vite build` → `dist-v3/` hijau (2,3 MB, termasuk atlas 1,5 MB + chunk Pixi).
 - `npm test` (smoke + balance + save + world + **actors**): PASS semua, ±35 detik; `node tests/actors.test.js` 20/20. `node tests/world-browser.test.js`: PASS 13/13 di chromium headless (7 cek fase 2 + 6 cek fase 3).
 - Angka balance identik dengan fase 0/1 — lihat `docs/TEST-RESULTS.md`.
-- Commit fase 3: "Phase 3: living world actors, queues, couriers, animated weather" (terpush ke origin/feat/living-world-v3).
+- Commit fase 3: `a00e71f` "Phase 3: living world actors, queues, couriers, animated weather" (terpush ke origin/feat/living-world-v3).
 
 ## Aksi berikutnya (satu tugas)
 

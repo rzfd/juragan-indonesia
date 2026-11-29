@@ -4,6 +4,7 @@ Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di 
 
 ## 2026-11-29 — Fase 3: living world (traffic, pejalan, antrean pelanggan, kurir, cuaca hidup) (branch feat/living-world-v3)
 
+Commit `a00e71f` (terpush).
 - `src/ts/actors.ts` baru (murni, tanpa DOM/Pixi): graf jalan lane-terpisah offset persis aktor legacy (2.82/3.18/3.82/4.18) + 8 rute (lurus & belok persimpangan) + portal fade; `doorOf`/`slotPos` menempatkan pintu & antrean bisnis di tepi jalan (digeser dari fasad baris depan); langkah `stepActorSys(dt)` deterministik — RNG seeded hanya saat kejadian sehingga dt terpecah ≡ dt besar; car-follow, yield persimpangan, kurir bongkar muat.
 - **Aktor non-dekoratif** (KNOWN-ISSUES #9 dipersempit): pelanggan antre→masuk→belanja→pulang mengikuti kurva permintaan katalog asli (`CURVE` × jam buka; jam 0 = 0 pelanggan), kapasitas dalam ¼ `T.cap`; `served/queue/inside/delivered` terekam & tampil di panel seleksi. Cuaca/jam menggerakkan densitas: hujan → payung + pejalan menipis + kurir lambat; malam menipiskan traffic; jam sibuk menaikkan.
 - Renderer fase 3: `src/app/world/actorLayer.ts` (pool sprite, depth-sort kaki i+j sama dengan bangunan → oklusi fasad benar), `ambience.ts` (hujan ANIMASI 130 px/dtk — menggantikan placeholder statis fase 2, awan berarak, pohon berayun), `cityStage.ts` diekspos `spriteLayer/trees/overlay/setTint` (mekanisme pencahayaan gradual), `main.ts` SATU jam animasi delta-time untuk model + ambience + HUD hemat-DOM; hook uji `__W3` diperluas (`actors()`, `ops()`, `debug.setHour/advance/rainOffset`).
