@@ -1218,146 +1218,9 @@ function statsRow(){
  <button class="chipc" data-a="gemshop" aria-label="Permata, tambah">${I_GEM}${fmt(S.gems)}${plus}</button>
  <button class="chipc" data-a="gemshop" aria-label="Energi, tambah">${I_BOLT}${Math.floor(S.energy)} / ${maxE()}${plus}</button></div>`;
 }
-function clockCtl(){const se=seasonAt(S.day);return`<div class="chipc"><div>Hari ${S.day}, ${clock()}<small class="mut">${se?se.n:'Hari biasa'}</small></div><button class="ib ${S.run?'':'on'}" data-a="run" aria-label="${S.run?'Jeda waktu':'Jalankan waktu'}">${S.run?'<svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor"/><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor"/></svg>':'<svg viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg>'}</button><button class="ib" data-a="speed" aria-label="Kecepatan waktu">${S.speed}x</button></div>`}
-const ICO_IN='<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="3" fill="#3f9a45"/><path d="M6 15l4-4 3 3 5-6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
-const ICO_OUT='<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="3" fill="#e0393e"/><path d="M7 12.5h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
-const ICO_COIN='<svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="8" ry="3" fill="#d99300"/><ellipse cx="12" cy="14" rx="8" ry="3" fill="#f5b301"/><ellipse cx="12" cy="11" rx="8" ry="3" fill="#ffd34d"/></svg>';
-function trend(a,b){if(!b)return'';const p=pct(a,b);return p>=0?`<span class="up">▲ +${p.toFixed(1).replace('.',',')}%</span>`:`<span class="down">▼ ${p.toFixed(1).replace('.',',')}%</span>`}
-function bizTrend(b){const o=b.hours[0],c=b.hours[1],el=clamp(Math.min(S.hour,c)-o,0,c-o);if(el<=0)return'<span class="mut nw" title="Belum ada jam operasi pembanding">-</span>';const f=T[b.type].kind==='shop'?'rev':'made',st=S.today.biz[b.id]||{rev:0,made:0},Y=S.hist[S.hist.length-1];if(!Y||!Y.biz[b.id])return'<span class="mut">-</span>';const ex=(Y.biz[b.id][f]||0)*el/(c-o);if(ex<1)return'<span class="mut">-</span>';const p=((st[f]||0)/ex-1)*100;return p>=0?`<span class="up">▲ +${Math.round(p)}%</span>`:`<span class="down">▼ ${Math.round(p)}%</span>`}
-function p01(){
- const D=S.today,Y=S.hist[S.hist.length-1],net=D.inc-D.exp,se=seasonAt(S.day);
- const hf=Math.max(1,S.hour)/24,yn=Y?(Y.inc-Y.exp)*hf:0;
- return`<section class="card pn">${ph(1,'Beranda (Dashboard)')}${statsRow()}
- <div class="p01b"><div class="town"><div id="townslot" class="townslot"></div><div class="tag">${esc(CITY[homeHub()].n)} ${se?`<span class="pill or">${se.n}</span>`:''}</div>${weatherCard()}<button class="btn sm townbtn" data-a="tool" data-v="view">Buka kota ›</button></div>
- <div class="sumc"><div class="hd" style="margin:0 0 2px"><b>Ringkasan Hari Ini</b><span class="pill gr">${clock()}</span></div>
- <div class="r">${ICO_IN}<span>Pendapatan</span><b class="gn">${rp(D.inc)}</b></div>
- <div class="r">${ICO_OUT}<span>Pengeluaran</span><b class="rd">${rp(D.exp)}</b></div>
- <div class="r" style="border:0">${ICO_COIN}<span>Laba Bersih</span><b>${rp(net)}</b></div>
- <div style="text-align:right;margin-bottom:6px">${Y&&S.hour>=3?`<span class="pill ${net>=yn?'solid':'rd'}">${net>=yn?'▲':'▼'} ${Math.abs(pct(net,yn)).toFixed(1).replace('.',',')}%</span>`:'<span class="mut small">Pembanding muncul setelah jam 03:00</span>'}</div>
- <button class="btn pri go" data-a="skipday"><span class="pl"><svg viewBox="0 0 20 20" width="14" height="14"><path d="M5 3l12 7-12 7z" fill="#fff"/></svg></span><span>Lanjutkan Hari<small>Simulasi sampai tengah malam</small></span></button>
- </div></div></section>`;
-}
-function p02(){
- const cats=['Semua','Kuliner','Retail','Produksi','Hiburan'],list=S.biz.filter(b=>U.bf==='Semua'||T[b.type].cat===U.bf);
- return`<section class="card pn">${ph(2,'Manajemen Bisnis',`<button class="btn pri sm" data-a="openbiz">+ Buka Bisnis</button>`)}
- <div class="p02b"><div class="flt">${cats.map(c=>`<button class="${U.bf===c?'on':''}" data-a="bf" data-v="${c}">${icn(ICAT[c],U.bf===c?'':'#596359')}${c} (${c==='Semua'?S.biz.length:S.biz.filter(x=>T[x.type].cat===c).length})</button>`).join('')}</div>
- <div class="blist">${list.map(b=>`<div class="row click ${b.id===U.biz?'sel':''}" data-a="pickbiz" data-v="${b.id}" tabindex="0">${thumb(b.type)}<div class="grow"><b class="ell">${esc(bizName(b))}</b><div class="small mut ell">Lv. ${b.lvl} · ${isOpen(b,S.hour)?(b.type==='pabrik'&&b.paused?'Dijeda':T[b.type].cat==='Produksi'?'<span class="gn">Produksi</span>':'<span class="gn">Operasional</span>'):'Tutup'}</div>${stars(b.rep/20)}</div>${bizTrend(b)}<span class="chev">›</span></div>`).join('')||'<div class="empty">Kosong</div>'}</div></div></section>`;
-}
-function p03(){
- const b=bizById(U.biz)||S.biz[0];if(!b)return`<section class="card pn">${ph(3,'Detail Bisnis')}<div class="empty">Belum ada bisnis.</div></section>`;
- const t=T[b.type],st=S.today.biz[b.id]||{rev:0,cost:0,cust:0,cap:0,made:0},shop=t.kind==='shop',tab=U.dtab||'op';
- const hrs=b.hours[1]-b.hours[0],cfg=shop?capHour(b)*hrs:prodRate(b)*hrs,used=shop?st.cust:st.made,p=cfg>0?used/cfg*100:0;
- let body='';
- if(tab==='op')body=`<div class="kin"><div>
- <div class="r">${icn(IC.sdm)}${shop?'Pelanggan':'Output'}<b>${fmt(used)} ${shop?'orang':b.type==='ternak'?'kg':b.type==='sapi'?'liter':'unit'}</b></div>
- <div class="r">${icn(IC.keuangan)}Pendapatan<b>${rp(st.rev)}</b></div>
- <div class="r">${icn('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>','#e0393e')}Pengeluaran<b>${rp(st.cost)}</b></div>
- <div class="r" style="border:0">${icn('<ellipse cx="12" cy="8" rx="7" ry="3"/><path d="M5 8v8c0 1.7 3 3 7 3s7-1.3 7-3V8"/>','#f08c00')}Laba Bersih<b>${rp(st.rev-st.cost)}</b></div></div>
- <div class="capbox">${shop?'Kapasitas layanan':'Kapasitas produksi'}<div>${fmt(used)} / ${cfg>0?fmt(cfg):'-'}</div>${ring(p,'Kapasitas')}<div>${shop?'Kepuasan':'Efisiensi'}<br><span class="pill solid">${Math.round(shop?b.rep:staffEff(b)*100)}%</span></div></div></div>`;
- else if(tab==='up'){const c=upCost(b),mx=b.lvl>=10;body=`<div class="mini2"><div class="r">Level<b>Lv ${b.lvl} → ${mx?'maks':'Lv '+(b.lvl+1)}</b></div><div class="r">${shop?'Kapasitas per jam':'Output per jam'}<b>${fmt(shop?capHour(b):prodRate(b))} → ${fmt(shop?capHour(b,b.lvl+1):prodRate(b,b.lvl+1))}</b></div><div class="r">Biaya upgrade<b>${rps(c)} · 10 energi</b></div></div><button class="btn pri" style="width:100%;margin-top:6px" data-a="upbiz" ${mx?'disabled':''}>${mx?'Level maksimal':'Upgrade sekarang'}</button>`}
- else if(tab==='menu'){body=b.type==='pabrik'?[['auto','Otomatis'],['ag','Ayam goreng'],['ng','Nugget']].map(([v,l])=>`<button class="chip ${b.recipe===v?'on':''}" data-a="recipe" data-v="${v}">${l}</button>`).join(' '):MENU[b.type]?MENU[b.type].map(m=>{const own=b.menu.includes(m.id),lock=(m.req||0)>S.res.menu;return`<div class="r">${m.n}${own?'<b class="gn">Tersedia</b>':`<button class="btn sm ${lock?'':'pri'}" data-a="buymenu" data-v="${m.id}" ${lock?'disabled':''}>${lock?'Riset Lv '+m.req:rps(m.c)}</button>`}</div>`}).join(''):'<p class="mut">Bisnis produksi tidak punya menu.</p>';body=`<div class="mini2">${body}</div>`}
- else if(tab==='harga'){if(!shop)body='<p class="mut">Produk peternakan dan pabrik mengikuti harga pasar.</p>';else{const mm=menuMult(b);body=`<label for="price" class="b">Harga per ${t.unit}: <span id="pv">${rp(t.ref*b.price*mm.p)}</span></label><input type="range" id="price" min="70" max="150" step="5" value="${Math.round(b.price*100)}"><div class="mini2"><div class="r">Pengaruh ke permintaan<b id="pd">${Math.round(priceF(b)*100)}%</b></div><div class="r">Harga acuan<b>${rp(t.ref*mm.p)}</b></div></div>`}}
- else{const days=S.hist.slice(-5);body=`<div class="mini2">${days.map(d=>{const x=d.biz[b.id]||{rev:0,cost:0};return`<div class="r">Hari ${d.day}<b class="${x.rev-x.cost<0?'rd':'gn'}">${rps(x.rev-x.cost)}</b></div>`}).join('')||'<p class="mut">Belum ada riwayat.</p>'}</div>`}
- return`<section class="card pn">${ph(3,'Detail Bisnis',openBtn('bisnis'))}
- <div class="p03b">${spr(b.type,'big bigimg')}<div>
- <div class="hd" style="margin-bottom:4px"><b style="font-size:15px">${esc(bizName(b))}</b>${bizStatus(b).replace('class="pill"','class="pill solid"')}</div>${stars(b.rep/20)}
- <div class="tabs" role="tablist" style="margin:8px 0 6px">${[['op','Operasional'],['up','Upgrade'],['menu','Menu'],['harga','Harga'],['lap','Laporan']].map(([v,l])=>`<button role="tab" aria-selected="${v===tab}" class="${v===tab?'on':''}" data-a="dtab" data-v="${v}">${l}</button>`).join('')}</div>
- ${tab==='op'?'<b>Kinerja Hari Ini</b>':''}${body}</div></div>
- <div class="acts4"><button class="btn" data-a="dstaff" data-v="${b.id}">${icn(IC.sdm)}Atur Karyawan</button><button class="btn" data-a="dstock" data-v="${b.id}">${icn(IC.produksi)}Kelola Stok</button><button class="btn" data-a="dpromo" data-v="${b.id}" ${shop?'':'disabled'}>${icn('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>')}Promosi</button><button class="btn" data-a="dhours" data-v="${b.id}">${icn(IC.event)}Jadwal</button></div></section>`;
-}
-function p04(){
- const b=S.biz.find(x=>x.type==='pabrik');
- if(!b)return`<section class="card pn">${ph(4,'Produksi & Pabrik',openBtn('produksi'))}<div class="p03b">${im('pabrikB','bigimg')}<div><b>Belum punya pabrik</b><p class="mut">Pabrik mengubah daging dan bumbu jadi ayam goreng untuk restoranmu, jauh lebih murah dari supplier.</p><button class="btn pri" data-a="openbiz" data-v="pabrik">Bangun Pabrik</button></div></div></section>`;
- const st=S.today.biz[b.id]||{made:0,ag:0,ng:0},rate=prodRate(b),dayCap=rate*(b.hours[1]-b.hours[0]),left=b.hours[1]-S.hour,status=b.paused?'Dijeda':!isOpen(b,S.hour)?'Tutup':b.short?'Bahan kurang':'Berjalan';
- return`<section class="card pn">${ph(4,'Produksi & Pabrik',openBtn('produksi'))}
- <div style="display:flex;gap:10px;align-items:center">${im('pabrik','bthumb')}<div><b style="font-size:15px">${esc(bizName(b))}</b><div class="orc b">Lv. ${b.lvl}</div></div><span class="pill ${status==='Berjalan'?'solid':'or'}" style="margin-left:auto">${status}</span></div>
- <div class="pf"><div class="box"><b>Input Bahan Baku</b><div class="it">${im('daging')}<span>Daging Ayam<br><b>${fmt(S.inv.daging)} kg</b></span></div><div class="it">${im('bumbu')}<span>Bumbu<br><b>${fmt(S.inv.bumbu)} kg</b></span></div></div><span class="ar">→</span>${im('pabrikB')}<span class="ar">→</span><div class="box"><b>Output</b><div class="it">${im('agout')}<span>Ayam Goreng<br><b>${fmt(st.ag||0)} porsi</b></span></div><div class="small mut">Nugget ${fmt(st.ng||0)}</div></div></div>
- <div class="hd" style="margin:10px 0 4px"><b>Produksi Berjalan</b><span class="small mut">${isOpen(b,S.hour)&&!b.paused?'Tutup '+String(b.hours[1]).padStart(2,'0')+':00 ('+left+' jam lagi)':status}</span></div>
- <div style="display:flex;gap:8px;align-items:center">${bar(st.made/Math.max(1,dayCap)*100,b.short?'or':'')}<button class="ib ${b.paused?'':'on'}" data-a="pause" data-v="${b.id}" aria-label="${b.paused?'Lanjutkan produksi':'Jeda produksi'}">${b.paused?'<svg viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg>':'<svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor"/><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor"/></svg>'}</button></div>
- <div class="acts3"><button class="btn" data-a="selbiz" data-v="${b.id}" data-t="menu">${icn(IC.misi)}Resep Produksi</button><button class="btn" data-a="buyasset" data-v="goreng" ${hasM('goreng')?'disabled':''}>${icn(IC.produksi)}${hasM('goreng')?'Mesin Terpasang':'Upgrade Mesin'}</button><button class="btn" data-a="nav" data-v="riset" data-r="eff">${icn(IC.riset)}Efisiensi</button></div></section>`;
-}
-function p05(){
- const resto=S.biz.filter(b=>b.type==='resto'),ter=S.biz.filter(b=>b.type==='ternak');
- const tabsH=`<div class="tabs" style="margin:10px 0 4px">${[['armada','Armada ('+S.fleet.length+')'],['rute','Rute ('+resto.length+')'],['sup','Supplier (2)']].map(([v,l])=>`<button class="${U.stab===v?'on':''}" data-a="tab" data-k="stab" data-v="${v}">${l}</button>`).join('')}</div>`;
- const list=U.stab==='armada'?S.fleet.slice(0,3).map(v=>`<div class="vrow">${im(VIMG[v.type])}<span class="grow"><b>${V[v.type].n}</b><br><span class="mut">${v.cond<40?'Perawatan':'Kapasitas '+fmt(V[v.type].cap)+' kg'}</span></span><div style="width:34%">${bar(v.cond,v.cond<40?'or':'')}</div><b>${Math.round(v.cond)}%</b></div>`).join(''):U.stab==='rute'?resto.slice(0,3).map(b=>`<div class="vrow"><span class="grow"><b>${esc(bizName(b))}</b><br><span class="mut">${rp(logCost(b))}/porsi</span></span><b>${fmt(b.stock)} porsi</b></div>`).join(''):`<div class="vrow"><span class="grow"><b>CV Rempah Jaya</b><br><span class="mut">Bumbu ${rp(bumbuPrice())}/kg</span></span><button class="btn sm" data-a="bumbu" data-v="50">50 kg</button></div><div class="vrow"><span class="grow"><b>PT Ayam Siap Saji</b><br><span class="mut">${rp(porsiPrice())}/porsi</span></span></div>`;
- return`<section class="card pn">${ph(5,'Supply Chain & Logistik',openBtn('supply'))}<b>Rantai Pasok: Ayam Goreng</b>
- <div class="chain" style="margin-top:6px"><div>${im('scTernak')}Peternakan<div class="mut">Produksi</div></div><span class="ar">→</span><div>${im('truck')}Distribusi<div class="mut">(${S.fleet.length} Armada)</div></div><span class="ar">→</span><div>${im('scGudang')}Gudang<div class="mut">Stok ${fmt(S.inv.ag)}</div></div><span class="ar">→</span><div>${im('scResto')}Restoran<div class="mut">Penjualan</div></div></div>
- <div class="p05b"><div>${tabsH}${list||'<div class="empty">Kosong</div>'}</div><div class="mm">${routeMap()}<button class="btn pri sm" data-a="route" ${S.routeOpt>0?'disabled':''}>${S.routeOpt>0?'Rute optimal '+S.routeOpt+' hari':'Optimasi Rute'}</button></div></div></section>`;
-}
-function bigPerson(s){return im(ROLESPR[s.role]||'staf')}
-function p06(){
- const sel=staffById(U.sdm)||S.staff.find(s=>s.role==='Koki')||S.staff[0];
- return`<section class="card pn">${ph(6,'Manajemen SDM (Karyawan)',openBtn('sdm'))}<div class="p06b"><div><div class="hd" style="margin-bottom:4px"><b>Karyawan (${S.staff.length}/${maxStaff()})</b><button class="btn sm" data-a="nav" data-v="sdm">Semua</button></div>
- ${S.staff.slice(0,4).map(s=>{const e=Math.round(effOf(s,(bizById(s.biz)||{type:'resto'}).type)/1.1*100);return`<div class="row click ${sel&&s.id===sel.id?'sel':''}" data-a="pickstaff" data-v="${s.id}" tabindex="0">${face(s,30)}<div class="grow"><b class="ell">${esc(s.name)}</b><div class="small mut ell">${s.role} · Lv. ${s.lvl}</div></div><div style="width:26%">${bar(e)}</div><b class="small">${e}%</b></div>`}).join('')}</div>
- ${sel?`<div><div class="chefbox">${bigPerson(sel)}<div><b style="font-size:15px">${esc(sel.name)}</b><div class="mut">${sel.role}</div><span class="pill solid">Lv. ${sel.lvl}</span> ${stars(((sel.spd+sel.qual+sel.svc)/3-30)/14)}</div></div>
- <div class="st2">${[['Kecepatan',sel.spd],['Kualitas',sel.qual],['Pelayanan',sel.svc],['Stamina',sel.stam]].map(([l,v])=>`<span>${l}</span>${bar(v,l==='Stamina'&&v<25?'rd':'')}<b>${Math.round(v)}</b>`).join('')}</div>
- <div class="capbox" style="margin-top:6px">Gaji: ${rp(sel.sal)} / hari</div>
- <div class="acts3" style="margin-top:6px"><button class="btn" data-a="train" data-v="${sel.id}">Pelatihan</button><button class="btn pri" data-a="lvlstaff" data-v="${sel.id}" ${sel.lvl>=10?'disabled':''}>Naik Level</button><button class="btn" data-a="nav" data-v="sdm">Rotasi</button></div></div>`:''}</div></section>`;
-}
-function p07(){
- const days=S.hist.slice(-7),i7=days.reduce((a,d)=>a+d.inc,0),e7=days.reduce((a,d)=>a+d.exp,0),av=assetValue();
- const fk=(c,ic,l,v,cl)=>`<div class="fk"><span class="fi" style="background:${c}">${ic}</span><div><small>${l}</small><b class="${cl||''}">${v}</b></div></div>`;
- return`<section class="card pn">${ph(7,'Keuangan & Cash Flow',openBtn('keuangan'))}<div class="tabs">${[['sum','Ringkasan'],['kas','Arus Kas'],['lr','Laba Rugi'],['neraca','Neraca'],['pinj','Pinjaman']].map(([v,l])=>`<button class="${v==='sum'?'on':''}" data-a="fin" data-v="${v}">${l}</button>`).join('')}</div>
- <div class="p07b"><div><b>Arus Kas (7 Hari Terakhir)</b><div class="fig" data-chart="cash"><svg></svg></div><div class="legend"><span><i style="background:var(--g)"></i>Pemasukan</span><span><i style="background:var(--red)"></i>Pengeluaran</span><span><i style="background:var(--blue)"></i>Arus Kas</span></div></div>
- <div>${fk('#e9f5e7',I_CASH,'Cash',rp(S.cash),S.cash<0?'rd':'')}${fk('#e9f5e7',icn(IC.aset),'Total Aset',rps(av+Math.max(0,S.cash)))}${fk('#fde8e8',icn('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>','#e0393e'),'Total Utang',rp(S.debt),'rd')}${fk('#fff1dc',icn('<path d="M4 19l6-6 4 4 6-8"/>','#f08c00'),'Operating Margin',i7?Math.round((i7-e7)/i7*100)+'%':'-')}</div></div></section>`;
-}
-function p08(){
- const items=U.atab==='Kendaraan'?S.fleet.slice(0,3).map(v=>`<div class="acard">${im(VIMG[v.type])}<b>${V[v.type].n}</b><span class="mut">Kondisi ${Math.round(v.cond)}%</span><span>Kapasitas ${fmt(V[v.type].cap)} kg</span></div>`):S.assets.filter(a=>A[a.type].cat===U.atab||(U.atab==='Properti'&&A[a.type].cat==='Lahan')).slice(0,3).map(a=>{const k=BIMG[a.type];return`<div class="acard">${k?im(k):`<svg viewBox="0 0 120 90" aria-hidden="true">${box(60,62,.9,.6,30,22,'#dfe9f3','#9fb0c0').svg}</svg>`}<b>${A[a.type].n}</b>${a.type==='kos'?`<span class="orc b">Lv. ${a.lvl}</span><span>Hunian ${a.occ||0} / ${10*a.lvl}</span>${stars(4)}`:a.type==='gudang'?`<span class="orc b">Lv. ${a.lvl}</span><span>Kapasitas ${fmt(12000*a.lvl)} kg</span><span><span class="rd b">Biaya</span> ${rps(150e3*a.lvl)}/hari</span>`:a.type==='lahan'?`<span class="gn b">Luas ${a.ha} ha</span><span>Produksi sayuran</span><span><span class="rd b">Potensi</span> ${rps(a.ha*45*7000)}/hari</span>`:`<span class="mut">${A[a.type].d}</span>`}</div>`});
- return`<section class="card pn">${ph(8,'Aset & Properti',openBtn('aset'))}<div style="display:flex;gap:8px;align-items:center"><div class="tabs grow" style="margin:0">${['Properti','Kendaraan','Mesin','Lahan'].map(v=>`<button class="${U.atab===v?'on':''}" data-a="tab" data-k="atab" data-v="${v}">${v}</button>`).join('')}</div><button class="btn pri sm" data-a="assetshop">+ Beli Aset</button></div>
- <div class="ac3" style="margin-top:10px">${items.join('')||'<div class="empty" style="grid-column:1/-1">Belum ada aset di sini.</div>'}</div></section>`;
-}
 function treeHTML(){const a=S.active;return`<div class="tree">${'<svg></svg>'}${[0,1,2,3].map(ci=>`<div class="tcol">${Object.entries(RES).filter(([,x])=>x.col===ci).map(([k,x])=>{const lk=resLocked(k);return`<button class="node ${k===U.res?'on':''} ${lk?'lock':''} ${a&&a.id===k?'run':''}" data-a="selres" data-v="${k}" data-node="${k}"><span class="ni">${lk?'<svg width="14" height="14" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="#8a9187"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#8a9187" stroke-width="2"/></svg>':icn(IC.riset)}</span><span><b>${x.n}</b>${lk&&x.lv&&S.lvl<x.lv?'Terbuka di Lv. '+x.lv:'Lv. '+S.res[k]+'/'+x.max}</span></button>`}).join('')}</div>`).join('')}</div>`}
-function p09(){
- const id=U.res,r=RES[id],c=resCost(id),lk=resLocked(id),a=S.active,max=S.res[id]>=r.max;
- return`<section class="card pn">${ph(9,'Riset & Upgrade',openBtn('riset'))}${treeHTML()}
- <div class="hd" style="margin:10px 0 2px"><b>${r.n} Lv. ${S.res[id]} → ${max?'maks':'Lv. '+(S.res[id]+1)}</b>${a?`<span class="pill or">${RES[a.id].n}: ${a.left} jam</span>`:''}</div><div class="small mut">${r.fx}</div>
- <div style="display:flex;gap:12px;align-items:center;margin-top:6px;flex-wrap:wrap;font-size:12px"><span>${icn(IC.keuangan)}<b>Biaya Riset</b><br>${rps(c.m)}</span><span>${icn(IC.event)}<b>Lama Riset</b><br>${c.h} jam</span><span>${icn(IC.riset)}<b>Poin Riset</b><br>${fmt(c.p)} / ${fmt(S.rp)}</span><button class="btn pri" style="margin-left:auto;min-width:110px" data-a="dores" ${lk||max||a?'disabled':''}>Riset</button></div></section>`;
-}
-function p10(){
- const c=CITY[U.city],op=regOpen(c.r),cost=openCost('resto',U.city);
- return`<section class="card pn">${ph(10,'Peta Wilayah & Ekspansi',openBtn('peta'))}<div class="p10b"><div class="reg">${Object.entries(REG).map(([k,r])=>`<button class="${U.reg===k?'on':''}" data-a="reg" data-v="${k}">${icn(regOpen(k)?IC.peta:'<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',regOpen(k)?'':'#8a9187')}<span><b>${r.n}</b><small>${regOpen(k)?(S.biz.some(b=>CITY[b.city].r===k)?'Pengembangan':'Tersedia'):'Terkunci (Lv. '+r.lv+')'}</small></span></button>`).join('')}</div>
- <div class="mapimg">${regionMap(U.reg,true)}</div></div>
- <div class="cityb"><b style="font-size:14px;grid-column:1/-1">${c.n}</b><span>Daya Beli ${stars(c.beli)}</span><span>Biaya Sewa <b class="${c.rent>1?'rd':'gn'}">${c.rent>1?'+':''}${Math.round((c.rent-1)*100)}%</b></span><button class="btn pri sm" style="grid-row:span 2" data-a="openbiz" data-c="${U.city}" ${op?'':'disabled'}>${op?'Buka Cabang<br>'+rps(cost):'Terkunci'}</button><span>Kompetisi ${stars(compOf(U.city))}</span><span>Pendapatan <b class="${c.beli>=4?'gn':'orc'}">${c.beli>=4?'Tinggi':c.beli>=3?'Sedang':'Rendah'}</b></span></div></section>`;
-}
 function banner(){const se=seasonAt(S.day),c=cyc(S.day);const bg=se&&se.n==='Ramadan'?`<img class="bbg2" src="${IMG.ramadan_banner[0]}" alt="">`:'';return`<div class="banner ${se?(se.n==='Ramadan'?'ram':''):'idle'}">${bg}${se&&se.n!=='Ramadan'?im('ramart'):''}<div class="bt" ${se?'':'style="margin-left:14px"'}><small>${se?'Event Musiman':'Tidak ada event musiman'}</small><h3>${se?se.n+' (H-'+(se.e-c)+')':'Hari Biasa'}</h3><div class="small">${se?se.d:'Waktu tepat untuk upgrade dan ekspansi.'}</div>${se?`<div class="small">Durasi: ${se.e-se.s} hari</div>`:''}</div></div>`}
-function p11(){
- const se=seasonAt(S.day),c=cyc(S.day),up=SEASONS.filter(s=>!se||s.n!==se.n).map(s=>{let dd=s.s-c;if(dd<=0)dd+=120;return{...s,dd}}).sort((a,b)=>a.dd-b.dd).slice(0,2);
- return`<section class="card pn">${ph(11,'Event & Dinamika Ekonomi',openBtn('event'))}<div class="tabs">${[['event','Event'],['eko','Ekonomi'],['berita','Berita']].map(([v,l])=>`<button class="${v==='event'?'on':''}" data-a="evt" data-v="${v}">${l}</button>`).join('')}</div>${banner()}
- <b style="display:block;margin:10px 0 2px">Event Mendatang</b>${up.map(s=>`<div class="mrow">${icn(IC.event,'#f08c00')}<span class="grow"><b>${s.n}</b><br><span class="mut">${s.d.split(',')[0]}</span></span><span class="mut nw">(${s.dd} hari lagi)</span></div>`).join('')}</section>`;
-}
-function p12(){
- const list=U.mtab==='main'?MAIN:U.mtab==='daily'?DAILY:ACH,cl=U.mtab==='daily'?S.today.claimed:S.claimed;
- const rows=list.filter(m=>!cl[m.id]).slice(0,4);
- return`<section class="card pn">${ph(12,'Misi & Progression',openBtn('misi'))}<div class="p12b"><div><div class="tabs">${[['main','Misi Utama'],['daily','Misi Harian'],['ach','Pencapaian']].map(([v,l])=>`<button class="${U.mtab===v?'on':''}" data-a="tab" data-k="mtab" data-v="${v}">${l}</button>`).join('')}</div>
- ${rows.map(m=>{const[c,t]=m.f(),d=c>=t;return`<div class="mrow">${icn(IC.misi)}<span class="grow"><b>${m.n}</b><br><span class="mut">(${fmt(Math.min(c,t))} / ${fmt(t)})</span></span><span class="gem">${I_GEM.replace('class="i"','width="13" height="13"')}${m.g}</span><button class="ok ${d?'':'dis'}" data-a="claim" data-v="${m.id}" ${d?'':'disabled'} aria-label="Klaim hadiah">✓</button></div>`}).join('')||'<div class="empty">Semua misi di tab ini sudah diklaim.</div>'}</div>
- <div class="ladder"><b>Progress Karier</b>${RANKS.map(r=>{const cur=S.lvl>=r[1]&&S.lvl<=r[2],lock=S.lvl<r[1];return`<div class="row ${cur?'cur':''}">${lock?icn('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>','#8a9187'):icn('<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',cur?'#fff':'#3f9a45')}<span class="grow small b">${r[0]}</span><span class="small ${cur?'':'mut'}">(Lv. ${r[1]}-${r[2]})</span></div>`}).join('')}</div></div></section>`;
-}
-function p13(){
- const on=S.res.fr>0,om=S.fr.reduce((a,f)=>a+(f.last||f.base),0);
- return`<section class="card pn">${ph(13,'Franchise & Ekspansi',openBtn('franchise'))}<div class="p13b">${im('frResto')}<div><b style="font-size:14px">Franchise Restoran Ayam</b><div class="small mut">Kembangkan bisnis jadi jaringan nasional.</div>
- <div class="trio"><div>${icn(IC.sdm)}<span><b>${S.fr.length}</b><br>Cabang</span></div><div>${icn(IC.keuangan)}<span>Omzet<br><b>${rps(om)}/hari</b></span></div><div>${icn(IC.aset)}<span>Biaya<br><b>Rp 50 jt</b></span></div></div></div></div>
- <div style="text-align:right;margin-top:8px">${on?`<button class="btn pri" data-a="nav" data-v="franchise">Kelola Jaringan</button>`:`<button class="btn" data-a="nav" data-v="franchise">Terkunci (Lv. 30)</button>`}</div></section>`;
-}
 function lbAll(){const me={n:S.name,lv:S.lvl,w:worth(),me:1,kind:'Kamu'};const pl=(CL.board||[]).filter(x=>x.id!==CL.uid&&typeof x.worth==='number').map(x=>({n:String(x.name||'Pemain'),lv:+x.lvl||1,w:+x.worth||0,kind:'Pemain'}));return[...S.rivals.map(r=>({...r,kind:'NPC'})),...pl,me].sort((a,b)=>b.w-a.w)}
-function p14(){
- const all=lbAll(),me=all.find(x=>x.me),rank=all.indexOf(me)+1,nextA=ACH.find(m=>!isDone(m)),med=['medal_gold','medal_silver','medal_bronze'];
- return`<section class="card pn">${ph(14,'Leaderboard & Prestasi',openBtn('leaderboard'))}<div class="tabs">${[['lb','Leaderboard'],['pr','Prestasi']].map(([v,l])=>`<button class="${v==='lb'?'on':''}" data-a="lbt" data-v="${v}">${l}</button>`).join('')}</div>
- <div class="p14b">${im('trophy','tro')}<div>${all.slice(0,3).map((r,i)=>`<div class="mrow" style="padding:4px 0">${im(med[i],'med')}<span class="grow"><b class="ell">${esc(r.n)}</b><span class="mut small">${r.kind} · Lv. ${r.lv}</span></span><b class="nw">${rps(r.w)}</b></div>`).join('')}<div class="small mut">Kamu peringkat #${rank} dari ${all.length}</div></div>
- <div class="lock">${im('medal_gold')}<div><b>${nextA?'Prestasi Terkunci':'Semua prestasi terbuka'}</b><div class="mut">${nextA?esc(nextA.n):''}</div>${nextA?`<div>(${fmt(Math.min(...nextA.f()))} / ${fmt(nextA.f()[1])})</div>`:''}</div></div></div></section>`;
-}
-function p15(){
- const gear=icn(IC.pengaturan,'#3f9a45');
- return`<section class="card pn">${ph(15,'Pengaturan & Akun',openBtn('pengaturan'))}<div class="p15b"><div>
- <div class="srow" data-a="nav" data-v="pengaturan" tabindex="0">${gear}Akun & Simpan<span>Progres tersimpan di browser ini</span></div>
- <div class="srow" data-a="nav" data-v="pengaturan" tabindex="0">${gear}Pengaturan Game<span>Kecepatan ${S.speed}x, otomatisasi</span></div>
- <div class="srow" data-a="set" data-v="toast" tabindex="0">${gear}Notifikasi<span>${S.set.toast?'Aktif':'Mati'}: event, produksi, laporan</span></div></div>
- <div class="savec"><svg width="34" height="34" viewBox="0 0 40 40"><path d="M11 30h19a7 7 0 0 0 1-14 10 10 0 0 0-19 2 6 6 0 0 0-1 12z" fill="#5cb251"/><path d="M15 23l4 4 7-8" stroke="#fff" stroke-width="2.6" fill="none"/></svg><div>${S.saved?'Tersimpan':'Belum tersimpan'}<div class="mut" style="font-weight:600">${S.saved?'Terakhir: Hari '+S.saved.d+', '+String(S.saved.h).padStart(2,'0')+':00':'Simpan otomatis tiap ganti hari'}</div></div></div></div></section>`;
-}
-function p16(){
- const days=S.hist.slice(-7),ti=days.reduce((a,d)=>a+d.inc,0),te=days.reduce((a,d)=>a+d.exp,0),inv=S.biz.reduce((a,b)=>a+b.inv,0)+S.assets.reduce((a,x)=>a+x.inv,0)+S.fleet.reduce((a,v)=>a+V[v.type].cost,0);
- return`<section class="card pn">${ph(16,'Laporan Lengkap',openBtn('laporan'))}<div class="tabs">${[['over','Overview'],['biz','Per Bisnis'],['wil','Per Wilayah'],['eko','Ekonomi']].map(([v,l])=>`<button class="${v==='over'?'on':''}" data-a="rep" data-v="${v}">${l}</button>`).join('')}</div>
- <div class="p16b">${im('lapIcon')}<div><small>Total Pendapatan</small><b class="gn">${rps(ti)}</b></div><div><small>Total Pengeluaran</small><b class="rd">${rps(te)}</b></div><div><small>Laba Bersih</small><b class="gn">${rps(ti-te)}</b></div><div><small>ROI tahunan</small><b class="gn">${inv?((ti-te)/7*365/inv*100).toFixed(1).replace('.',','):'0'}%</b></div></div><div class="small mut" style="margin-top:4px">Data 7 hari terakhir</div></section>`;
-}
 function vHome(){
  if(!bizById(U.biz))U.biz=(S.biz.find(b=>b.type==='resto')||S.biz[0]||{}).id;
  return `<div class="world-hud"><div class="world-stats">${statsRow()}</div><div class="world-weather">${weatherCard()}</div><div class="world-profit"><small>Laba hari ini</small><b>${rp(S.today.inc-S.today.exp)}</b><button class="btn sm" data-a="nav" data-v="laporan">Laporan</button></div><div class="world-map"><button class="btn" data-a="nav" data-v="peta">Peta wilayah · ${esc(CITY[homeHub()].n)}</button></div></div>`;
@@ -1566,7 +1429,7 @@ const VIEWS={home:vHome,bisnis:vBisnis,produksi:vProduksi,supply:vSupply,sdm:vSd
 function nice(x){const p=10**Math.floor(Math.log10(x)),f=x/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
 function drawCash(bx){
  const s=bx.querySelector('svg'),W=bx.clientWidth,H=bx.clientHeight;if(!W||!H)return;
- const days=S.hist.slice(-7);if(!days.length){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Belum ada riwayat. Lanjutkan hari dulu.</text>`;return}
+ const days=S.hist.slice(-7);if(!days.length){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Belum ada riwayat. Mainkan dulu satu hari.</text>`;return}
  const m={l:58,r:10,t:12,b:28},iw=W-m.l-m.r,ih=H-m.t-m.b,v=days.map(d=>({d:d.day,i:d.inc,o:d.exp+d.capex,n:d.inc-d.exp-d.capex}));
  const mx=Math.max(1,...v.map(x=>Math.max(x.i,x.o,Math.abs(x.n)))),st=nice(mx/2),top=Math.ceil(mx/st)*st,y=val=>m.t+ih/2-val/top*(ih/2);
  let g='';for(let t=-top;t<=top+1;t+=st){g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" ${t===0?'stroke-width="2"':''}/><text x="${m.l-8}" y="${y(t)+4}" text-anchor="end">${t===0?'0':(t/1e6).toFixed(0)+' jt'}</text>`}
@@ -1639,7 +1502,6 @@ const A_ACT={
  run:()=>{S.run=!S.run;renderTop();syncCityMotion()},
  speed:()=>{S.speed=S.speed===1?2:S.speed===2?4:1;renderTop();loop()},
  setspeed:el=>{S.speed=+el.dataset.v;S.run=true;render();loop()},
- skipday:()=>skipDay(),
  bf:el=>{U.bf=el.dataset.v;renderMain()},
  pickbiz:el=>{U.biz=el.dataset.v;renderMain()},
  pickstaff:el=>{U.sdm=el.dataset.v;renderMain()},
@@ -1759,7 +1621,7 @@ function toast(m,k){if(quiet)return;const box=$('#toasts');const el=document.cre
  box.appendChild(el);setTimeout(()=>el.remove(),4200);if(box.children.length>3)box.children[0].remove();sfx(k==='bad'?'err':'ok')}
 
 /* ---- tutorial ---- */
-const TUT=[['build','Bangun bisnis baru di peta kota','Buka mode Bangun di bar bawah, pilih bangunan, lalu ketuk petak kosong.'],['stock','Atur stok restoran','Buka Kelola Stok di Detail Bisnis restoran, ubah target atau beli porsi.'],['worker','Tugaskan atau rekrut karyawan','Di SDM, rekrut kandidat atau pindahkan karyawan ke bisnis.'],['price','Atur harga jual','Di Detail Bisnis, tab Harga, geser harga jual.'],['afk','Klaim hasil saat kamu pergi','Tekan Lanjutkan Hari, atau klaim hasil offline saat kembali.'],['expand','Ekspansi ke kota lain','Buka bisnis di kota yang belum punya bisnismu.']];
+const TUT=[['build','Bangun bisnis baru di peta kota','Buka mode Bangun di bar bawah, pilih bangunan, lalu ketuk petak kosong.'],['stock','Atur stok restoran','Buka Kelola Stok di Detail Bisnis restoran, ubah target atau beli porsi.'],['worker','Tugaskan atau rekrut karyawan','Di SDM, rekrut kandidat atau pindahkan karyawan ke bisnis.'],['price','Atur harga jual','Di Detail Bisnis, tab Harga, geser harga jual.'],['afk','Klaim hasil saat kamu pergi','Waktu berjalan sendiri — percepat lewat pengaturan Kecepatan waktu, lalu klaim hasil offline saat kembali.'],['expand','Ekspansi ke kota lain','Buka bisnis di kota yang belum punya bisnismu.']];
 function tut(ev){if(!S.tut||S.tut.skip||S.tut.step>=TUT.length)return;if(TUT[S.tut.step][0]!==ev)return;S.tut.step++;S.gems+=20;toast('Tutorial '+S.tut.step+'/'+TUT.length+' selesai, +20 permata','good');if(S.tut.step>=TUT.length)news('Tutorial selesai. Selamat berbisnis, Juragan!','good',0)}
 function tutCard(){if(!S.tut||S.tut.skip||S.tut.step>=TUT.length)return'';const t=TUT[S.tut.step];return`<div class="tut"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#3f9a45" stroke-width="1.8"><path d="M3 5h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v14h-7a2 2 0 0 0-2 1 2 2 0 0 0-2-1H3z"/><path d="M12 6v14"/></svg><div class="grow"><b>Tutorial (${S.tut.step+1}/${TUT.length})</b><div class="small" title="${esc(t[2])}">${t[1]}</div>${bar(S.tut.step/TUT.length*100)}</div><button class="btn sm" data-a="tutskip">Lewati</button></div>`}
 
@@ -1953,9 +1815,6 @@ const SLOTS=[[180,346],[465,313],[760,317],[990,392],[680,457],[878,276]];
 function regionMap(r,small){const cs=Object.entries(CITY).filter(([,c])=>c.r===r),op=regOpen(r);
  return`<div class="rmap ${small?'sm':''}">${im('peta_wilayah')}${cs.map(([k,c],n)=>{const[x,y]=SLOTS[n%6],cnt=S.biz.filter(b=>b.city===k).length;return`<button class="rpin ${k===U.city?'on':''} ${x>900?'left':''}" style="left:${(x/12).toFixed(2)}%;top:${(y/7).toFixed(2)}%" data-a="city" data-v="${k}"><i class="${cnt?'has':''}">${cnt||''}</i><span>${esc(c.n.replace('Kota ',''))}${cnt?'':'<small>'+(op?'Kosong':'Terkunci')+'</small>'}</span></button>`}).join('')}${op?'':`<div class="rlock">Terbuka di Lv. ${REG[r].lv}</div>`}</div>`}
 
-/* ---- route map (patch svg) ---- */
-const ROUTES=[[[145,250],[320,250],[355,385],[710,375],[810,430]],[[145,250],[320,250],[490,262],[600,285]],[[145,250],[320,250],[345,540],[700,530],[715,600]]];
-function routeMap(){const resto=S.biz.filter(b=>b.type==='resto').slice(0,3);return`<div class="routemap">${im('peta_rute_base')}<svg viewBox="0 0 1000 650" preserveAspectRatio="none">${resto.map((b,n)=>{const r=ROUTES[n];const e=r[r.length-1];return`<polyline points="${r.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${['#789CB5','#91AD8A','#C99885'][n]}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14 16"/><circle cx="${e[0]}" cy="${e[1]}" r="20" fill="#C99885" stroke="#FFF9EE" stroke-width="5"/>`}).join('')}<circle cx="145" cy="250" r="22" fill="#91AD8A" stroke="#FFF9EE" stroke-width="5"/></svg></div>`}
 
 /* ---- offline progress ---- */
 const OFF_MS=120000,OFF_CAP=24;

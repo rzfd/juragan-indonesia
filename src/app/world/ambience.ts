@@ -9,8 +9,11 @@ export interface Ambience {
   /** Dipasang ke stage.overlay (zIndex atas). */
   overlay: PContainer;
   update(dt: number, rain: boolean, trees: TreeRef[]): void;
-  /** Offset vertikal pola hujan (uji: harus berubah sepanjang waktu). */
+  /** Offset vertikal pola hujan (fase modulo tile — bisa "melompat" kecil
+   *  saat sampel uji ter-alias dengan periode wrap; jangan uji gerak dari ini). */
   rainOffset(): number;
+  /** Jarak hujan akumulatif tak terbungkus (px, monotonik) — untuk uji gerak. */
+  rainDist(): number;
 }
 
 /** Pola hujan: garis miring 18° tiap 24 px (padanan pattern legacy), tile
@@ -70,5 +73,6 @@ export function createAmbience(): Ambience {
       for (const tr of trees) tr.sp.rotation = Math.sin(t * 0.9 + tr.ph) * 0.025;
     },
     rainOffset: () => rainC.position.y,
+    rainDist: () => t * RAIN_SPEED,
   };
 }

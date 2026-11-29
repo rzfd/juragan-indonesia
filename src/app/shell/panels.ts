@@ -1,0 +1,480 @@
+// Fase 4 — panel kanan kontekstual (DOM). Dua mode:
+// 1) seksi rail (bisnis/produksi/logistik/sdm/keuangan/riset/misi/event)
+// 2) bangunan terpilih dengan 8 tab lokal (spec §Buildings):
+//    ringkas/operasi/karyawan/inventaris/harga/pemasaran/perawatan/keuangan
+// Semua angka dari state fixture + katalog TS + sistem aktor hidup —
+// tidak ada nilai karangan. Baris "menyusul fase 5" menandai alur yang
+// memang dijadwalkan fase konstruksi/ekonomi (tombol aksi nyata), bukan
+// data palsu. Konten dibangun ulang HANYA saat event (buka seksi/ganti
+// tab/seleksi); angka hidup diperbarui 2 Hz lewat node bertarget
+// (#selops/#live-deliv) — tanpa rebuild per frame (spec §Performance).
+// Salinan tampilan (pola salinan-EXAK seperti world.ts/actors.ts):
+// bizStatus (game.js 516), ROLESPR (game.js 355), nama resep (game.js 20),
+// biaya promosi (game.js 805), sewa gudang (game.js 208), hunian kos &
+// kapasitas gudang (game.js 455).
+import type { Asset, Biz, CityId, SaveState, Staff } from '../../ts/types';
+import { CITY, CURVE, MENU, T } from '../../ts/data';
+import {
+  A, RES, V, bizName, fmt, gudangUsed, isOpen, openCost,
+  opexPerDay, rp, rps, todayOf, upCost,
+} from '../../ts/hud';
+import { ACH, DAILY, MAIN, type Mission, claimableOf, isDone, missionProgress, worth } from '../../ts/missions';
+import { bizOps, deliveryOps, type ActorSys } from '../../ts/actors';
+import { cityItems, spriteKeyOf } from '../../ts/world';
+
+export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun';
+export type BuildingTab = 'ringkas' | 'operasi' | 'karyawan' | 'inventaris' | 'harga' | 'pemasaran' | 'perawatan' | 'keuangan';
+
+export const BUILDING_TABS: [BuildingTab, string][] = [
+  ['ringkas', 'Ringkas'], ['operasi', 'Operasi'], ['karyawan', 'Karyawan'],
+  ['inventaris', 'Inventaris'], ['harga', 'Harga'], ['pemasaran', 'Pemasaran'],
+  ['perawatan', 'Perawatan'], ['keuangan', 'Keuangan'],
+];
+
+/** Sprite karyawan per peran (salinan ROLESPR game.js baris 355). */
+const ROLESPR: Record<string, string> = {
+  Koki: 'koki', Pelayan: 'staf', Kasir: 'staf', Operator: 'opbiru', Peternak: 'petani', Manajer: 'bos',
+};
+
+/** Nama resep pabrik (salinan RECIPE game.js baris 20). */
+const RECIPE_N: Record<string, string> = { auto: 'Otomatis', ag: 'Ayam goreng untuk restoran', ng: 'Nugget beku (dijual grosir)' };
+
+const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
+const bar = (p: number, c = ''): string =>
+  `<div class="bar ${c}"><i style="width:${clamp(p, 0, 100).toFixed(1)}%"></i></div>`;
+const kpi = (l: string, v: string, c = ''): string => `<div class="kpi"><small>${l}</small><b class="${c}">${v}</b></div>`;
+const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
+const hourLabel = (b: { hours: [number, number] }): string => `${b.hours[0]}:00–${b.hours[1] === 24 ? '24' : b.hours[1]}:00`;
+
+/** Status bisnis (salinan bizStatus game.js baris 516, murni atas jam). */
+function bizStatus(b: Biz, hour: number): string {
+  if (!isOpen(b, hour)) return '<span class="pill gr">Tutup</span>';
+  if (b.type === 'pabrik' && b.paused) return '<span class="pill gr">Dijeda</span>';
+  if ((b.type === 'pabrik' && b.short) || (b.type === 'resto' && b.stock < 10)) return '<span class="pill or">Bahan kurang</span>';
+  return '<span class="pill">Operasional</span>';
+}
+
+/** Kurva permintaan kategori pada jam h (fraksi 0..1 → persen). */
+const curvePct = (cat: string, h: number): number => {
+  const arr = (CURVE as unknown as Record<string, number[]>)[cat];
+  return arr ? Math.round((arr[h] || 0) * 100) : 0;
+};
+
+export interface PanelDeps {
+  state: SaveState;
+  city: CityId;
+  atlas: Record<string, { x: number; y: number; w: number; h: number }>;
+  atlasW: number;
+  atlasH: number;
+  /** Jam tampilan saat ini (dipakai status buka/tutup & kurva). */
+  hour(): number;
+  onPickBiz(id: string): void;
+  onClose(): void;
+}
+
+interface PanelMode {
+  kind: 'section' | 'building' | null;
+  id: string | null;
+  tab: BuildingTab | null;
+}
+
+export interface CtxPanel {
+  root: HTMLElement;
+  openSection(id: SectionId): void;
+  openBuilding(id: string, tab?: BuildingTab): void;
+  clear(): void;
+  readonly mode: () => PanelMode;
+  /** Angka hidup 2 Hz (ops aktor + total kiriman seksi logistik). */
+  updateLive(sys: ActorSys): void;
+}
+
+/** Potong sprite dari atlas.png sebagai elemen background (tanpa canvas). */
+function thumb(deps: PanelDeps, key: string, dispW: number): string {
+  const f = deps.atlas[key];
+  if (!f) return '';
+  const s = dispW / f.w;
+  return `<span class="spr" style="width:${dispW}px;height:${Math.round(f.h * s)}px;` +
+    `background-image:url(atlas.png);background-position:${(-f.x * s).toFixed(1)}px ${(-f.y * s).toFixed(1)}px;` +
+    `background-size:${(deps.atlasW * s).toFixed(1)}px ${(deps.atlasH * s).toFixed(1)}px"></span>`;
+}
+
+/** Sprite wajah karyawan (potongan atas badan, ala face() legacy). */
+function face(deps: PanelDeps, s: Staff): string {
+  return `<span class="face">${thumb(deps, ROLESPR[s.role] || 'staf', 92)}</span>`;
+}
+
+export function createPanel(deps: PanelDeps): CtxPanel {
+  const state = deps.state;
+  let mode: PanelMode = { kind: null, id: null, tab: null };
+
+  const root = document.createElement('aside');
+  root.id = 'ctx';
+  root.hidden = true;
+  root.innerHTML = `
+    <div class="ctxhead"><b id="ctxtitle">—</b><button id="ctxclose" aria-label="Tutup panel">✕</button></div>
+    <div class="ctxsub" id="ctxsub"></div>
+    <div class="ctxtabs" id="ctxtabs" role="tablist"></div>
+    <div class="ctxbody" id="ctxbody"></div>`;
+  root.querySelector('#ctxclose')!.addEventListener('click', () => deps.onClose());
+
+  const title = root.querySelector('#ctxtitle') as HTMLElement;
+  const sub = root.querySelector('#ctxsub') as HTMLElement;
+  const tabsEl = root.querySelector('#ctxtabs') as HTMLElement;
+  const body = root.querySelector('#ctxbody') as HTMLElement;
+
+  const staffRows = (list: Staff[]): string => list.map(s => {
+    const b = s.biz ? state.biz.find(x => x.id === s.biz) : null;
+    return `<div class="row">${face(deps, s)}<div class="grow"><b>${esc(s.name)}</b>
+      <div class="small mut">${s.role} · Lv ${s.lvl} · ${b ? esc(bizName(b)) : 'Belum ditugaskan'}</div></div>
+      <div style="width:24%">${bar(s.stam, s.stam < 25 ? 'rd' : s.stam < 50 ? 'or' : '')}</div>
+      <b class="small nw">${Math.round(s.stam)}%</b></div>`;
+  }).join('');
+
+  const histRows = (bid: string, n = 5): string => {
+    const days = state.hist.slice(-n);
+    return days.map(d => {
+      const x = (d.biz[bid] || { rev: 0, cost: 0 }) as { rev: number; cost: number };
+      return `<div class="row"><span class="mut small nw">Hari ${d.day}</span>
+        <span class="grow small">${rps(x.rev)}</span>
+        <b class="small ${x.rev - x.cost < 0 ? 'rd' : 'gn'}">${rps(x.rev - x.cost)}</b></div>`;
+    }).join('') || '<div class="empty">Belum ada riwayat.</div>';
+  };
+
+  /* ---------- seksi rail ---------- */
+
+  function sectionBisnis(): string {
+    return state.biz.map(b => {
+      const st = (todayOf(state).biz[b.id] || { rev: 0, cost: 0 }) as { rev: number; cost: number };
+      return `<div class="row click" data-pick="${b.id}" tabindex="0">
+        ${thumb(deps, spriteKeyOf(b.type), 40)}
+        <div class="grow"><b>${esc(bizName(b))}</b>
+          <div class="small mut">Lv. ${b.lvl} · ${esc(CITY[b.city].n)} · ${T[b.type].cat}</div></div>
+        ${bizStatus(b, deps.hour())}
+        <b class="num nw ${st.rev - st.cost < 0 ? 'rd' : 'gn'}">${rps(st.rev - st.cost)}</b></div>`;
+    }).join('')
+      + '<p class="note">Klik baris untuk fokus kamera + panel bangunan. Kolom kanan laba hari ini (ekonomi jam-nyara menyusul fase 5).</p>';
+  }
+
+  function sectionProduksi(): string {
+    const units = state.biz.filter(b => b.type === 'pabrik' || b.type === 'ternak');
+    return units.map(b => `<div class="row click" data-pick="${b.id}" tabindex="0">
+        ${thumb(deps, spriteKeyOf(b.type), 40)}
+        <div class="grow"><b>${esc(bizName(b))}</b>
+          <div class="small mut">Lv. ${b.lvl} · ${b.type === 'pabrik' ? 'Resep: ' + RECIPE_N[b.recipe] : 'Panen daging'} · buka ${hourLabel(b)}</div></div>
+        ${bizStatus(b, deps.hour())}</div>`).join('')
+      + `<div class="kpin">${kpi('Daging di gudang', fmt(state.inv.daging) + ' kg')}${kpi('Bumbu di gudang', fmt(state.inv.bumbu) + ' kg')}${kpi('Ayam goreng siap kirim', fmt(state.inv.ag) + ' porsi')}</div>`
+      + '<p class="note">Laju produksi per jam & alur penuh (rumus ekonomi legacy) menyusul fase 5.</p>';
+  }
+
+  function sectionLogistik(): string {
+    const fleet = state.fleet.map(v => `<div class="row">
+        ${thumb(deps, v.type === 'truk' ? 'truck' : v.type === 'pickup' ? 'angkot' : 'motor', 34)}
+        <div class="grow"><b>${V[v.type].n}</b><div class="small mut">Kapasitas ${fmt(V[v.type].cap)} kg</div></div>
+        <div style="width:26%">${bar(v.cond, v.cond < 40 ? 'or' : '')}</div><b class="small nw">${Math.round(v.cond)}%</b></div>`).join('');
+    const cap = state.assets.filter(a => a.type === 'gudang').reduce((s, a) => s + 12000 * a.lvl, 0)
+      + state.assets.filter(a => a.type === 'freezer').length * 6000 || 3000;
+    const used = gudangUsed(state);
+    return fleet
+      + `<div class="kpin">${kpi('Kapasitas gudang', fmt(cap) + ' kg')}${kpi('Terpakai', fmt(used) + ' kg')}${kpi('Sisa', fmt(Math.max(0, cap - used)) + ' kg')}</div>`
+      + `<div class="row"><span class="grow">Kiriman kurir diterima (sesi dunia hidup)</span><b id="live-deliv" class="nw">—</b></div>`
+      + '<p class="note">Kurir dunia hidup mengantar ke gudang & bisnis kota ini (fase 3). Servis/beli armada menyusul fase 5.</p>';
+  }
+
+  function sectionSdm(): string {
+    const tired = state.staff.filter(s => s.stam < 25).length;
+    const un = state.staff.filter(s => !s.biz).length;
+    return staffRows(state.staff)
+      + `<div class="kpin">${kpi('Karyawan', String(state.staff.length))}${kpi('Kelelahan', String(tired), tired ? 'rd' : '')}${kpi('Belum ditugaskan', String(un), un ? 'or' : '')}</div>`
+      + '<p class="note">Rekrut/latih/rotasi menyusul fase 5 bersama alur SDM penuh.</p>';
+  }
+
+  function sectionKeuangan(): string {
+    const t = todayOf(state);
+    const y = state.hist.length ? state.hist[state.hist.length - 1] : null;
+    const days = state.hist.slice(-7);
+    const rows = days.map(d => `<div class="row"><span class="mut small nw">Hari ${d.day}</span>
+      <span class="grow small">${rps(d.inc)}</span><span class="small nw">${rps(d.exp)}</span>
+      <b class="small nw ${d.inc - d.exp < 0 ? 'rd' : 'gn'}">${rps(d.inc - d.exp)}</b></div>`).join('') || '<div class="empty">Belum ada riwayat.</div>';
+    return `<div class="kpin">${kpi('Kas', rp(state.cash), state.cash < 0 ? 'rd' : 'gn')}${kpi('Utang', rps(state.debt), state.debt ? 'rd' : '')}${kpi('Kekayaan bersih', rps(worth(state)))}</div>`
+      + `<h4>Hari ini</h4>
+      <div class="row"><span class="grow">Pendapatan</span><b class="gn nw">${rps(t.inc)}</b></div>
+      <div class="row"><span class="grow">Pengeluaran</span><b class="rd nw">${rps(t.exp)}</b></div>
+      <div class="row"><span class="grow">Laba bersih</span><b class="nw ${t.inc - t.exp < 0 ? 'rd' : 'gn'}">${rps(t.inc - t.exp)}</b></div>`
+      + (y ? `<h4>Kemarin (hari ${y.day})</h4><div class="row"><span class="grow">Laba bersih</span><b class="nw ${y.inc - y.exp < 0 ? 'rd' : 'gn'}">${rps(y.inc - y.exp)}</b></div>` : '')
+      + `<h4>7 hari terakhir</h4>${rows}`
+      + '<p class="note">Kolom hari: pendapatan · pengeluaran · laba. Arus kas jam-nyata menyusul fase 5.</p>';
+  }
+
+  function sectionRiset(): string {
+    const a = state.active;
+    const list = Object.entries(RES).map(([k, r]) => {
+      const lv = state.res[k] || 0;
+      return `<div class="row"><div class="grow"><b>${r.n}</b><div class="small mut">${r.fx}</div></div>
+        <span class="pill ${lv >= r.max ? 'gr' : ''} nw">Lv ${lv}/${r.max}</span>
+        ${a && a.id === k ? `<span class="pill or nw">${Math.round(a.left)} jam</span>` : ''}</div>`;
+    }).join('');
+    return `<div class="kpin">${kpi('Poin riset', fmt(state.rp))}${kpi('Sedang berjalan', a ? RES[a.id].n : '—')}</div>`
+      + list + '<p class="note">Memulai riset dari panel ini (biaya/poin/energi) menyusul fase 5.</p>';
+  }
+
+  function sectionMisi(): string {
+    const groups: [string, Mission[]][] = [['Misi utama', MAIN], ['Misi harian', DAILY], ['Pencapaian', ACH]];
+    const html = groups.map(([label, list]) => `<h4>${label}</h4>` + list.map(m => {
+      const p = missionProgress(state, m);
+      const done = isDone(state, m);
+      const claimedToday = m.id.startsWith('d') ? !!todayOf(state).claimed[m.id] : !!state.claimed[m.id];
+      return `<div class="row"><div class="grow"><b>${esc(m.n)}</b>
+        <div class="small mut">${fmt(p.cur)} / ${fmt(p.tot)}</div>${bar(p.cur / Math.max(1, p.tot) * 100, done ? '' : 'or')}</div>
+        ${claimedToday ? '<span class="pill gr nw">Sudah diklaim</span>' : done ? '<span class="pill nw">Siap diklaim</span>' : `<span class="pill gr nw">+${m.g} permata</span>`}</div>`;
+    }).join('')).join('');
+    return `<div class="kpin">${kpi('Siap diklaim', String(claimableOf(state)), 'gn')}${kpi('Permata', fmt(state.gems))}</div>` + html
+      + '<p class="note">Progres dihitung dengan definisi misi legacy (salinan EXAK) dari save yang sama. Tombol klaim menyusul fase 5.</p>';
+  }
+
+  function sectionEvent(): string {
+    const news = state.news.slice(0, 8).map(n => `<div class="row">
+      <span class="mut small nw">H${n.d} ${String(n.h).padStart(2, '0')}:00</span>
+      <span class="grow small">${esc(n.t)}</span></div>`).join('') || '<div class="empty">Belum ada berita.</div>';
+    const fx = state.fx.map(f => `<div class="row"><span class="grow">${esc(f.n)}</span><span class="pill or nw">${f.left} hari</span></div>`).join('');
+    const e = state.eh.length ? state.eh[state.eh.length - 1] : null;
+    const econ = e ? `<div class="kpin">${kpi('Daging', rp(e.daging) + '/kg')}${kpi('Bumbu', rp(e.bumbu) + '/kg')}${kpi('Daya beli', String(Math.round(e.beli)))}${kpi('Inflasi', e.infl.toFixed(1).replace('.', ',') + '%')}</div>` : '';
+    return news + (fx ? `<h4>Efek berjalan</h4>${fx}` : '') + `<h4>Ekonomi terakhir</h4>${econ}`;
+  }
+
+  /** Katalog bangun (bar bawah) — harga = katalog × sewa kota ini. */
+  function sectionBangun(): string {
+    const list = (Object.keys(T) as (keyof typeof T)[]).map(k => {
+      const t = T[k];
+      return `<div class="row">
+        ${thumb(deps, spriteKeyOf(k), 40)}
+        <div class="grow"><b>${esc(t.n)}</b>
+          <div class="small mut">${t.cat} · ${t.slots} slot${t.kind === 'shop' ? ' · buka ' + t.hours[0] + ':00–' + (t.hours[1] === 24 ? '24' : t.hours[1]) + ':00' : ''}</div></div>
+        <b class="num nw">${rps(openCost(k, deps.city))}</b></div>`;
+    }).join('');
+    return list
+      + '<p class="note">Harga = katalog × pengali sewa kota ini (rumus legacy openCost). Alur bangun penuh — pratinjau ghost, validasi petak/harga, animasi konstruksi, biaya atomik — datang di fase 5.</p>';
+  }
+
+  const SECTIONS: Record<SectionId, { label: string; render: () => string }> = {
+    bisnis: { label: 'Bisnis', render: sectionBisnis },
+    produksi: { label: 'Produksi', render: sectionProduksi },
+    logistik: { label: 'Logistik', render: sectionLogistik },
+    sdm: { label: 'SDM', render: sectionSdm },
+    keuangan: { label: 'Keuangan', render: sectionKeuangan },
+    riset: { label: 'Riset', render: sectionRiset },
+    misi: { label: 'Misi', render: sectionMisi },
+    event: { label: 'Event', render: sectionEvent },
+    bangun: { label: 'Bangun', render: sectionBangun },
+  };
+
+  /* ---------- bangunan terpilih (8 tab) ---------- */
+
+  const bizOf = (id: string): Biz | undefined => state.biz.find(b => b.id === id);
+  const assetOf = (id: string): Asset | undefined => state.assets.find(a => a.id === id);
+
+  function tabRingkas(o: Biz | Asset, isBiz: boolean): string {
+    if (!isBiz) {
+      const a = o as Asset;
+      const extra = a.type === 'kos' ? `<div class="row"><span class="grow">Hunian</span><b>${a.occ || 0} / ${10 * a.lvl} kamar</b></div>`
+        : a.type === 'gudang' ? `<div class="row"><span class="grow">Kapasitas</span><b>${fmt(12000 * a.lvl)} kg</b></div>`
+        : a.type === 'lahan' ? `<div class="row"><span class="grow">Luas</span><b>${a.ha || 2} ha</b></div>` : '';
+      return `<div class="row"><span class="grow">Tipe</span><b>${A[a.type].n}</b></div>
+        <div class="row"><span class="grow">Level</span><b>Lv. ${a.lvl}</b></div>${extra}
+        <p class="note">${esc(A[a.type].d)}. Aksi aset (upgrade/jual) menyusul fase 5.</p>`;
+    }
+    const x = o as Biz;
+    return `<div class="row"><span class="grow">Tipe</span><b>${T[x.type].n} · ${T[x.type].cat}</b></div>
+      <div class="row"><span class="grow">Kota</span><b>${esc(CITY[x.city].n)}</b></div>
+      <div class="row"><span class="grow">Level</span><b>Lv. ${x.lvl} · upgrade ${rps(upCost(x))}</b></div>
+      <div class="row"><span class="grow">Reputasi</span><b>${Math.round(x.rep)}%</b></div>${bar(x.rep)}
+      <div class="row"><span class="grow">Jam buka</span><b>${hourLabel(x)}</b></div>
+      <div class="row"><span class="grow">Status</span>${bizStatus(x, deps.hour())}</div>
+      <p class="note">Tombol upgrade (biaya di atas + 10 energi) aktif di fase 5 bersama alur ekonomi; angka biaya rumus legacy.</p>`;
+  }
+
+  function tabOperasi(o: Biz | Asset, isBiz: boolean): string {
+    const live = `<div class="row"><span class="grow">${isBiz ? 'Aktivitas hidup' : 'Kiriman kurir diterima'}</span><b class="nw" id="selops">—</b></div>`;
+    if (!isBiz) {
+      const a = o as Asset;
+      return live + (a.type === 'gudang'
+        ? `<div class="row"><span class="grow">Kapasitas</span><b>${fmt(12000 * a.lvl)} kg</b></div><p class="note">Kurir dunia hidup berhenti bongkar muat di depan gudang (fase 3).</p>`
+        : '<p class="note">Aset ini bukan tujuan kurir.</p>');
+    }
+    const x = o as Biz;
+    const shop = T[x.type].kind === 'shop';
+    const dem = shop
+      ? `<div class="row"><span class="grow">Permintaan sekarang (kurva katalog)</span><b>${curvePct(T[x.type].cat, deps.hour())}%</b></div>`
+        + (T[x.type].cap ? `<div class="row"><span class="grow">Kapasitas layanan katalog</span><b>${fmt(T[x.type].cap as number)}/jam</b></div>` : '')
+      : '';
+    return live + dem
+      + `<div class="row"><span class="grow">Slot karyawan</span><b>${state.staff.filter(s => s.biz === x.id).length}/${T[x.type].slots}</b></div>
+      <p class="note">Pelanggan antre–masuk–belanja mengikuti kurva permintaan asli (fase 3); angka hidup diperbarui tiap ½ detik.</p>`;
+  }
+
+  function tabKaryawan(o: Biz | Asset, isBiz: boolean): string {
+    if (!isBiz) return '<p class="note">Aset properti tidak memakai karyawan.</p>';
+    const x = o as Biz;
+    const list = state.staff.filter(s => s.biz === x.id);
+    return list.length ? staffRows(list)
+      + `<p class="note">Slot ${list.length}/${T[x.type].slots} · peran cocok: ${T[x.type].roles.join(', ')}. Penugasan penuh menyusul fase 5.</p>`
+      : '<div class="empty">Belum ada karyawan — bisnis jalan di efisiensi minimum.</div>';
+  }
+
+  function tabInventaris(o: Biz | Asset, isBiz: boolean): string {
+    if (!isBiz) {
+      const a = o as Asset;
+      if (a.type === 'gudang') {
+        const cap = 12000 * a.lvl, used = gudangUsed(state);
+        return `<div class="kpin">${kpi('Kapasitas', fmt(cap) + ' kg')}${kpi('Terpakai', fmt(used) + ' kg')}${kpi('Sisa', fmt(Math.max(0, cap - used)) + ' kg')}</div>
+          <div class="row"><span class="grow">Daging</span><b class="nw">${fmt(state.inv.daging)} kg</b></div>
+          <div class="row"><span class="grow">Bumbu</span><b class="nw">${fmt(state.inv.bumbu)} kg</b></div>
+          <div class="row"><span class="grow">Ayam goreng</span><b class="nw">${fmt(state.inv.ag)} porsi</b></div>`;
+      }
+      if (a.type === 'kos') return `<div class="row"><span class="grow">Hunian</span><b>${a.occ || 0} / ${10 * a.lvl} kamar</b></div>`;
+      return '<p class="note">Aset ini tidak menyimpan stok.</p>';
+    }
+    const x = o as Biz;
+    if (x.type === 'resto') {
+      return `<div class="kpin">${kpi('Stok ayam goreng', fmt(x.stock) + ' porsi')}${kpi('Target', fmt(x.target) + ' porsi')}${kpi('Di gudang', fmt(state.inv.ag) + ' porsi')}</div>`
+        + bar(x.stock / Math.max(1, x.target) * 100, x.stock < x.target * .3 ? 'or' : '')
+        + '<p class="note">Beli porsi / rute truk otomatis menyusul fase 5 (logistik penuh).</p>';
+    }
+    if (x.type === 'pabrik') {
+      return `<div class="row"><span class="grow">Resep</span><b>${RECIPE_N[x.recipe]}</b></div>
+        <div class="row"><span class="grow">Bahan di gudang</span><b class="nw">${fmt(state.inv.daging)} kg · ${fmt(state.inv.bumbu)} kg</b></div>
+        <p class="note">1 porsi ayam goreng = 0,12 kg daging + 0,035 kg bumbu; 1 nugget = 0,05 kg + 0,01 kg (resep legacy).</p>`;
+    }
+    if (x.type === 'ternak') return '<p class="note">Hasil panen: daging ayam (kg). Penjualan surplus menyusul fase 5.</p>';
+    if (T[x.type].kind === 'shop') {
+      return `<div class="row"><span class="grow">Model pasokan</span><b>kontrak supplier otomatis</b></div>
+        <p class="note">Biaya bahan ±${Math.round((T[x.type].cogs || 0) * 100)}% dari penjualan (katalog). Stok harian menyusul fase 5.</p>`;
+    }
+    return '<p class="note">Bisnis ini tidak menyimpan stok.</p>';
+  }
+
+  function tabHarga(o: Biz | Asset, isBiz: boolean): string {
+    if (!isBiz) return '<p class="note">Aset tidak memiliki harga jual.</p>';
+    const x = o as Biz;
+    const t = T[x.type];
+    if (t.kind !== 'shop') return '<p class="note">Produksi & peternakan mengikuti harga pasar (lihat Ekonomi di seksi Event).</p>';
+    return `<div class="row"><span class="grow">Pengali harga</span><b>${Math.round(x.price * 100)}%</b></div>
+      <div class="row"><span class="grow">Harga acuan katalog</span><b class="nw">${rp(t.ref as number)} / ${t.unit}</b></div>
+      <div class="row"><span class="grow">Harga jual sekarang</span><b class="nw">${rp((t.ref as number) * x.price)} / ${t.unit}</b></div>
+      <div class="row"><span class="grow">Menu terbuka</span><b>${x.menu.length} / ${(MENU[x.type] || []).length}</b></div>
+      <p class="note">Slider harga (pengaruh permintaan) & pengali menu aktif di fase 5; angka di atas nilai katalog asli.</p>`;
+  }
+
+  function tabPemasaran(o: Biz | Asset, isBiz: boolean): string {
+    if (!isBiz) return '<p class="note">Promosi hanya untuk bisnis.</p>';
+    const x = o as Biz;
+    return `<div class="row"><span class="grow">Promosi</span>${x.promo > 0 ? `<span class="pill or nw">Aktif · ${Math.round(x.promo)} jam lagi</span>` : '<span class="pill gr">Tidak aktif</span>'}</div>
+      <p class="note">Promosi legacy: 24 jam, permintaan +30%, biaya Rp ${fmt(1e6 * x.lvl)} + 10 energi. Tombol jalankan menyusul fase 5.</p>`;
+  }
+
+  function tabPerawatan(o: Biz | Asset, isBiz: boolean): string {
+    if (!isBiz) {
+      const a = o as Asset;
+      if (a.type === 'gudang') return `<div class="row"><span class="grow">Sewa & operasional</span><b class="rd nw">${rps(150e3 * a.lvl)}/hari</b></div><p class="note">Ditagih tiap tutup buku (rumus legacy).</p>`;
+      return `<p class="note">${esc(A[a.type].d)}. Tanpa beban harian.</p>`;
+    }
+    const x = o as Biz;
+    return `<div class="row"><span class="grow">Sewa & operasional</span><b class="red nw">${rps(opexPerDay(x))}/hari</b></div>
+      <div class="row"><span class="grow">Total investasi</span><b class="nw">${rps(x.inv)}</b></div>
+      <p class="note">Opex = katalog × Lv^0,7 × sewa kota (rumus legacy endDay). Degradasi kondisi menyusul fase 5.</p>`;
+  }
+
+  function tabKeuangan(o: Biz | Asset): string {
+    const id = o.id;
+    const isBiz = bizOf(id) !== undefined;
+    const t = todayOf(state);
+    const st = (t.biz[id] || { rev: 0, cost: 0, cust: 0, made: 0 }) as { rev: number; cost: number; cust: number; made: number };
+    const net = st.rev - st.cost;
+    const shop = isBiz && T[bizOf(id)!.type].kind === 'shop';
+    return `<div class="kpin">${kpi('Pendapatan hari ini', rps(st.rev), 'gn')}${kpi('Pengeluaran', rps(st.cost), 'rd')}${kpi('Laba bersih', rps(net), net >= 0 ? 'gn' : 'rd')}${kpi(shop ? 'Pelanggan' : 'Output', fmt(shop ? st.cust : st.made))}</div>`
+      + `<h4>5 hari terakhir</h4>${histRows(id)}`;
+  }
+
+  /* ---------- kerangka ---------- */
+
+  function renderTabs(tab: BuildingTab | null): void {
+    tabsEl.innerHTML = tab
+      ? BUILDING_TABS.map(([v, l]) =>
+        `<button role="tab" aria-selected="${v === tab}" class="${v === tab ? 'on' : ''}" data-tab="${v}">${l}</button>`).join('')
+      : '';
+  }
+
+  function wireRows(): void {
+    body.querySelectorAll<HTMLElement>('[data-pick]').forEach(el =>
+      el.addEventListener('click', () => deps.onPickBiz(el.dataset.pick!)));
+  }
+
+  function openSection(id: SectionId): void {
+    mode = { kind: 'section', id, tab: null };
+    const s = SECTIONS[id];
+    title.textContent = s.label;
+    sub.textContent = '';
+    renderTabs(null);
+    body.innerHTML = s.render();
+    root.hidden = false;
+    wireRows();
+  }
+
+  function openBuilding(id: string, tab: BuildingTab = 'ringkas'): void {
+    const biz = bizOf(id), asset = biz ? undefined : assetOf(id);
+    if (!biz && !asset) return;
+    const o = (biz || asset) as Biz | Asset;
+    const isBiz = !!biz;
+    mode = { kind: 'building', id, tab };
+    title.innerHTML = `${thumb(deps, spriteKeyOf(o.type), 30)}<span id="selname">${esc(isBiz ? bizName(biz!) : A[(o as Asset).type].n)}</span>`;
+    const cityName = CITY[o.city].n;
+    const typeN = isBiz ? T[(o as Biz).type].n : A[(o as Asset).type].n;
+    sub.innerHTML = `<span id="selinfo">${esc(typeN)} · id ${esc(o.id)} · ${esc(cityName)}${o.tile ? ' · petak (' + (o.tile.i + 1) + ',' + (o.tile.j + 1) + ')' : ' · di luar kota ini'}</span>`;
+    renderTabs(tab);
+    const map: Record<BuildingTab, () => string> = {
+      ringkas: () => tabRingkas(o, isBiz),
+      operasi: () => tabOperasi(o, isBiz),
+      karyawan: () => tabKaryawan(o, isBiz),
+      inventaris: () => tabInventaris(o, isBiz),
+      harga: () => tabHarga(o, isBiz),
+      pemasaran: () => tabPemasaran(o, isBiz),
+      perawatan: () => tabPerawatan(o, isBiz),
+      keuangan: () => tabKeuangan(o),
+    };
+    body.innerHTML = map[tab]();
+    root.hidden = false;
+    wireRows();
+  }
+
+  tabsEl.addEventListener('click', ev => {
+    const btn = (ev.target as HTMLElement).closest('[data-tab]') as HTMLElement | null;
+    if (!btn || mode.kind !== 'building' || !mode.id) return;
+    openBuilding(mode.id, btn.dataset.tab as BuildingTab);
+  });
+
+  return {
+    root,
+    openSection,
+    openBuilding,
+    clear() { mode = { kind: null, id: null, tab: null }; root.hidden = true; },
+    mode: () => ({ ...mode }),
+    updateLive(sys) {
+      if (mode.kind === 'building' && mode.tab === 'operasi' && mode.id) {
+        const el = root.querySelector('#selops');
+        if (el) {
+          if (bizOf(mode.id)) {
+            const op = bizOps(sys, mode.id);
+            el.textContent = `dilayani ${op.served} · antre ${op.queue} · di dalam ${op.inside}`;
+          } else el.textContent = String(deliveryOps(sys, mode.id));
+        }
+      }
+      if (mode.kind === 'section' && mode.id === 'logistik') {
+        const el = root.querySelector('#live-deliv');
+        if (el) {
+          let n = 0;
+          for (const it of cityItems(state, deps.city)) n += deliveryOps(sys, it.o.id);
+          el.textContent = fmt(n) + ' kiriman';
+        }
+      }
+    },
+  };
+}

@@ -16,8 +16,9 @@
     "test:save": "node tests/save.test.js",
     "test:world": "node tests/world.test.js",
     "test:actors": "node tests/actors.test.js",
+    "test:hud": "node tests/hud.test.js",
     "test:world:browser": "node tests/world-browser.test.js",
-    "test": "npm run test:smoke && npm run test:balance && npm run test:save && npm run test:world && npm run test:actors"
+    "test": "npm run test:smoke && npm run test:balance && npm run test:save && npm run test:world && npm run test:actors && npm run test:hud"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

@@ -3,59 +3,151 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Juragan Indonesia 3.0 — Dunia (PixiJS)</title>
+  <title>Juragan Indonesia 3.0 — Dunia</title>
   <style>
-    :root{--cream:#F7F4EE;--surface:#FDFBF7;--sage:#8DA88A;--blue:#A6B9CC;--terra:#D49B92;--gold:#DCC397;--text:#343A36}
+    /* Palet v3 (spec §Product): cream/surface/sage/blue/terra/gold.
+       Dunia tetap primer; panel mengapung ringkas, tanpa grid dasbor. */
+    :root{--cream:#F7F4EE;--surface:#FDFBF7;--sage:#8DA88A;--sage-deep:#5F7E5C;
+      --blue:#A6B9CC;--terra:#D49B92;--gold:#DCC397;--text:#343A36;--mut:#7d8579;--line:#e5dece}
     *{box-sizing:border-box}
     html,body{height:100%}
     body{margin:0;background:var(--cream);color:var(--text);
       font-family:'Plus Jakarta Sans',system-ui,sans-serif;overflow:hidden}
     #stage{position:fixed;inset:0}
     #stage canvas{display:block}
-    #ref{position:fixed;inset:0;display:none;background:var(--cream)}
+    #ref{position:fixed;inset:0;display:none;background:var(--cream);z-index:5}
     #ref svg{width:100%;height:100%;display:block}
-    .hud{position:fixed;top:12px;left:12px;display:flex;flex-direction:column;gap:8px;max-width:320px;pointer-events:none}
-    .card{pointer-events:auto;background:var(--surface);border:1px solid #e5dece;border-radius:12px;padding:10px 14px;
-      box-shadow:0 6px 18px rgba(52,58,54,.08);font-size:13px}
-    .card h1{margin:0;font-size:15px}
-    .sub{color:#7d8579;font-size:12px;margin:2px 0 0}
-    .krow{display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:3px 0}
-    .krow b{font-weight:700}
-    .pill{display:inline-block;background:var(--sage);color:#fff;border-radius:99px;padding:1px 8px;font-size:11px;margin-left:6px;vertical-align:1px}
-    .warn{background:var(--terra)}
-    #sel{position:fixed;top:12px;right:12px;width:264px;display:none}
-    #sel h2{margin:0 0 4px;font-size:14px}
-    #sel .mut{color:#7d8579;font-size:12px}
-    .bar{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;align-items:center}
-    button{font:inherit;cursor:pointer;background:var(--surface);border:1px solid #d8cfb8;border-radius:10px;padding:8px 14px;color:var(--text)}
+    button{font:inherit;font-size:12.5px;cursor:pointer;background:var(--surface);
+      border:1px solid #d8cfb8;border-radius:10px;padding:7px 12px;color:var(--text)}
+    button:hover{border-color:var(--sage)}
     button.pri{background:var(--sage);border-color:var(--sage);color:#fff}
     button.on{background:var(--gold);border-color:var(--gold)}
-    small.hint{color:#7d8579;font-size:11px;background:var(--surface);border:1px solid #e5dece;border-radius:8px;padding:4px 8px}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+      padding:10px 12px;box-shadow:0 6px 18px rgba(52,58,54,.10);font-size:13px}
+
+    /* ---------- HUD atas ---------- */
+    #hud{position:fixed;top:0;left:0;right:0;height:54px;display:flex;align-items:center;gap:10px;
+      padding:6px 12px;z-index:40;background:rgba(253,251,247,.94);
+      border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+    #hud .who{display:flex;flex-direction:column;gap:2px;min-width:120px}
+    #hud .who b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+    #hud .pill{background:var(--sage-deep)}
+    .pill{display:inline-block;background:var(--sage);color:#fff;border-radius:99px;
+      padding:1px 8px;font-size:10.5px;line-height:1.5}
+    .pill.gr{background:#b9c2b4}.pill.or{background:#f0a35e}
+    .xpbar{width:118px;height:5px;background:#eee7d6;border-radius:99px;overflow:hidden}
+    .xpbar i{display:block;height:100%;background:var(--gold);width:0}
+    .chip{display:flex;align-items:center;gap:7px;background:var(--surface);
+      border:1px solid var(--line);border-radius:11px;padding:4px 10px}
+    .chip small{display:block;color:var(--mut);font-size:10px;line-height:1.1}
+    .chip b{font-size:12.5px;white-space:nowrap}
+    .chip.grow{flex:1;min-width:130px;justify-content:flex-start}
+    .chip.grow small{font-size:10.5px}
+    #hud .fps{color:var(--mut);font-size:10.5px;white-space:nowrap;margin-left:auto}
+    .hbtn{position:relative;border-radius:11px;padding:7px 10px;line-height:1}
+    .badge{position:absolute;top:-5px;right:-5px;background:var(--terra);color:#fff;
+      border-radius:99px;font-size:10px;padding:1px 5px;border:2px solid var(--surface)}
+
+    /* ---------- rail kiri ---------- */
+    #rail{position:fixed;left:0;top:54px;bottom:0;width:152px;z-index:30;
+      display:flex;flex-direction:column;gap:2px;padding:8px 6px;
+      background:rgba(253,251,247,.92);border-right:1px solid var(--line);transition:width .15s}
+    #rail.collapsed{width:54px}
+    #railtoggle{margin-bottom:4px;text-align:center;padding:5px 0;font-size:14px}
+    .ritem{display:flex;align-items:center;gap:9px;text-align:left;background:none;
+      border:1px solid transparent;padding:8px 9px;font-size:12.5px}
+    .ritem:hover{border-color:var(--line)}
+    .ritem.on{background:var(--sage);color:#fff;border-color:var(--sage)}
+    #rail.collapsed .rlabel{display:none}
+    .ic{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;
+      stroke-linecap:round;stroke-linejoin:round}
+
+    /* ---------- bar bawah ---------- */
+    #bbar{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:40;
+      display:flex;align-items:center;gap:5px;padding:6px;border-radius:14px;
+      background:rgba(253,251,247,.94);border:1px solid var(--line);
+      box-shadow:0 6px 18px rgba(52,58,54,.12);max-width:calc(100vw - 190px);overflow-x:auto}
+    #bbar .sep{width:1px;align-self:stretch;background:var(--line);margin:0 3px}
+    #bbar button{padding:6px 10px;white-space:nowrap}
+    #bbar [data-speed].on{background:var(--sage);border-color:var(--sage);color:#fff}
+    .devbar{position:fixed;left:10px;bottom:10px;z-index:39;display:flex;gap:6px;opacity:.9}
+    .devbar button{font-size:11.5px;padding:6px 9px}
+
+    /* ---------- kolom kanan: ringkasan + panel + minimap ---------- */
+    #rcol{position:fixed;right:12px;top:60px;bottom:70px;width:306px;z-index:25;
+      display:flex;flex-direction:column;gap:8px;pointer-events:none}
+    #rcol>*{pointer-events:auto}
+    #sum{display:flex;align-items:center;gap:8px;padding:8px 12px}
+    #sumtoggle{padding:2px 8px;font-size:11px}
+    #sum .sumhead{display:flex;align-items:baseline;gap:8px}
+    #sum .sumhead small{color:var(--mut);font-size:10.5px}
+    #sum .sumhead b{font-size:14px}
+    #sumbody{margin-top:8px;width:100%}
+    #ctx{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+    #ctx[hidden]{display:none}
+    .ctxhead{display:flex;align-items:center;gap:8px}
+    .ctxhead b{display:flex;align-items:center;gap:7px;font-size:14px;flex:1;min-width:0}
+    .ctxhead .spr{border-radius:6px}
+    .ctxhead button{padding:3px 9px;font-size:12px}
+    .ctxsub{color:var(--mut);font-size:11.5px;margin:3px 0 0}
+    .ctxtabs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 6px}
+    .ctxtabs button{padding:4px 8px;font-size:11px;border-radius:8px}
+    .ctxbody{flex:1}
+    #mmap{margin-top:auto;padding:8px 10px}
+    .mmaphd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+    .mmaphd b{font-size:12px}
+    .mmaphd span{color:var(--mut);font-size:10.5px}
+    .mmapsvg{width:100%;display:block;border-radius:8px;background:var(--cream);cursor:pointer}
+
+    /* ---------- popover ---------- */
+    .pop{position:fixed;top:60px;right:12px;width:306px;max-height:62vh;overflow:auto;z-index:60}
+    .ptitle{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:8px 0 3px}
+    .prow{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px dashed var(--line)}
+    .prow:last-child{border-bottom:0}
+    .prow.click:hover{background:#f6f1e4;border-radius:8px}
+    .prow .grow{flex:1;min-width:0}
+    .prow .mut{color:var(--mut)}
+
+    /* ---------- bit panel ---------- */
+    .row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}
+    .row:last-child{border-bottom:0}
+    .row.click:hover{background:#f6f1e4;border-radius:8px}
+    .row .grow{flex:1;min-width:0}
+    .small{font-size:11.5px}
+    .mut{color:var(--mut)}
+    .nw{white-space:nowrap}
+    .gn{color:#2e7d4f}.rd{color:#c74438}
+    .bar{height:6px;background:#eee7d6;border-radius:99px;overflow:hidden;flex:1}
+    .bar i{display:block;height:100%;background:var(--sage)}
+    .bar.rd i{background:#e0393e}.bar.or i{background:#f08c00}
+    .kpin{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:6px;margin:8px 0}
+    .kpi{background:#f6f1e4;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+    .kpi small{display:block;color:var(--mut);font-size:10px}
+    .kpi b{font-size:12.5px}
+    .kpi b.rd,.kpi b.gn{font-size:12.5px}
+    h4{margin:12px 0 4px;font-size:12px}
+    .note{color:var(--mut);font-size:10.8px;margin:8px 0 0;line-height:1.45}
+    .empty{color:var(--mut);font-size:12px;padding:10px 0}
+    .spr{display:inline-block;image-rendering:pixelated;background-repeat:no-repeat;flex:none}
+    .face{width:34px;height:38px;overflow:hidden;flex:none;border-radius:8px;background:#f1ead9}
+    .face .spr{margin-left:-29px;margin-top:-4px}
+
+    /* ---------- mobile (matriks penuh dites fase 8) ---------- */
+    @media (max-width:720px){
+      #hud{flex-wrap:wrap;height:auto;max-height:108px;gap:6px}
+      #hud .fps{display:none}
+      #rail{width:54px}
+      #rail .rlabel{display:none}
+      #rcol{left:10px;right:10px;width:auto;top:auto;bottom:66px;max-height:46vh}
+      #bbar{left:10px;right:10px;transform:none;max-width:none}
+      .devbar{display:none}
+    }
   </style>
 </head>
 <body>
   <div id="stage"></div>
   <div id="ref" aria-hidden="true"></div>
-  <div class="hud">
-    <div class="card">
-      <h1>Juragan Indonesia 3.0 <span id="cat" class="pill"></span></h1>
-      <p class="sub">Dunia hidup PixiJS v8 (fase 3) — traffic, pejalan, antrean pelanggan, kurir.</p>
-      <div class="krow"><span>Kota</span><b id="city">—</b></div>
-      <div class="krow"><span>Bangunan / dekorasi</span><b id="count">—</b></div>
-      <div class="krow"><span>Jam · cuaca</span><b id="wx">—</b></div>
-      <div class="krow"><span>Render</span><b id="fps">— fps</b></div>
-    </div>
-  </div>
-  <div id="sel" class="card">
-    <h2 id="selname">—</h2>
-    <div class="mut" id="selinfo">—</div>
-    <div class="mut" id="selops"></div>
-  </div>
-  <div class="bar">
-    <button id="toggle" class="pri">Paritas: SVG</button>
-    <button id="reset">Kamera reset</button>
-    <small class="hint">Geser = drag · Zoom = scroll · Pilih bangunan = klik petaknya</small>
-  </div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>
