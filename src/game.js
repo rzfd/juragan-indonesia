@@ -915,7 +915,7 @@ document.addEventListener('input',e=>{if(e.target.dataset.vol){S.set.vol[e.targe
 document.addEventListener('pointerdown',()=>{pDown=true;if(!S.set.mute)auInit()});document.addEventListener('pointerup',()=>{pDown=false});
 function busy(){const a=document.activeElement;return pDown||(a&&a.closest&&a.closest('main')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))}
 let timer=null;
-function loop(){clearTimeout(timer);timer=setTimeout(()=>{if(S.run&&!U.modal){simHour();S.lastTs=Date.now();renderTop();if(!busy()&&U.view!=='kota')renderMain();else if(U.view==='kota')updateCityWeather($('#kmap svg'))}else S.lastTs=Date.now();loop()},1000/S.speed)}
+function loop(){clearTimeout(timer);timer=setTimeout(()=>{if(S.run&&!U.modal){simHour();S.lastTs=Date.now();renderTop();if(!World3D.isOpen()){if(!busy()&&U.view!=='kota')renderMain();else if(U.view==='kota')updateCityWeather($('#kmap svg'))}}else S.lastTs=Date.now();loop()},1000/S.speed)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 
 /*@@V2@@*/

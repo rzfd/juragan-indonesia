@@ -149,7 +149,7 @@ const CityMotion=(()=>{
   }
  }
  function tick(now){
-  frame=0;if(!scene||!scene.isConnected||document.hidden||!S.run||reduced()){last=null;return}
+  frame=0;if(!scene||!scene.isConnected||document.hidden||!S.run||reduced()||World3D.isOpen()){last=null;return}
   if(last!==null)elapsed+=Math.min(.05,Math.max(0,(now-last)/1000));
   last=now;paint();frame=requestAnimationFrame(tick);
  }
