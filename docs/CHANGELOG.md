@@ -2,7 +2,7 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
-## 2026-11-30 — Fase 5 subsistem 1: mode bangun v3 (ghost, validasi, konfirmasi, animasi konstruksi, charge atomik + save) (branch feat/living-world-v3)
+## 2026-11-30 — Fase 5 subsistem 1: mode bangun v3 (ghost, validasi, konfirmasi, animasi konstruksi, charge atomik + save) (branch feat/living-world-v3) — commit `fb30578`
 
 - **Modul murni baru** `src/ts/build.ts` (strict TS, TIDAK masuk `ts-bundle.js` legacy — dijaga `tests/build.test.js` E1): salinan EKSAK `BUILDABLE` (v2.js 169), `canAfford` (v2.js 187), `placeReason` validasi berlapis luar/jalan/terisi (`tileOk`)/wilayah/dana/energi, `buildBiz` = `kconfirm` legacy (game.js 716) versi murni: validasi ulang → pay+useE(20)+capex atomik → `addBiz` bentuk persis (game.js 110: rep 72, menu bawaan, inv=openCost, no per tipe per kota, resto target=stock=90) → `news` unshift cap 40 (game.js 240). Gagal validasi = state tak tersentuh sama sekali.
 - **Renderer** `src/app/world/buildLayer.ts`: grid bantuan 64 petak HANYA saat mode (spec "grid only in build mode"), highlight hover hijau `#4caf50`/merah `#e0393e` alfa .45 stroke #fff (identik v2.js 71/198), ghost sprite tipe terpilih alpha .6 (v2.js 82) — dua kontainer: grid+highlight di bawah sprite, ghost di atas sprite sebelum tint. `cityStage.ts` + `placeEntity`/`stepSpawn`: bangunan baru disisipkan ter-sort TANPA rebuild scene, dekorasi petak itu dibuang (padanan redraw legacy), **animasi konstruksi** tumbuh+fade 0,45 s ease-out dari SATU ticker (bertahan saat jeda — visual). `world.ts`: dekorasi kini membawa petak asalnya + helper `entitySprite` (aturan sprite entitas satu tempat).

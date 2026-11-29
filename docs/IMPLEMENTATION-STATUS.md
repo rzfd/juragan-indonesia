@@ -83,7 +83,7 @@ Dikerjakan (satu tugas sesuai rencana "konstruksi dulu — tombol Pindah/ghost m
 - Pipeline v3: `npm run typecheck` PASS (strict); atlas 1024×1174/30 frame (tidak berubah); `vite build` → `dist-v3/` hijau.
 - `npm test` (smoke + balance + save + world + actors + hud + **build**): PASS semua (85 cek); `node tests/build.test.js` 15/15; **angka balance 15 baris identik dengan tabel fase 0/1/3/4** (lihat `docs/TEST-RESULTS.md`).
 - `node tests/world-browser.test.js`: PASS **37/37** di chromium headless nyata (7 fase 2 + 6 fase 3 + 14 fase 4 + 10 fase 5), dua run berturut-turut. Screenshot `build/world-v3-build.png` 1280×720 (mode bangun: ghost + grid + konfirmasi).
-- Commit subsistem 1 fase 5: lihat `git log` terbaru (tercatat di CHANGELOG).
+- Commit subsistem 1 fase 5: `fb30578` (terpush).
 
 ## Aksi berikutnya (satu tugas)
 
