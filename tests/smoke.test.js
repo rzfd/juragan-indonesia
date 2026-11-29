@@ -4,11 +4,11 @@ const html=fs.readFileSync(require('path').join(__dirname,'..','dist','index.htm
 const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.ResizeObserver=class{constructor(f){this.f=f}observe(){}disconnect(){}};w.scrollTo=()=>{};w.onerror=(m,s,l,c,e)=>{console.log('ERR',m);process.exitCode=1};w.matchMedia=()=>({matches:true})}});
 const w=dom.window,d=w.document;
 const errs=[];w.addEventListener('error',e=>errs.push(e.message));
-const click=sel=>{const el=d.querySelector(sel);if(!el){console.log('missing',sel);return}el.dispatchEvent(new w.MouseEvent('click',{bubbles:true}))};
+const click=sel=>{const el=d.querySelector(sel);if(!el)throw Error('Missing control '+sel);el.dispatchEvent(new w.MouseEvent('click',{bubbles:true}))};
 setTimeout(()=>{
  try{
  console.log(d.querySelector('#main').textContent.slice(0,200));
- const views=['home','bisnis','produksi','supply','sdm','keuangan','aset','riset','peta','event','misi','franchise','leaderboard','laporan','pengaturan'];
+ const views=['home','bisnis','produksi','supply','sdm','keuangan','aset','riset','peta','event','misi','franchise','leaderboard','pengaturan'];
  for(const v of views){click(`[data-a=nav][data-v=${v}]`);console.log(v,d.querySelector('#main').textContent.length)}
  click('[data-a=nav][data-v=home]');const town=d.querySelector('#townslot svg');click('[data-a=skipday]');if(!town||town!==d.querySelector('#townslot svg')){process.exitCode=1;throw Error('Town SVG was replaced during dashboard refresh')};console.log('modal:',d.querySelector('#modal').textContent.slice(0,150));click('[data-a=close]');
  click('[data-a=nav][data-v=bisnis]');
@@ -18,17 +18,17 @@ setTimeout(()=>{
  for(const v of ['keuangan']){click(`[data-a=nav][data-v=${v}]`);for(const t of ['sum','kas','lr','neraca','pinj'])click(`[data-a=tab][data-v=${t}]`)}
  click('[data-a=nav][data-v=riset]');click('[data-a=dores]');
  click('[data-a=nav][data-v=sdm]');click('[data-a=tab][data-v=rekrut]');click('[data-a=hire]');click('[data-a=train]');
- click('[data-a=nav][data-v=supply]');for(const t of ['armada','rute','sup'])click(`[data-a=tab][data-v=${t}]`);click('[data-a=servis]');
+ click('[data-a=nav][data-v=supply]');for(const t of ['rute','sup','armada'])click(`[data-a=tab][data-v=${t}]`);click('[data-a=servis]:not([disabled])');
  click('[data-a=nav][data-v=aset]');for(const t of ['Properti','Kendaraan','Mesin','Lahan'])click(`[data-a=tab][data-v=${t}]`);
  click('[data-a=nav][data-v=event]');for(const t of ['event','eko','berita'])click(`[data-a=tab][data-v=${t}]`);
  click('[data-a=nav][data-v=misi]');for(const t of ['main','daily','ach'])click(`[data-a=tab][data-v=${t}]`);
- click('[data-a=nav][data-v=laporan]');for(const t of ['over','biz','wil','eko'])click(`[data-a=tab][data-v=${t}]`);
+ click('[data-a=nav][data-v=home]');click('[data-a=nav][data-v=laporan]');for(const t of ['over','biz','wil','eko'])click(`[data-a=tab][data-v=${t}]`);
  if(!d.querySelector('[data-a=nav][data-v=home]'))throw Error('Home navigation missing');click('[data-a=nav][data-v=home]');if(!d.querySelector('[data-3d-open]')){process.exitCode=1;throw Error('3D city entry missing')}
  // run 40 days
  for(let i=0;i<40;i++){click('[data-a=nav][data-v=home]');click('[data-a=skipday]');click('[data-a=close]');}
  console.log(d.querySelector('#main').textContent.replace(/\s+/g,' '));
  click('[data-a=nav][data-v=laporan]');click('[data-a=tab][data-v=biz]');console.log(d.querySelector('#main').textContent.replace(/\s+/g,' ').slice(0,900));
  click('[data-a=nav][data-v=franchise]');console.log(d.querySelector('#main').textContent.replace(/\s+/g,' ').slice(0,300));
- }catch(e){console.log('EXC',e.stack)}
+ }catch(e){console.log('EXC',e.stack);process.exitCode=1}
  console.log('errors',errs);process.exit(errs.length||process.exitCode?1:0);
 },500);

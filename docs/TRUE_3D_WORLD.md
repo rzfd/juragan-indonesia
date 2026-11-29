@@ -1,7 +1,16 @@
 # Living 3D city
 
-Open Buka Kota 3D from the dashboard. Isometric: drag to rotate, wheel or +/- to zoom; tap a business to manage. Jelajah: WASD/arrows or touch directions, drag to look. Bangun: choose business type, tap tile, confirm. The same transaction, cash, energy, region unlock, tile rules and save are used by 2D and 3D. Existing 2D map remains available for moving/rotating/selling.
+Open **Buka Kota 3D** from the dashboard. The HTML bundles Three.js r170 and the GLB files. The 3D view requires WebGL2. Closing it or losing the WebGL context returns you to the 2D game.
 
-Three.js r170 loads from jsDelivr (Internet and WebGL2 required). The environment is procedural geometry with open storefronts, shelves, lights, animated actors, curved traffic route, rain, and day/night. Shop interiors are visual only; collision prevents entry. Traffic is decorative, not an economic simulation. No final GLB art, skeletal rigs or browser benchmark yet. Existing local/cloud save behavior unchanged.
+- **Isometric** supports drag to orbit, wheel or +/− to zoom, and tap a building to manage, move, or rotate it. Selling opens the existing confirmation on the business page.
+- **Jelajah** supports WASD, arrows, or touch directions, with drag to look. The collision boundary allows walking around lots. Approach the front of an owned Warung Nasi to enter it.
+- **Bangun** previews the footprint before confirmation. Both maps use the same lot, road, region, cash, energy, and save checks.
+- **Jeda** pauses the shared simulation while leaving the camera controls available.
 
-Performance changes: player velocity is damped, Ferris wheel cabins remain upright, DPR adjusts after sustained slow frames, FPS uses wall-clock time, underlying dashboard refresh pauses during 3D. Actual performance gain is unmeasured. See DEVELOPMENT_MASTER.md for next implementation milestones.
+## Warung Nasi
+
+Build a warung, select it in Isometric, and choose **Masuk warung**. You can walk inside, see the shelves, check the latest cashier sales, and buy reserve stock. The supplier purchase uses the existing cash and materials ledger. Hourly sales draw from the reserve first, then use the existing automatic supplier contract. The customer animation observes those hourly sales. The shared business upgrade transaction adds an exterior display. Staff assignment uses the existing business management page.
+
+Pedestrians and ambient traffic share the junction and yield before crossing. Warehouse transfers use the existing fleet rules, and the 3D city shows a bounded sample of those transfers as courier arrivals. An overnight or offline catch-up goes through the same economy without replaying its transactions in 3D.
+
+Fixed scenery uses instancing. The renderer limits shadow refresh and can reduce pixel ratio and remove shadows under sustained frame pressure. The HUD shows measured FPS and quality mode. Use the browser benchmark to measure the current build on a specific device.

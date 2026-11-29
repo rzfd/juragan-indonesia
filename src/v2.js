@@ -199,6 +199,16 @@ function commitCityBuild(c,t,i,j){
  const b=addBiz(t,c,1,{tile:{i,j}});U.biz=b.id;
  news(T[t].n+' baru dibangun di '+CITY[c].n+'!','good',1);sfx('coin');tut('build');if(first)tut('expand');save();return b;
 }
+function moveCityBuilding(c,item,i,j){
+ if(!cityItems(c).some(other=>other.o===item?.o)||!Number.isInteger(i)||!Number.isInteger(j)||!tileOk(c,i,j)){
+  toast('Petak tujuan harus kosong dan bukan jalan','bad');return false;
+ }
+ item.o.tile={i,j};toast('Bangunan dipindah','good');save();return true;
+}
+function rotateCityBuilding(item){
+ if(!item)return false;
+ item.o.flip=!item.o.flip;save();return true;
+}
 function canAfford(t,c){return t&&S.cash>=openCost(t,c)&&S.energy>=20}
 function tileFromEvent(e){const sv=$('#kmap svg');if(!sv)return null;const pt=sv.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(sv.getScreenCTM().inverse());const u=(q.x-OX)/(TW/2),v=(q.y-OY)/(TH/2);const i=Math.round((u+v)/2),j=Math.round((v-u)/2);return i>=0&&j>=0&&i<GRID&&j<GRID?{i,j}:null}
 function kotaRender(){if(U.view==='kota')renderMain()}
@@ -226,8 +236,8 @@ document.addEventListener('pointerout',e=>{
 });
 document.addEventListener('click',e=>{if(U.view!=='kota'||!e.target.closest('#kmap'))return;const t=tileFromEvent(e);if(!t)return;const c=U.kc,m=U.km,it=occAt(c,t.i,t.j);
  if(m==='build'){if(!U.kt)return toast('Pilih bangunan dulu di panel kanan','or');if(!tileOk(c,t.i,t.j))return toast('Petak ini tidak bisa dibangun','bad');U.khov=t;U.kpend={t:U.kt,i:t.i,j:t.j};kotaRender()}
- else if(m==='move'){if(!U.ksel){if(it){U.ksel=it.o.id;kotaRender()}return}const s=cityItems(c).find(x=>x.o.id===U.ksel);if(it&&it.o===s.o){U.ksel=null;kotaRender();return}if(!tileOk(c,t.i,t.j))return toast('Petak tujuan harus kosong dan bukan jalan','bad');s.o.tile={i:t.i,j:t.j};U.ksel=null;U.khov=null;toast('Bangunan dipindah','good');save();kotaRender()}
- else if(m==='rotate'){if(!it)return;it.o.flip=!it.o.flip;save();kotaRender()}
+ else if(m==='move'){if(!U.ksel){if(it){U.ksel=it.o.id;kotaRender()}return}const s=cityItems(c).find(x=>x.o.id===U.ksel);if(it&&it.o===s?.o){U.ksel=null;kotaRender();return}if(moveCityBuilding(c,s,t.i,t.j)){U.ksel=null;U.khov=null;kotaRender()}}
+ else if(m==='rotate'){if(rotateCityBuilding(it))kotaRender()}
  else if(m==='sell'){if(!it)return;if(it.kind!=='biz')return toast('Aset properti tidak bisa dijual dari sini','or');U.biz=it.o.id;A_ACT.sellbiz()}
 });
 

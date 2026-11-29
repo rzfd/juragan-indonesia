@@ -103,7 +103,7 @@ const SKIN=['#f4cba3','#e3ad80','#c98e60','#a56b43'],HAIR=['#2b1d14','#4a2f1f','
 
 /* ---------- state ---------- */
 let S=null,quiet=false,pDown=false;
-const U={view:'home',biz:null,btab:'op',bf:'Semua',ftab:'sum',atab:'Properti',stab:'armada',sdm:null,sdmTab:'tim',sf:'all',reg:'jabar',city:'sukamaju',etab:'event',mtab:'main',ltab:'lb',rtab:'over',res:'auto',hd:'today',modal:null,ob:'sukamaju'};
+const U={view:'home',biz:null,btab:'op',dtab:'op',bf:'Semua',ftab:'sum',atab:'Properti',stab:'armada',sdm:null,sdmTab:'tim',sf:'all',reg:'jabar',city:'sukamaju',etab:'event',mtab:'main',ltab:'lb',rtab:'over',res:'auto',hd:'today',modal:null,ob:'sukamaju'};
 const nid=()=>'x'+(S.uid++);
 const newDay=()=>({day:0,inc:0,exp:0,capex:0,cust:0,cat:{},ecat:{},biz:{},moved:0,train:0,promo:0,serv:0,claimed:{}});
 const bizById=id=>S.biz.find(b=>b.id===id);
@@ -141,6 +141,24 @@ function capHour(b,lvl){const t=T[b.type];return t.cap*(1+.6*((lvl||b.lvl)-1))*s
 function prodRate(b,lvl){const l=lvl||b.lvl;if(b.type==='sapi')return 10*Math.pow(l,.9)*staffEff(b)*(1+.1*S.res.eff);if(b.type==='ternak')return 4*Math.pow(l,.9)*staffEff(b)*(1+.1*S.res.eff)*(hasM('inkubator')?1.2:1);return 30*Math.pow(l,.9)*staffEff(b)*(1+.1*S.res.eff)*(hasM('goreng')?1.2:1)}
 function agTarget(){return S.biz.filter(b=>b.type==='resto').reduce((a,b)=>a+b.target,0)*1.5}
 function upCost(b){return Math.round(T[b.type].cost*.5*b.lvl*CITY[b.city].rent/1e5)*1e5}
+function upgradeBusiness(b){
+ const cost=upCost(b);
+ if(b.lvl>=10||!useE(10)||!pay(cost))return false;
+ capex(cost);S.energy-=10;b.inv+=cost;b.lvl++;
+ if(b.type==='resto')b.target=Math.round(90*Math.pow(b.lvl,.85)/10)*10;
+ toast(bizName(b)+' naik ke Lv '+b.lvl,'good');
+ save();return true;
+}
+// The visual world observes hourly sales. It never posts a second transaction.
+const warungSales=new WeakMap();
+const warungUnitCost=b=>T.warung.ref*b.price*menuMult(b).p*T.warung.cogs*supMod();
+const warungOrderSize=b=>Math.min(12,Math.max(0,b.lvl*24-b.stock));
+function restockWarung(b){
+ const count=warungOrderSize(b),cost=count*warungUnitCost(b);
+ if(!count||!pay(cost))return false;
+ exp(cost,'Bahan Baku',b);b.stock+=count;bs(b).sup+=count;
+ save();return true;
+}
 function openCost(t,c){return Math.round(T[t].cost*CITY[c].rent/1e5)*1e5}
 function dfac(c){const h=homeCity();return c===h?1:CITY[c].r===CITY[h].r?1.6:2.6}
 function logCost(b){return 260*dfac(b.city)*(1-.08*S.res.rantai)*(S.routeOpt>0?.8:1)}
@@ -202,7 +220,12 @@ function simHour(){
    if(b.type==='resto'){if(b.stock<sv){sv=Math.max(0,Math.floor(b.stock));out=true;st.out++}b.stock-=sv}
    const mm=menuMult(b),rev=sv*t.ref*b.price*mm.p;
    if(rev>0)inc(rev,'Penjualan',b);
-   if(t.cogs&&rev>0)exp(rev*t.cogs*supMod(),'Bahan Baku',b);
+   if(b.type==='warung'&&sv>0){
+    const reserve=Math.min(b.stock,sv);
+    b.stock-=reserve;
+    if(sv>reserve)exp((rev-reserve*t.ref*b.price*mm.p)*t.cogs*supMod(),'Bahan Baku',b);
+    if(!quiet)warungSales.set(b,{id:(warungSales.get(b)?.id||0)+1,count:sv,revenue:rev,hour:h});
+   }else if(t.cogs&&rev>0)exp(rev*t.cogs*supMod(),'Bahan Baku',b);
    st.cust+=sv;st.lost+=Math.max(0,Math.round(dm-sv));st.cap+=cap;D.cust+=sv;S.cnt.cust+=sv;
    const tgt=clamp(50+38*avgQual(b)+mm.items*2+(b.promo>0?3:0)-Math.max(0,b.price-1)*40,20,99);
    b.rep=clamp(b.rep+(tgt-b.rep)*.02-(out?.8:0),5,100);
@@ -233,6 +256,21 @@ function simHour(){
  S.hour++;
  if(S.hour>=24){S.hour=0;endDay()}
 }
+// Bounded visual receipts for completed fleet transfers. Each game state has its
+// own feed so loading a save or starting a new game cannot replay old deliveries.
+const fleetDeliveries=new WeakMap();
+let fleetDeliveryId=0;
+function cityDeliveries(city,afterId=fleetDeliveryId){
+ const events=afterId<fleetDeliveryId?(fleetDeliveries.get(S)||[]).filter(event=>event.id>afterId&&event.city===city):[];
+ return {cursor:fleetDeliveryId,events};
+}
+function observeFleetDelivery(b,h,home,kind,portions){
+ if(quiet)return;
+ let events=fleetDeliveries.get(S);
+ if(!events){events=[];fleetDeliveries.set(S,events)}
+ events.push({id:++fleetDeliveryId,businessId:b.id,city:b.city,sourceCity:home,day:S.day,hour:h,kind,portions});
+ if(events.length>32)events.shift();
+}
 function logistics(h){
  if(h<7||h>20)return;
  const rain=raining(S.day,h),rc=rain?.8:1,rm=rain?1.15:1,home=homeCity();
@@ -241,9 +279,20 @@ function logistics(h){
  for(const b of S.biz){
   if(b.type!=='resto')continue;
   let need0=b.target-b.stock;if(need0<=0)continue;
-  if(b.city===home&&loc>0){const a=Math.floor(Math.min(need0,S.inv.ag,loc));if(a>0){S.inv.ag-=a;b.stock+=a;loc-=a;need0-=a;exp(a*150*(1-.08*S.res.rantai)*rm,'Logistik',b);S.today.moved+=a*.15}}
+  if(b.city===home&&loc>0){
+   const a=Math.floor(Math.min(need0,S.inv.ag,loc));
+   if(a>0){
+    S.inv.ag-=a;b.stock+=a;loc-=a;need0-=a;
+    exp(a*150*(1-.08*S.res.rantai)*rm,'Logistik',b);S.today.moved+=a*.15;
+    observeFleetDelivery(b,h,home,'motor',a);
+   }
+  }
   const amt=Math.floor(Math.min(need0,S.inv.ag,left));
-  if(amt>0){S.inv.ag-=amt;b.stock+=amt;left-=amt;exp(amt*logCost(b)*rm,'Logistik',b);S.today.moved+=amt*.15}
+  if(amt>0){
+   S.inv.ag-=amt;b.stock+=amt;left-=amt;
+   exp(amt*logCost(b)*rm,'Logistik',b);S.today.moved+=amt*.15;
+   observeFleetDelivery(b,h,home,'regional',amt);
+  }
   if(b.auto&&b.stock<b.target*.3){const q=Math.ceil(b.target*.6-b.stock);exp(q*porsiPrice(),'Bahan Baku',b);b.stock+=q;bs(b).sup+=q}
  }
 }
@@ -423,7 +472,19 @@ const ICO_IN='<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" 
 const ICO_OUT='<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="3" fill="#e0393e"/><path d="M7 12.5h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const ICO_COIN='<svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="8" ry="3" fill="#d99300"/><ellipse cx="12" cy="14" rx="8" ry="3" fill="#f5b301"/><ellipse cx="12" cy="11" rx="8" ry="3" fill="#ffd34d"/></svg>';
 function trend(a,b){if(!b)return'';const p=pct(a,b);return p>=0?`<span class="up">▲ +${p.toFixed(1).replace('.',',')}%</span>`:`<span class="down">▼ ${p.toFixed(1).replace('.',',')}%</span>`}
-function bizTrend(b){const o=b.hours[0],c=b.hours[1],el=clamp(Math.min(S.hour,c)-o,0,c-o);if(el<=0)return'<span class="mut nw" title="Belum ada jam operasi pembanding">-</span>';const f=T[b.type].kind==='shop'?'rev':'made',st=S.today.biz[b.id]||{rev:0,made:0},Y=S.hist[S.hist.length-1];if(!Y||!Y.biz[b.id])return'<span class="mut">-</span>';const ex=(Y.biz[b.id][f]||0)*el/(c-o);if(ex<1)return'<span class="mut">-</span>';const p=((st[f]||0)/ex-1)*100;return p>=0?`<span class="up">▲ +${Math.round(p)}%</span>`:`<span class="down">▼ ${Math.round(p)}%</span>`}
+function bizTrend(b){
+ const current=S.today.biz[b.id],previous=S.hist.at(-1)?.biz[b.id];
+ const elapsed=S.hour-b.hours[0],scheduled=b.hours[1]-b.hours[0];
+ const metric=T[b.type].kind==='shop'?'rev':'made';
+ const expected=(previous?.[metric]||0)*elapsed/scheduled;
+ if(!isOpen(b,S.hour)||b.paused||!current?.cap||expected<1)return '<span class="mut nw" title="Belum ada jam operasi pembanding">–</span>';
+ const change=Math.round((current[metric]/expected-1)*100);
+ return change>=0?`<span class="up">▲ +${change}%</span>`:`<span class="down">▼ ${change}%</span>`;
+}
+function recordedCapacity(st,shop){
+ const used=shop?st.cust:st.made;
+ return st.cap>0?`<div>${fmt(used)} / ${fmt(st.cap)}</div>${ring(used/st.cap*100,'Kapasitas terpakai hari ini')}`:'<div class="mut">Belum ada jam operasi tercatat</div>';
+}
 function p01(){
  const D=S.today,Y=S.hist[S.hist.length-1],net=D.inc-D.exp,se=seasonAt(S.day);
  const hf=Math.max(1,S.hour)/24,yn=Y?(Y.inc-Y.exp)*hf:0;
@@ -445,15 +506,15 @@ function p02(){
 }
 function p03(){
  const b=bizById(U.biz)||S.biz[0];if(!b)return`<section class="card pn">${ph(3,'Detail Bisnis')}<div class="empty">Belum ada bisnis.</div></section>`;
- const t=T[b.type],st=S.today.biz[b.id]||{rev:0,cost:0,cust:0,cap:0,made:0},shop=t.kind==='shop',tab=U.dtab||'op';
- const hrs=b.hours[1]-b.hours[0],cfg=shop?capHour(b)*hrs:prodRate(b)*hrs,used=shop?st.cust:st.made,p=cfg>0?used/cfg*100:0;
+ const t=T[b.type],st=S.today.biz[b.id]||{rev:0,cost:0,cust:0,cap:0,made:0},shop=t.kind==='shop',tab=U.dtab;
+ const used=shop?st.cust:st.made;
  let body='';
  if(tab==='op')body=`<div class="kin"><div>
  <div class="r">${icn(IC.sdm)}${shop?'Pelanggan':'Output'}<b>${fmt(used)} ${shop?'orang':b.type==='ternak'?'kg':b.type==='sapi'?'liter':'unit'}</b></div>
  <div class="r">${icn(IC.keuangan)}Pendapatan<b>${rp(st.rev)}</b></div>
  <div class="r">${icn('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>','#e0393e')}Pengeluaran<b>${rp(st.cost)}</b></div>
  <div class="r" style="border:0">${icn('<ellipse cx="12" cy="8" rx="7" ry="3"/><path d="M5 8v8c0 1.7 3 3 7 3s7-1.3 7-3V8"/>','#f08c00')}Laba Bersih<b>${rp(st.rev-st.cost)}</b></div></div>
- <div class="capbox">${shop?'Kapasitas layanan':'Kapasitas produksi'}<div>${fmt(used)} / ${cfg>0?fmt(cfg):'-'}</div>${ring(p,'Kapasitas')}<div>${shop?'Kepuasan':'Efisiensi'}<br><span class="pill solid">${Math.round(shop?b.rep:staffEff(b)*100)}%</span></div></div></div>`;
+ <div class="capbox">${shop?'Kapasitas layanan tercatat':'Kapasitas produksi tercatat'}${recordedCapacity(st,shop)}<div>${shop?'Kepuasan':'Efisiensi'}<br><span class="pill solid">${Math.round(shop?b.rep:staffEff(b)*100)}%</span></div></div></div>`;
  else if(tab==='up'){const c=upCost(b),mx=b.lvl>=10;body=`<div class="mini2"><div class="r">Level<b>Lv ${b.lvl} → ${mx?'maks':'Lv '+(b.lvl+1)}</b></div><div class="r">${shop?'Kapasitas per jam':'Output per jam'}<b>${fmt(shop?capHour(b):prodRate(b))} → ${fmt(shop?capHour(b,b.lvl+1):prodRate(b,b.lvl+1))}</b></div><div class="r">Biaya upgrade<b>${rps(c)} · 10 energi</b></div></div><button class="btn pri" style="width:100%;margin-top:6px" data-a="upbiz" ${mx?'disabled':''}>${mx?'Level maksimal':'Upgrade sekarang'}</button>`}
  else if(tab==='menu'){body=b.type==='pabrik'?[['auto','Otomatis'],['ag','Ayam goreng'],['ng','Nugget']].map(([v,l])=>`<button class="chip ${b.recipe===v?'on':''}" data-a="recipe" data-v="${v}">${l}</button>`).join(' '):MENU[b.type]?MENU[b.type].map(m=>{const own=b.menu.includes(m.id),lock=(m.req||0)>S.res.menu;return`<div class="r">${m.n}${own?'<b class="gn">Tersedia</b>':`<button class="btn sm ${lock?'':'pri'}" data-a="buymenu" data-v="${m.id}" ${lock?'disabled':''}>${lock?'Riset Lv '+m.req:rps(m.c)}</button>`}</div>`}).join(''):'<p class="mut">Bisnis produksi tidak punya menu.</p>';body=`<div class="mini2">${body}</div>`}
  else if(tab==='harga'){if(!shop)body='<p class="mut">Produk peternakan dan pabrik mengikuti harga pasar.</p>';else{const mm=menuMult(b);body=`<label for="price" class="b">Harga per ${t.unit}: <span id="pv">${rp(t.ref*b.price*mm.p)}</span></label><input type="range" id="price" min="70" max="150" step="5" value="${Math.round(b.price*100)}"><div class="mini2"><div class="r">Pengaruh ke permintaan<b id="pd">${Math.round(priceF(b)*100)}%</b></div><div class="r">Harga acuan<b>${rp(t.ref*mm.p)}</b></div></div>`}}
@@ -461,8 +522,8 @@ function p03(){
  return`<section class="card pn">${ph(3,'Detail Bisnis',openBtn('bisnis'))}
  <div class="p03b">${spr(b.type,'big bigimg')}<div>
  <div class="hd" style="margin-bottom:4px"><b style="font-size:15px">${esc(bizName(b))}</b>${bizStatus(b).replace('class="pill"','class="pill solid"')}</div>${stars(b.rep/20)}
- <div class="tabs" role="tablist" style="margin:8px 0 6px">${[['op','Operasional'],['up','Upgrade'],['menu','Menu'],['harga','Harga'],['lap','Laporan']].map(([v,l])=>`<button role="tab" aria-selected="${v===tab}" class="${v===tab?'on':''}" data-a="dtab" data-v="${v}">${l}</button>`).join('')}</div>
- ${tab==='op'?'<b>Kinerja Hari Ini</b>':''}${body}</div></div>
+ <div class="tabs" role="tablist" aria-label="Detail bisnis di beranda" style="margin:8px 0 6px">${[['op','Operasional'],['up','Upgrade'],['menu','Menu'],['harga','Harga'],['lap','Laporan']].map(([v,l])=>`<button id="detail-tab-${v}" role="tab" aria-controls="detail-panel" aria-selected="${v===tab}" tabindex="${v===tab?0:-1}" class="${v===tab?'on':''}" data-a="dtab" data-v="${v}">${l}</button>`).join('')}</div>
+ <div id="detail-panel" role="tabpanel" aria-labelledby="detail-tab-${tab}">${tab==='op'?'<b>Kinerja Hari Ini</b>':''}${body}</div></div></div>
  <div class="acts4"><button class="btn" data-a="dstaff" data-v="${b.id}">${icn(IC.sdm)}Atur Karyawan</button><button class="btn" data-a="dstock" data-v="${b.id}">${icn(IC.produksi)}Kelola Stok</button><button class="btn" data-a="dpromo" data-v="${b.id}" ${shop?'':'disabled'}>${icn('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>')}Promosi</button><button class="btn" data-a="dhours" data-v="${b.id}">${icn(IC.event)}Jadwal</button></div></section>`;
 }
 function p04(){
@@ -580,9 +641,8 @@ function bizDetail(b){
   const staff=staffOf(b);
   const perf=shop?`<div class="kpis">${kpi('Pelanggan',fmt(st.cust)+' <span class="small mut">'+fmt(st.lost)+' tak terlayani</span>')}${kpi('Pendapatan',rp(st.rev),'gn')}${kpi('Pengeluaran',rp(st.cost),'rd')}${kpi('Laba bersih',rp(st.rev-st.cost),st.rev-st.cost>=0?'gn':'rd')}</div>`
    :`<div class="kpis">${kpi(b.type==='ternak'?'Produksi hari ini':'Output hari ini',fmt(st.made)+(b.type==='ternak'?' kg':' unit'))}${kpi('Laju sekarang',fmt(prodRate(b))+(b.type==='ternak'?' kg/jam':' unit/jam'))}${kpi('Pendapatan',rp(st.rev),'gn')}${kpi('Pengeluaran',rp(st.cost),'rd')}</div>`;
-  const util=st.cap?(shop?st.cust/st.cap*100:st.made/st.cap*100):0;
   body=`<h3 style="margin-bottom:8px">Kinerja hari ini</h3>${perf}
-  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px">${ring(util,'Kapasitas terpakai')}<div class="grow" style="min-width:180px"><div class="b">${shop?'Kapasitas layanan':'Utilisasi produksi'}</div><div class="small mut">${shop?fmt(capHour(b))+' '+t.unit+' per jam, buka '+String(b.hours[0]).padStart(2,'0')+':00 sampai '+String(b.hours[1]%24).padStart(2,'0')+':00':'Efisiensi tim '+Math.round(staffEff(b)*100)+'%'}</div>
+  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px">${recordedCapacity(st,shop)}<div class="grow" style="min-width:180px"><div class="b">${shop?'Kapasitas layanan':'Utilisasi produksi'}</div><div class="small mut">${shop?fmt(capHour(b))+' '+t.unit+' per jam, buka '+String(b.hours[0]).padStart(2,'0')+':00 sampai '+String(b.hours[1]%24).padStart(2,'0')+':00':'Efisiensi tim '+Math.round(staffEff(b)*100)+'%'}</div>
   ${shop?`<div style="margin-top:8px" class="b">Kepuasan pelanggan ${Math.round(b.rep)}%</div>${bar(b.rep)}`:''}
   ${b.type==='resto'?`<div style="margin-top:8px" class="b">Stok ayam goreng ${fmt(b.stock)} / ${fmt(b.target)} porsi</div>${bar(b.stock/b.target*100,b.stock<b.target*.3?'or':'')}`:''}
   ${b.promo>0?`<div style="margin-top:8px"><span class="pill or">Promosi aktif ${b.promo} jam lagi</span></div>`:''}</div></div>
@@ -801,10 +861,12 @@ function patchKeepingTown(root,fresh){
 }
 function renderMain(){
  const m=$('#main'),html=VIEWS[U.view]();
+ const detailTab=document.activeElement?.matches('[data-a=dtab]');
  if(U.view==='home'&&m.querySelector('#townslot')){
   const fresh=document.createElement('template');fresh.innerHTML=html;
   if(!patchKeepingTown(m,fresh.content))m.innerHTML=html;
  }else m.innerHTML=html;
+ if(detailTab)m.querySelector('[data-a=dtab][aria-selected=true]')?.focus({preventScroll:true});
  postRender();const ts=$('#townslot');
  if(ts){const node=townNode();if(node.parentNode!==ts)ts.replaceChildren(node)}
  syncCityMotion();
@@ -836,8 +898,8 @@ const A_ACT={
  selbiz:el=>{if(U.view!=='bisnis'){go('bisnis',{b:el.dataset.v,t:el.dataset.t})}else{U.biz=el.dataset.v;if(el.dataset.t)U.btab=el.dataset.t;renderMain()}},
  openbiz:el=>{if(el.dataset.c)U.ob=el.dataset.c;if(!regOpen(CITY[U.ob].r))U.ob='sukamaju';openBizModal(el.dataset.v)},
  buybiz:el=>{const t=el.dataset.v,c=openCost(t,U.ob);if(!useE(20)||!pay(c))return;capex(c);S.energy-=20;const b=addBiz(t,U.ob,1);U.biz=b.id;U.btab='op';news(T[t].n+' baru dibuka di '+CITY[U.ob].n+'!','good',1);tut('build');if(S.biz.filter(x=>x.city===U.ob).length===1)tut('expand');closeModal();go('bisnis',{b:b.id})},
- upbiz:()=>{const b=bizById(U.biz),c=upCost(b);if(b.lvl>=10||!useE(10)||!pay(c))return;capex(c);S.energy-=10;b.inv+=c;b.lvl++;if(b.type==='resto')b.target=Math.round(90*Math.pow(b.lvl,.85)/10)*10;toast(bizName(b)+' naik ke Lv '+b.lvl,'good');render()},
- sellbiz:()=>{const b=bizById(U.biz);confirmM('Jual '+bizName(b)+'?','Kamu menerima '+rp(b.inv*.5)+'. Karyawannya akan jadi belum ditugaskan.','Jual bisnis',()=>{S.cash+=b.inv*.5;S.staff.forEach(s=>{if(s.biz===b.id)s.biz=null});S.biz=S.biz.filter(x=>x!==b);U.biz=null;news(bizName(b)+' telah dijual.','',0)})},
+ upbiz:()=>{if(upgradeBusiness(bizById(U.biz)))render()},
+ sellbiz:()=>{const b=bizById(U.biz);confirmM('Jual '+bizName(b)+'?','Kamu menerima '+rp(b.inv*.5)+'. Karyawannya akan jadi belum ditugaskan.','Jual bisnis',()=>{S.cash+=b.inv*.5;S.staff.forEach(s=>{if(s.biz===b.id)s.biz=null});S.biz=S.biz.filter(x=>x!==b);U.biz=null;news(bizName(b)+' telah dijual.','',0);save()})},
  buymenu:el=>{const b=bizById(U.biz),m=MENU[b.type].find(x=>x.id===el.dataset.v);if(!pay(m.c))return;capex(m.c);b.inv+=m.c;b.menu.push(m.id);toast(m.n+' ditambahkan ke '+bizName(b),'good');render()},
  recipe:el=>{bizById(U.biz).recipe=el.dataset.v;renderMain()},
  promo:()=>{const b=bizById(U.biz),c=1e6*b.lvl;if(b.promo>0)return toast('Promosi masih berjalan','or');if(!useE(10)||!pay(c))return;exp(c,'Pemasaran',b);S.energy-=10;b.promo=24;S.today.promo++;toast('Promosi '+bizName(b)+' aktif 24 jam, permintaan +30%','good');render()},
@@ -903,7 +965,18 @@ const A_ACT={
  ovclose:(el,e)=>{if(e.target===el)closeModal()}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=A_ACT[el.dataset.a];if(f){sfx('tap');if(el.dataset.a!=='ovclose')e.stopPropagation();f(el,e)}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&U.modal)closeModal();if((e.key==='Enter'||e.key===' ')&&e.target.matches('[tabindex][data-a]')){e.preventDefault();e.target.click()}});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&U.modal)closeModal();
+ if(e.target.matches('[data-a=dtab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+  e.preventDefault();
+  const tabs=[...e.target.parentElement.querySelectorAll('[data-a=dtab]')];
+  const index=tabs.indexOf(e.target);
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+  tabs[next].click();
+  return;
+ }
+ if((e.key==='Enter'||e.key===' ')&&e.target.matches('[tabindex][data-a]')){e.preventDefault();e.target.click()}
+});
 document.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(!c)return;
  if(c==='sf'){U.sf=el.value;renderMain()}
  else if(c==='assign'){const s=staffById(el.dataset.v),b=bizById(el.value);if(b&&staffOf(b).length>=T[b.type].slots&&s.biz!==b.id){toast('Slot '+bizName(b)+' penuh','bad');renderMain();return}s.biz=el.value||null;tut('worker');toast(s.name+(b?' dirotasi ke '+bizName(b):' dilepas dari tugas'),'good');renderMain()}

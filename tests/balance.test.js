@@ -1,4 +1,4 @@
-// Uji balancing: 3 strategi x 1/7/30/90/180 hari, seed tetap.
+// Uji balancing: 3 strategi x 1/7/30/90/180/365 hari, seed tetap.
 // Gagal kalau ada stok negatif, selisih kas per jam, atau hasil tidak deterministik.
 const {JSDOM}=require('jsdom');const fs=require('fs');
 const html=fs.readFileSync(require('path').join(__dirname,'..','dist','index.html'),'utf8').replace("window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});","window.__T={get S(){return S},set S(v){S=v},newGame,simHour,worth,T,openCost,addBiz,capex,V};");
@@ -14,13 +14,12 @@ function run(seed,strategy,days){
   if(strategy==='utang'&&d===0){S.debt+=60e6;S.cash+=60e6}
   if(strategy==='utang'&&d%3===0){const t='resto',c='sukamaju',cost=X.openCost(t,c);if(S.cash>cost){X.capex(cost);X.addBiz(t,c,1)}}
   if(d===20){S.econ.daging*=1.25;S.econ.bumbu*=1.25} // syok harga
-  const day0=S.day;
   for(let h=0;h<24;h++){
    const c0=S.cash,i0=S.today.inc,e0=S.today.exp,k0=S.today.capex,dd=S.day;
    X.simHour();
    const D=S.day===dd?S.today:S.hist[S.hist.length-1];
-   const dc=S.cash-c0,acc=(D.inc-(S.day===dd?i0:i0))-(D.exp-e0)-(D.capex-k0);
-   if(S.day===dd&&Math.abs(dc-acc)>1)res.mismatch++;
+   const dc=S.cash-c0,acc=(D.inc-i0)-(D.exp-e0)-(D.capex-k0);
+   if(Math.abs(dc-acc)>1)res.mismatch++;
    if(S.inv.daging<-1e-6||S.inv.bumbu<-1e-6||S.inv.ag<-1e-6||S.biz.some(b=>b.stock<-1e-6))res.negStock++;
    res.minCash=Math.min(res.minCash,S.cash);
   }
@@ -32,7 +31,7 @@ function run(seed,strategy,days){
  return res;
 }
 const out=[];
-for(const strategy of['pasif','ekspansi','utang'])for(const days of[1,7,30,90,180]){out.push(run(12345,strategy,days))}
+for(const strategy of['pasif','ekspansi','utang'])for(const days of[1,7,30,90,180,365]){out.push(run(12345,strategy,days))}
 // determinism check
 const a=run(777,'ekspansi',30),b=run(777,'ekspansi',30);
 console.table(out.map(r=>({strategi:r.strategy,hari:r.days,lv:r.lvl,kas_jt:r.cash,kekayaan_jt:r.worth,laba7_jt:r.net7,bisnis:r.biz,kasMin_jt:Math.round(r.minCash/1e6),stokHabis:r.stockouts,stokNegatif:r.negStock,selisihKas:r.mismatch})));

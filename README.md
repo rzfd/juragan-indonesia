@@ -6,7 +6,7 @@ Versi live dipublish sebagai artifact di claude.ai. Cloud save dan leaderboard p
 
 ## Living City 3D
 
-Klik **Buka Kota 3D** dari Beranda untuk mengelola dan menjelajahi kota. Three.js dimuat saat dibutuhkan melalui CDN; WebGL2 dan koneksi internet diperlukan. Peta 2D tetap tersedia. Lihat [panduan 3D](docs/TRUE_3D_WORLD.md).
+Klik **Buka Kota 3D** dari Beranda untuk mengelola dan menjelajahi kota. Three.js dan model GLB sudah ada di dalam build. Mode 3D memerlukan WebGL2. Peta 2D tetap tersedia. Untuk mencoba interior, bangun **Warung Nasi**, pilih bangunannya dari tampilan isometrik, lalu klik **Masuk warung**. Lihat [panduan 3D](docs/TRUE_3D_WORLD.md).
 
 ## Struktur
 
@@ -22,10 +22,12 @@ src/                 kode sumber
 assets/
   raw/pack/          asset pack asli (master_visual_02, render warung HD)
   raw/patch_v02/     patch v0.2 (peternakan ayam HD, SVG peta/ikon/banner, avatar)
+  models/            GLB, skala dan dokumentasi aset 3D
   sprites/           sprite hasil potong dari master_visual_02 (RGBA)
 tools/
   cut_sprites.py     potong sprite + hapus latar krem dari master_visual_02
   build_assets.py    gabung sprite, render HD dan SVG jadi build/pack.js
+  build_models.py    sumber Blender untuk aset 3D
   build.py           rakit semuanya jadi dist/index.html
 tests/
   smoke.test.js      buka semua halaman, jalankan 40 hari game
@@ -39,9 +41,12 @@ Butuh Python 3 (Pillow, NumPy, SciPy) dan Node 18+.
 
 ```bash
 pip install -r requirements.txt
-npm install
-npm run build        # build/pack.js lalu dist/index.html
+npm ci
+npm run build
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
+
+Buka `/dist/` dari server. Build memasukkan engine 3D, aset, dan font ke HTML; Blender hanya diperlukan untuk mengubah model.
 
 `tools/cut_sprites.py` hanya perlu dijalankan ulang kalau potongan sprite diubah. Hasilnya sudah ada di `assets/sprites/`.
 
@@ -49,10 +54,13 @@ npm run build        # build/pack.js lalu dist/index.html
 
 ```bash
 npm test
+npm run test:browser
 ```
 
 - `test:smoke` gagal kalau ada error JavaScript.
-- `test:balance` gagal kalau ada stok negatif, selisih kas per jam, atau hasil simulasi dengan seed yang sama berbeda.
+- `test:balance` memeriksa tiga strategi hingga 365 hari untuk stok negatif, selisih kas per jam, dan hasil seed yang deterministik.
+- `test:traffic` dan `test:delivery` memeriksa antrean persimpangan, kapasitas armada, dan catatan pengiriman.
+- `test:browser` menggunakan Chromium lokal dan menyimpan tangkapan layar serta log di `build/browser/`. Setel `CHROMIUM_BIN` jika Chromium berada di lokasi khusus. Setel `JURAGAN_BENCHMARK=1` untuk mengukur waktu antar-frame.
 
 ## Catatan
 

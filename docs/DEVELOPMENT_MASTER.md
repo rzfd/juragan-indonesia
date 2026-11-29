@@ -1,5 +1,25 @@
 # Juragan Indonesia — master development plan
-Status baseline: working source for Three.js world, procedural geometry, isometric and first-person view, building placement, economy integration, weather and decorative traffic. Latest changes also add acceleration/deceleration for player, upright Ferris wheel cabins, adaptive pixel ratio and avoid hidden dashboard rebuilds while exploring. JavaScript parse checks are not browser tests. All milestones below remain open until independently verified.
+## Stabilization and Warung Nasi milestone
+
+| Area | Implemented and checked | Remaining |
+| --- | --- | --- |
+| A · Stabilization | Bundled and pinned Three.js and fonts, fixed 3D initialization, corrected dashboard metrics and keyboard tabs, and added desktop and mobile-emulated Chromium regressions. WebGL-disabled and lost-context flows return to 2D. | Run more visibility, keyboard accessibility, and existing-save fixtures. |
+| B · Production assets | Warung, skinned shopkeeper, courier motor and delivery pickup GLBs have editable Blender sources. Khronos validation reported zero errors and warnings. Inspected their renders and tested the integrated warung in Chromium. | Fill out the remaining town catalog. Add LODs, more characters and clothing variations. |
+| C · Living city | Build and enter a warung, see shelves and staff, buy stock, inspect sales, and upgrade through the existing ledger. Ambient traffic and pedestrians yield at a shared junction. Actual warehouse transfers trigger a bounded courier animation. | Expand collision, destinations and NPC behavior. The displayed customer visits represent committed hourly sales. |
+| D · Tycoon systems | 3D construction, move and rotate share lot validation and persistence with the 2D map. Sell uses the existing confirmation. Chromium exercised save/reload and the capped 24-hour AFK claim. All three balance strategies ran to 365 days with deterministic results, no negative stock, and reconciled cash. | Expand supply-chain reporting and tutorial steps, then add more interiors. |
+| E · Performance | Static scenery uses instance batches, shadow refresh is bounded, and Eco mode reduces resolution and disables shadows under frame pressure. Browser tests record frame percentiles and draw calls. | Measure 120 FPS targets on physical desktop and mobile hardware. Review wider device classes and scenes with more businesses. |
+| F · Online and release | Local saves and the existing artifact integration remain available. | Choose hosting and an authentication model for a real backend. Add authoritative leaderboard validation, save conflict recovery, and release testing. |
+
+Run `npm test` for smoke, balance, traffic and delivery regressions. Run `JURAGAN_BENCHMARK=1 npm run test:browser` for desktop, mobile-emulated and WebGL-disabled Chromium validation. The harness writes screenshots, browser logs and `benchmark.json` to `build/browser/`. Set `JURAGAN_BROWSER_NO_SANDBOX=1` on managed instances where Chromium cannot launch its sandbox.
+
+The integrated Chromium 156 run on a four-vCPU Intel Xeon Platinum 8573C cloud instance used SwiftShader software rendering. It measured the starting city in Isometric with Eco active.
+
+| Viewport | Average FPS | p95 frame time | Reported draw calls |
+| --- | ---: | ---: | ---: |
+| 1280 × 800 desktop, DPR 1 | 18.50 | 83.3 ms | 240 |
+| 390 × 844 emulated mobile, DPR 2 | 24.50 | 66.7 ms | 240 |
+
+Chromium reported no uncaught page exceptions. The fallback case intentionally disables WebGL. The benchmark is a cloud software-rendering measurement. It leaves physical-device performance open.
 
 ## A — Stabilize the real game
 - Run existing npm test and build from a clean checkout. Fix any failures, do not weaken tests. Add browser automation (Playwright or equivalent), WebGL context/fallback checks and screenshot baselines for mobile/desktop.
@@ -28,7 +48,7 @@ Status baseline: working source for Three.js world, procedural geometry, isometr
 
 ## E — Visual polish and performance
 - Soft palette: background #F7F4EE, cream #FDFBF7, sage #8DA88A, dusty blue #A6B9CC, sand #DCC397, terracotta #D49B92, text #343A36. Clean dashboards, few overlays, 14–16 px primary text. Preserve Indonesian labels.
-- Instancing for static props, merged meshes where appropriate, texture compression, LOD/culling, bounded shadows, quality settings, load budget and disposal. FPS readout uses real unclamped wall time; report frame-time percentiles, draw calls, memory and actual device specs. Targets: mobile 60, desktop 120 where supported, graceful degradation.
+- Instancing for static props, merged meshes where appropriate, texture compression, LOD/culling, bounded shadows, quality settings, load budget and disposal. FPS readout uses real unclamped wall time; report frame-time percentiles, draw calls, memory and actual device specs. Target 120 FPS desktop and mobile on hardware that supports it, with graceful degradation.
 - Test mobile landscape/portrait, desktop 60/120 Hz, device pixel ratio, low-end WebGL, saved/resumed world. Do not guarantee performance on untested hardware.
 
 ## F — Online and release
