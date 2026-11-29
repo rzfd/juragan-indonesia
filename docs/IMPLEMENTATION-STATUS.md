@@ -39,7 +39,7 @@ Dikerjakan: verifikasi build dari sumber, verifikasi test baseline, perbaikan re
 
 - Build: `dist/index.html` 650 KB, byte-identik dengan commit (tidak ada diff).
 - `npm test`: PASS (smoke + balance), ±20 detik.
-- Commit terakhir fase ini: lihat `git log` — "docs: phase 0 baseline audit, restore smoke coverage, dependency lock".
+- Commit fase 0: `471abd0` "Phase 0: baseline audit, restore smoke coverage, lock dependencies" (terpush ke origin/feat/living-world-v3).
 
 ## Aksi berikutnya (satu tugas)
 
