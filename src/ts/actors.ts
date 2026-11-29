@@ -12,8 +12,13 @@
 //   rute belok lewat persimpangan).
 // - Aktor BUKAN dekoratif (KNOWN-ISSUES #9): pelanggan antre-masuk-keluar
 //   digerakkan kurva permintaan katalog asli (CURVE × jam buka T.hours);
-//   kurir mengantar ke gudang/bisnis — kiriman tercatat per target dan
-//   terbaca di panel seleksi (jembatan logistik fase 5).
+//   kurir kini digerakkan PENGIRIMAN NYATA (fase 5.3 langkah 2 — sebelumnya
+//   target dekoratif round-robin): simHour mencatat pengiriman per jam
+//   (logistik gudang→restoran, produksi/panen → gudang) lewat jurnal
+//   src/ts/economy.ts Shipment, lapisan aplikasi memanggil spawnDelivery
+//   per pengiriman → kurir berkendara → bongkar muat tercatat per target
+//   (ops.delivered/cargo). Tanpa pengiriman nyata TIDAK ada kurir bongkar
+//   muat; motor kurir yang sekadar lewat tetap lalu-lalang ambient.
 // - Cuaca & jam menggerakkan densitas: hujan menipiskan pejalan (dan
 //   menyalakan payung), malam menipiskan lalu lintas, jam sibuk menaikkan.
 // Modul ini TIDAK masuk ts-bundle legacy (diimpor Vite/test terpisah).
@@ -273,7 +278,7 @@ export interface Actor {
   s: number;                  // progres world-px sepanjang rute
   v: number;                  // kecepatan kini
   cruise: number;
-  drop?: { door: DoorInfo; at: number };
+  drop?: { door: DoorInfo; at: number; cargo?: number };
   // ped
   line?: WalkId;
   pt: [number, number];       // kaki, tile-space
@@ -291,16 +296,15 @@ export interface ActorSys {
   veh: Actor[];
   peds: Actor[];
   queues: Record<string, number[]>;  // bizId → id pelanggan berurut (slot = indeks)
-  ops: { served: Record<string, number>; inside: Record<string, number>; delivered: Record<string, number> };
+  ops: { served: Record<string, number>; inside: Record<string, number>; delivered: Record<string, number>; cargo: Record<string, number> };
   doors: Record<string, DoorInfo>;   // target pelanggan (shop) + kurir (gudang+biz)
-  timers: { traffic: number; resident: number; customer: number; courier: number };
-  courierIdx: number;
+  timers: { traffic: number; resident: number; customer: number };
 }
 
 const MAX_VEH = 9, MAX_RESIDENT = 10, MAX_CUSTOMER = 12;
 const FOLLOW_DIST = 42, MIN_GAP = 16;   // px
 const LOAD_S = 3, SHOP_S = 10;
-const TRAFFIC_BASE = 6, RESIDENT_BASE = 9, CUSTOMER_BASE = 7, COURIER_BASE = 34;
+const TRAFFIC_BASE = 6, RESIDENT_BASE = 9, CUSTOMER_BASE = 7;
 
 const residentCount = (sys: ActorSys): number => sys.peds.reduce((n, p) => n + (p.biz ? 0 : 1), 0);
 const customerCount = (sys: ActorSys): number => sys.peds.reduce((n, p) => n + (p.biz ? 1 : 0), 0);
@@ -350,10 +354,9 @@ export function createActorSys(state: Pick<SaveState, 'biz' | 'assets' | 'day' |
     env: actorEnv(state, city, hour),
     veh: [], peds: [],
     queues: {},
-    ops: { served: {}, inside: {}, delivered: {} },
+    ops: { served: {}, inside: {}, delivered: {}, cargo: {} },
     doors: buildDoors(state, city),
-    timers: { traffic: 2.5, resident: 1.5, customer: 3, courier: 7 },
-    courierIdx: 0,
+    timers: { traffic: 2.5, resident: 1.5, customer: 3 },
   };
 
   // kendaraan pra-isi di 4 rute lurus (offset negatif ala legacy: kota
@@ -474,23 +477,29 @@ function spawnCustomer(sys: ActorSys, env: ActorEnv): boolean {
   return true;
 }
 
-function spawnCourier(sys: ActorSys, env: ActorEnv): boolean {
-  const targets = Object.values(sys.doors);
-  if (!targets.length || sys.veh.length >= MAX_VEH) return false;
-  const d = targets[sys.courierIdx % targets.length];
+/**
+ * Kirim muatan NYATA ke pintu target (fase 5.3 langkah 2): dipanggil
+ * lapisan aplikasi per pengiriman yang dicatat simHour (jurnal
+ * src/ts/economy.ts Shipment) — kurir berkendara di lane tujuan, berhenti
+ * bongkar muat di depan pintu, lalu tercatat di ops.delivered/cargo per
+ * target. Tanpa pengiriman nyata TIDAK ada kurir (aktor kurir kini
+ * non-dekoratif penuh); motor kurir ambient tetap lewat lewat pool
+ * traffic. Return false = portal ramai / armada layar penuh — pengiriman
+ * tetap tercatat di level sim, hanya visualnya yang dilewati (jujur).
+ */
+export function spawnDelivery(sys: ActorSys, doorId: string, cargo: number): boolean {
+  const d = sys.doors[doorId];
+  if (!d || sys.veh.length >= MAX_VEH) return false;
   const r = ROUTES.find(x => x.id === d.lane) as Route;   // rute lurus lane tujuan
-  for (const o of sys.veh) if (o.route && o.route.id === r.id && o.s < 42) return false; // portal ramai — target ini dicoba lagi nanti
-  sys.courierIdx++;
+  for (const o of sys.veh) if (o.route && o.route.id === r.id && o.s < 42) return false; // portal ramai
   const at = wdist(r.pts[0], d.drop);
   sys.veh.push({
     id: sys.nid++, role: 'veh', cls: 'kurir', w: VEH.kurir.w, state: 'drive', timer: 0,
     alpha: 1, phase: rnd(sys) * 6.28, walked: 0,
     route: r, s: 0, v: 0, cruise: VEH.kurir.speed * (.92 + .16 * rnd(sys)),
     pt: [0, 0],
-    drop: { door: d, at },
+    drop: { door: d, at, cargo },
   });
-  // hujan memperlambat pengiriman (spec: weather affects delivery)
-  sys.timers.courier = COURIER_BASE * (env.rain ? 1.35 : 1) * (.8 + .4 * rnd(sys));
   return true;
 }
 
@@ -518,7 +527,6 @@ export function stepActorSys(sys: ActorSys, dt: number, env: ActorEnv): void {
       ? CUSTOMER_BASE / (.25 + env.demand) * (env.rain ? .6 : 1) * (.7 + .6 * rnd(sys))
       : 1.2;   // toko tutup / antre penuh → cek lagi sebentar lagi
   }
-  if ((sys.timers.courier -= d) <= 0 && !spawnCourier(sys, env)) sys.timers.courier = .8;
 
   for (const a of sys.veh) stepVeh(sys, a, d);
   for (const a of sys.peds) stepPed(sys, a, d);
@@ -535,6 +543,7 @@ function stepVeh(sys: ActorSys, a: Actor, dt: number): void {
     a.timer -= dt;
     if (a.timer <= 0) {
       sys.ops.delivered[a.drop!.door.id] = (sys.ops.delivered[a.drop!.door.id] || 0) + 1;
+      if (a.drop!.cargo) sys.ops.cargo[a.drop!.door.id] = (sys.ops.cargo[a.drop!.door.id] || 0) + a.drop!.cargo;
       a.state = 'drive';
     }
     return;
@@ -722,4 +731,9 @@ export function bizOps(sys: ActorSys, id: string): { served: number; queue: numb
 
 export function deliveryOps(sys: ActorSys, id: string): number {
   return sys.ops.delivered[id] || 0;
+}
+
+/** Total muatan (porsi/kg) yang diterima id sejak boot — pengiriman nyata. */
+export function cargoOps(sys: ActorSys, id: string): number {
+  return sys.ops.cargo[id] || 0;
 }

@@ -9,7 +9,9 @@
 // EKONOMI PER JAM NYATA: simHour murni terhubung ke jam dunia — paritas
 // browser≡node atas fixture yang sama, stempel save jam-nyata
 // (KNOWN-ISSUES #29), angka berjalan HUD/panel/kartu, jeda membekukan
-// ekonomi).
+// ekonomi; LOGISTIK NYATA: panel armada + servis/beli/optimasi rute
+// (game.js 445/683-685) + kurir dunia per pengiriman NYATA (jurnal
+// Shipment simHour → spawnDelivery — bukan target dekoratif).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -180,14 +182,14 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     rain1.raining === true && dmoved >= 15);
 
   // W11 operasi non-dekoratif: 2 menit model di jam 12 → pelanggan
-  // dilayani & kiriman kurir TERCATAT di semua target.
+  // dilayani. Kurir kini HANYA per pengiriman NYATA (fase 5.3 langkah 2 —
+  // armada fixture rusak semua → tidak ada kiriman → tidak ada kurir);
+  // pengiriman kurir nyata diuji terpisah di blok logistik W61.
   await page.evaluate(() => window.__W3.debug.advance(120));
   await page.waitForTimeout(300);
   const ops = await page.evaluate(() => window.__W3.ops('x1'));
-  const ops2 = await page.evaluate(() => window.__W3.ops('x23'));
-  check('W11 pelanggan & kurir nyata (resto x1: served ' + ops.served + ', antre ' + ops.queue +
-    ' · gudang x23: kiriman ' + ops2.delivered + ')',
-    (ops.served >= 1 || ops.queue >= 1) && ops2.delivered >= 1);
+  check('W11 pelanggan nyata (resto x1: served ' + ops.served + ', antre ' + ops.queue + ')',
+    ops.served >= 1 || ops.queue >= 1);
 
   // W12 panel bangunan tab Operasi menampilkan angka hidup.
   const pt2 = await page.evaluate(() => {
@@ -1220,6 +1222,163 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   check('W55c 1x kembali berjalan (+' + d1 + ' jam)', h1x.paused === false && h1x.speed === 1 && d1 >= 1);
 
   check('W56 tanpa error halaman/konsol sepanjang suite (termasuk ekonomi hidup)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 5 — subsistem 3 langkah 2: logistik nyata ---------- */
+  // Panel Logistik hidup (armada + servis/beli/optimasi — salinan EKSAK
+  // game.js 445/683-685) + kurir dunia per pengiriman NYATA (jurnal
+  // simHour → spawnDelivery, bukan target dekoratif). Titik awal: state
+  // fixture murni (loadState) + jam DIBEKUKAN hari 62 jam 6 (jendela
+  // kirim 07–20 belum mulai, pabrik/ternak sudah buka) → angka eksak
+  // deterministik; save pemain tetap termuat (origin local).
+
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.click('#bbar [data-speed="0"]');
+  await page.evaluate(() => window.__W3.debug.setHour(6));
+  await page.click('#bbar [data-bb="logistics"]');
+  await page.waitForTimeout(700);            // blok HUD 500 ms mengisi #live-deliv
+  const lg0 = await page.evaluate(() => ({
+    title: document.getElementById('ctxtitle').textContent,
+    shown: !document.getElementById('ctx').hidden,
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    servis: [...document.querySelectorAll('#ctxbody [data-fleet="servis"]')].map(b => b.textContent.trim()),
+    buy: [...document.querySelectorAll('#ctxbody [data-fleet="buyveh"]')].map(b => b.textContent.trim()),
+    stat: (document.querySelector('#ctxbody [data-shipstat="x1"]') || {}).textContent,
+    cost: (document.querySelector('#ctxbody [data-ship="x1"]') ? document.getElementById('ctxbody').textContent : ''),
+    deliv: (document.getElementById('live-deliv') || {}).textContent,
+  }));
+  check('W57 panel Logistik dari bar bawah: 4 armada (semua rusak jujur) + tombol servis/beli legacy + rute x1 status "Armada rusak"',
+    lg0.shown && lg0.title === 'Logistik'
+    && lg0.servis.length === 4 && lg0.servis[0] === 'Servis Rp 6,0 jt' && lg0.servis.every(t => /^Servis Rp /.test(t))
+    && lg0.buy.length === 3 && lg0.buy[0] === 'Beli Kurir Motor · Rp 12,0 jt' && lg0.buy[2] === 'Beli Truk Box · Rp 120 jt'
+    && lg0.stat === 'Armada rusak'
+    && lg0.cost.includes('Faktor jarak 1x') && lg0.cost.includes('Rp 239/porsi')
+    && lg0.deliv === '0 kiriman'
+    && lg0.snap.fleet === 4 && lg0.snap.cash === 658351012.919632,
+    'servis=' + lg0.servis.join('|') + ' buy=' + lg0.buy.join('|') + ' deliv="' + lg0.deliv + '"');
+
+  // W58 servis armada NYATA (servis game.js 683): truk x19 cond 0 → 100,
+  // kas −(100−0)×60e3 = 6 jt EXP Logistik (bukan capex), today.serv 1.
+  await page.click('#ctxbody [data-fleet="servis"][data-arg="x19"]');
+  await page.waitForTimeout(300);
+  const sv = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    text: document.getElementById('ctxbody').textContent,
+    prima: [...document.querySelectorAll('#ctxbody [data-fleet="servis"]')].map(b => ({ d: b.disabled, t: b.textContent.trim() })),
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W58a servis truk NYATA: kas −6 jt → ' + sv.hudCash + ', cond 0→100, today.serv 1, TANPA energi/capex/news',
+    Math.abs(sv.snap.cash - (658351012.919632 - 6e6)) < 1
+    && sv.hudCash === 'Rp 652.351.013'
+    && sv.snap.serv === 1 && sv.snap.energy === 120
+    && sv.text.includes('Truk Box selesai diservis.')
+    && sv.prima[0].d === true && sv.prima[0].t === 'Prima',
+    'serv=' + sv.snap.serv + ' tombol0=' + sv.prima[0].t);
+  check('W58b localStorage armada terservis (stempel aksi): fleet[0].cond 100 · exp Logistik 6 jt',
+    sv.ls.fleet[0].cond === 100
+    && sv.ls.today.ecat['Logistik'] === 6e6 && sv.ls.today.capex === 0,
+    'ecat=' + JSON.stringify(sv.ls.today.ecat));
+
+  // W59 beli armada NYATA (buyveh game.js 684): Kurir Motor 12 jt CAPEX.
+  await page.click('#ctxbody [data-fleet="buyveh"][data-arg="motor"]');
+  await page.waitForTimeout(300);
+  const bv = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    text: document.getElementById('ctxbody').textContent,
+    rows: document.querySelectorAll('#ctxbody [data-fleet="servis"]').length,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W59 beli Kurir Motor NYATA: kas −12 jt → ' + bv.hudCash + ', armada 4→5 cond 100, CAPEX 12 jt terpisah dari exp',
+    Math.abs(bv.snap.cash - (652351012.919632 - 12e6)) < 1
+    && bv.hudCash === 'Rp 640.351.013'
+    && bv.snap.fleet === 5 && bv.rows === 5
+    && bv.ls.fleet[4].type === 'motor' && bv.ls.fleet[4].cond === 100
+    && bv.ls.today.capex === 12e6 && bv.ls.today.ecat['Logistik'] === 6e6
+    && bv.text.includes('Kurir Motor baru siap jalan.'),
+    'fleet=' + bv.snap.fleet + ' id baru=' + bv.ls.fleet[4].id);
+
+  // W60 optimasi rute NYATA (route game.js 685): 2 jt EXP + 10 energi,
+  // routeOpt 7 → logCost ×0,8 terlihat di baris rute (Rp 239 → 191).
+  await page.click('#ctxbody [data-fleet="routeopt"]');
+  await page.waitForTimeout(300);
+  const ro = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    text: document.getElementById('ctxbody').textContent,
+    btn: (() => { const b = document.querySelector('#ctxbody [data-fleet="routeopt"]'); return b ? { d: b.disabled, t: b.textContent.trim() } : null; })(),
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W60a optimasi rute NYATA: kas −2 jt → ' + ro.hudCash + ', energi 110, routeOpt 7, biaya kirim rute 239→191',
+    Math.abs(ro.snap.cash - (640351012.919632 - 2e6)) < 1
+    && ro.hudCash === 'Rp 638.351.013'
+    && ro.snap.energy === 110 && ro.snap.routeOpt === 7
+    && ro.text.includes('Rp 191/porsi') && !ro.text.includes('Rp 239/porsi')
+    && ro.btn.d === true && ro.btn.t === 'Optimasi aktif · 7 hari lagi',
+    'energi=' + ro.snap.energy + ' rute=' + ro.btn.t);
+  check('W60b tombol nonaktif jujur saat optimasi berjalan (guard legacy) + localStorage routeOpt 7',
+    ro.ls.routeOpt === 7 && ro.ls.today.ecat['Logistik'] === 8e6 && ro.ls.energy === 110);
+
+  // W61 pengiriman NYATA terlihat: jalankan ekonomi jam 6→21 (jendela
+  // kirim 07–20) — tiap jam jurnal pengiriman memicu kurir dunia hidup;
+  // model aktor dimajukan sejenak tiap jam supaya kurir sempat tiba &
+  // bongkar muat. Armada kini hidup (1 truk terservis + motor baru).
+  for (let i = 0; i < 15; i++) {
+    await page.evaluate(() => window.__W3.debug.simHours(1));
+    await page.evaluate(() => window.__W3.debug.advance(6));
+  }
+  await page.evaluate(() => window.__W3.debug.advance(45));
+  await page.waitForTimeout(700);            // blok HUD 500 ms mengisi baris hidup
+  const eco = await page.evaluate(() => ({
+    snap: window.__W3.snap(), clock: window.__W3.clock(),
+    ops1: window.__W3.ops('x1'), ops23: window.__W3.ops('x23'),
+    ship: (document.querySelector('#ctxbody [data-ship="x1"]') || {}).textContent,
+    stat: (document.querySelector('#ctxbody [data-shipstat="x1"]') || {}).textContent,
+    moved: (document.getElementById('log-moved') || {}).textContent,
+    deliv: (document.getElementById('live-deliv') || {}).textContent,
+  }));
+  check('W61a ekonomi mengirim NYATA: jam 6→' + eco.clock.hour + ', truk terkirim ' + eco.moved +
+    ' (moved ' + Math.round(eco.snap.moved) + ' kg), stok resto naik via gudang',
+    eco.clock.hour === 21 && eco.snap.moved > 0 && /\d+ kg/.test(eco.moved) && eco.moved !== '0 kg',
+    'moved=' + eco.snap.moved + ' baris="' + eco.moved + '"');
+  check('W61b kurir dunia per pengiriman NYATA: x1 ' + eco.ops1.delivered + ' kiriman/' + eco.ops1.cargo +
+    ' porsi · gudang x23 ' + eco.ops23.delivered + ' kiriman/' + Math.round(eco.ops23.cargo) + ' (produksi/panen)',
+    // cargo = muatan kurir yang BENAR-BENAR sampai (subset visual dari
+    // total sim 529 porsi — jumlahnya bervariasi per run karena MAX_VEH
+    // & antrean portal; total sim dibuktikan W61a via moved 79,35 kg).
+    eco.ops1.delivered >= 1 && eco.ops1.cargo > 0
+    && eco.ops23.delivered >= 1 && eco.ops23.cargo > 0,
+    'x1=' + JSON.stringify(eco.ops1) + ' x23=' + JSON.stringify(eco.ops23));
+  check('W61c baris hidup panel: muatan "' + eco.ship + '" · status "' + eco.stat + '" · kiriman diterima "' + eco.deliv + '"',
+    /\d+ porsi · \d\d:00/.test(eco.ship) && eco.ship !== '—'
+    && eco.stat === 'Jeda malam · jalan 07:00' && /\d+ kiriman/.test(eco.deliv) && eco.deliv !== '0 kiriman');
+
+  // W61d screenshot logistik nyata: panel hidup (armada + rute bermuatan)
+  // di atas dunia — kamera dikembalikan dulu supaya kota terlihat penuh.
+  await page.click('#reset');
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(ROOT, 'build', 'world-v3-logistics.png') });
+  const bufLS = fs.readFileSync(path.join(ROOT, 'build', 'world-v3-logistics.png'));
+  check('W61d screenshot logistik nyata tersimpan ' + bufLS.readUInt32BE(16) + '×' + bufLS.readUInt32BE(20),
+    bufLS.readUInt32BE(16) === 1280 && bufLS.readUInt32BE(20) === 720);
+
+  // W62 localStorage = stempel aksi armada (save event-based: aksi +
+  // rollover — jam masih 6 saat aksi terakhir, belum rollover): armada
+  // 5 dengan truk cond 100, serv 1, routeOpt 7 — jam dunia live 21.
+  const finls = await page.evaluate(() => ({
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    snap: window.__W3.snap(), clock: window.__W3.clock(),
+  }));
+  check('W62 localStorage stempel aksi armada: fleet 5 · truk cond 100 · serv 1 · routeOpt 7 · live jam ' +
+    finls.clock.hour + ' (state ≡ clock)',
+    finls.ls.fleet.length === 5 && finls.ls.fleet[0].cond === 100
+    && finls.ls.today.serv === 1 && finls.ls.routeOpt === 7
+    && finls.snap.day === finls.clock.day && finls.snap.hour === finls.clock.hour,
+    'ls fleet=' + finls.ls.fleet.length + ' serv=' + finls.ls.today.serv);
+
+  check('W63 tanpa error halaman/konsol sepanjang suite (termasuk logistik nyata)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

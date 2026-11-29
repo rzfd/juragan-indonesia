@@ -230,6 +230,30 @@ check('E2i pass B melintasi mulai+selesai Harbolnas (berita musiman dua arah)',
     return joined.includes('Event musiman dimulai: Harbolnas') && joined.includes('Event Harbolnas telah berakhir');
   })());
 
+// E2j — jurnal pengiriman (fase 5.3 langkah 2) = OBSERVASI MURNI: state
+// 24 jam dengan jurnal identik byte-per-byte dengan tanpa jurnal, dan
+// entri jurnal benar (logistik jam 07 jendela armada, produksi 'ag' →
+// gudang, panen ternak → gudang). Armada dinyalakan dulu (fixture asli
+// semuanya rusak) supaya jalur logistik tersentuh.
+check('E2j jurnal Shipment observasi murni: 24 jam dengan vs tanpa jurnal identik; entri logistik/produksi/ternak benar',
+  (() => {
+    const prep = (s) => { s.fleet.forEach(v => { v.cond = 100; }); };
+    const a = clone(); prep(a);
+    const b = clone(); prep(b);
+    const ships = [];
+    for (let i = 0; i < 24; i++) { E.simHour(a); E.simHour(b, ships); }
+    const same = JSON.stringify(canonSnap(a)) === JSON.stringify(canonSnap(b));
+    const log = ships.filter(x => x.kind === 'logistik');
+    const sumLog = log.reduce((s, x) => s + x.amt, 0);   // Σ porsi logistik
+    const hist62 = b.hist.find(d => d.day === 62);
+    return same
+      && log.length >= 2 && log.every(x => x.to === 'x1' && x.h >= 7 && x.h <= 20)
+      && Math.abs(hist62.moved - sumLog * .15) < 1e-6
+      && ships.some(x => x.kind === 'ternak' && x.to === 'x23' && x.amt > 0)
+      && ships.some(x => x.kind === 'produksi' && x.to === 'x23' && x.amt > 0)
+      && ships.every(x => ['logistik', 'produksi', 'ternak'].includes(x.kind));
+  })());
+
 /* ---------- E3. penjaga arsitektur ---------- */
 
 const bundle = fs.readFileSync(path.join(__dirname, '..', 'build', 'ts-bundle.js'), 'utf8');

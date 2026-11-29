@@ -13,6 +13,15 @@
 // ghost bangunan terpilih, validasi petak tujuan tileOk, flip arah
 // hadap, jual 50% investasi + konfirmasi (src/ts/move.ts salinan EKSA
 // v2.js 214-216 + game.js 664); tombol Pindah bar bawah kini aktif.
+// Fase 5 (subsistem 3 langkah 1): ekonomi per jam NYATA — event jam
+// dunia menjalankan simHour murni (src/ts/economy.ts salinan EKSAK
+// legacy) sehingga kas/permintaan/stok/produksi berjalan mengikuti jam
+// dunia; rollover hari → endDay tutup buku + save (stempel jam nyata).
+// Fase 5 (subsistem 3 langkah 2): logistik nyata — servis/beli armada +
+// optimasi rute (src/ts/fleet.ts salinan EKSAK game.js 683-685) di panel
+// Logistik; simHour mencatat pengiriman NYATA per jam (jurnal Shipment)
+// → kurir dunia hidup spawn per pengiriman (src/ts/actors.ts
+// spawnDelivery — bukan target dekoratif), muatan & status rute hidup.
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -28,14 +37,15 @@ import { Application, Assets, type Spritesheet } from 'pixi.js';
 import { CITY, validateCatalog } from '../ts/index';
 import type { Biz, BizId, SaveState } from '../ts/types';
 import { buildCityScene, cityLight, pickAt, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
-import { actorEnv, actorView, bizOps, createActorSys, deliveryOps, stepActorSys } from '../ts/actors';
+import { actorEnv, actorView, bizOps, cargoOps, createActorSys, deliveryOps, spawnDelivery, stepActorSys } from '../ts/actors';
 import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
 import { claimableOf } from '../ts/missions';
 import {
   buyPorsi, promoBiz, setRecipe, shiftTarget, toggleAutoBuy, togglePause,
   upgradeAsset, upgradeBiz, type ManageResult,
 } from '../ts/manage';
-import { simHour } from '../ts/economy';
+import { simHour, type Shipment } from '../ts/economy';
+import { buyVeh, optimizeRoutes, serviceVeh } from '../ts/fleet';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
@@ -101,6 +111,36 @@ async function main(): Promise<void> {
   let buildLayer: BuildLayer | null = null;
   let bm: BuildMode | null = null;
   let mm: MoveMode | null = null;
+
+  /** Jurnal pengiriman NYATA terakhir (ring 64 — observasi simHour):
+   *  menggerakkan kurir dunia hidup (spawnDelivery per kiriman) + baris
+   *  muatan rute di panel Logistik. Tidak pernah masuk save game. */
+  const shipLog: Shipment[] = [];
+
+  /** Sebar jurnal satu jam: catat ring + spawn kurir per kiriman nyata
+   *  (hanya bila target ada di kota scene ini — kiriman kota lain tetap
+   *  tercatat di sim, tanpa visual di scene ini). */
+  function pushShips(ships: Shipment[]): void {
+    for (const s of ships) {
+      shipLog.push(s);
+      if (sys && sys.doors[s.to]) spawnDelivery(sys, s.to, s.amt);
+    }
+    if (shipLog.length > 64) shipLog.splice(0, shipLog.length - 64);
+  }
+
+  /**
+   * Satu jam ekonomi (ticker jam dunia DAN hook debug.simHours — wiring
+   * identik): simHour murni + jurnal pengiriman → kurir nyata; rollover
+   * hari → save (stempel jam dunia, kebijakan persist fase 5).
+   */
+  function runSimHour(): boolean {
+    const ships: Shipment[] = [];
+    const d0 = state.day;
+    simHour(state, ships);
+    pushShips(ships);
+    if (state.day !== d0) { persister.save(state); return true; }
+    return false;
+  }
 
   /** Segarkan panel Bangun bila sedang terbuka (no-op untuk seksi lain). */
   function refreshBuildPanel(): void {
@@ -171,6 +211,28 @@ async function main(): Promise<void> {
     return { ok: r.ok, msg: r.msg };
   }
 
+  /**
+   * Dispatcher aksi armada panel Logistik → modul murni src/ts/fleet.ts
+   * (salinan EKSAK servis/buyveh/route legacy game.js 683-685). SUKSES:
+   * save mengikuti kebijakan fase 5 + HUD disegarkan seketika. GAGAL:
+   * state tak tersentuh (dibuktikan tests/fleet.test.js) — pesan merah.
+   */
+  function fleetAction(action: string, arg?: string): { ok: boolean; msg: string } {
+    let r: ManageResult;
+    switch (action) {
+      case 'servis': r = serviceVeh(state, arg || ''); break;
+      case 'buyveh': r = buyVeh(state, arg || ''); break;
+      case 'routeopt': r = optimizeRoutes(state); break;
+      default: return { ok: false, msg: 'Aksi tidak dikenal.' };
+    }
+    if (r.ok) {
+      const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
+      if (origin === 'fixture' && !wrote) console.info('Aksi armada tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    }
+    return { ok: r.ok, msg: r.msg };
+  }
+
   /* ---------- panel kontekstual ---------- */
 
   const panel: CtxPanel = createPanel({
@@ -198,6 +260,8 @@ async function main(): Promise<void> {
       else mm.exit();
     },
     onMoveConfirmSell() { mm?.confirmSell(); },
+    onFleetAction(action, arg) { return fleetAction(action, arg); },
+    ships: () => shipLog,
   });
 
   /* ---------- minimap ---------- */
@@ -488,7 +552,7 @@ async function main(): Promise<void> {
       toScreen: (x: number, y: number) => cam.viewport.toScreen(x, y),
       selected: () => selected,
       actors: () => actorView(world).map(v => ({ ...v })),
-      ops: (id: string) => ({ ...bizOps(world, id), delivered: deliveryOps(world, id) }),
+      ops: (id: string) => ({ ...bizOps(world, id), delivered: deliveryOps(world, id), cargo: cargoOps(world, id) }),
       clock: () => ({ day: clock.day, hour: clock.hour, speed: clock.speed, paused: clock.paused }),
       panel: () => ({ ...panel.mode() }),
       build: () => bm ? bm.snapshot() : null,
@@ -512,6 +576,11 @@ async function main(): Promise<void> {
         day: state.day, hour: state.hour,
         todayInc: state.today ? state.today.inc : 0,
         todayExp: state.today ? state.today.exp : 0,
+        serv: state.today ? state.today.serv : 0,
+        moved: state.today ? state.today.moved : 0,
+        fleet: state.fleet.length,
+        routeOpt: state.routeOpt,
+        ships: shipLog.length,
       }),
       debug: {
         setHour(h: number) {
@@ -530,17 +599,14 @@ async function main(): Promise<void> {
         },
         /**
          * Majukan ekonomi N jam secara deterministik (tanpa menunggu
-         * real-time): simHour murni beruntun; tiap rollover hari menulis
-         * save pemain persis seperti wiring ticker (stempel jam dunia).
-         * Jam dunia disinkronkan ke posisi akhir. Hook uji fase 5.3.
+         * real-time): simHour murni beruntun PERSIS wiring ticker (jurnal
+         * pengiriman → kurir nyata; tiap rollover hari menulis save
+         * pemain dengan stempel jam dunia). Jam dunia disinkronkan ke
+         * posisi akhir. Hook uji fase 5.3.
          */
         simHours(n: number) {
           let rollovers = 0;
-          for (let i = 0; i < n; i++) {
-            const d0 = state.day;
-            simHour(state);
-            if (state.day !== d0) { rollovers++; persister.save(state); }
-          }
+          for (let i = 0; i < n; i++) if (runSimHour()) rollovers++;
           clock.setDay(state.day);
           clock.setHour(state.hour);
           envHour = clock.hour;
@@ -562,6 +628,7 @@ async function main(): Promise<void> {
           const fresh = JSON.parse(json) as Record<string, unknown>;
           const target = state as unknown as Record<string, unknown>;
           for (const k of Object.keys(fresh)) target[k] = fresh[k];
+          shipLog.length = 0;                 // jurnal pengiriman milik state lama — buang
           clock.setDay(state.day);
           clock.setHour(state.hour);
           envHour = clock.hour;
@@ -615,8 +682,7 @@ async function main(): Promise<void> {
 
       const ev = clock.tick(dt);
       if (ev === 'hour' || ev === 'day') {
-        simHour(state);                        // jam yang baru selesai → kas/permintaan/stok/produksi
-        if (ev === 'day') persister.save(state);   // endDay legacy selalu save — stempel saved={d,h} jam dunia nyata
+        runSimHour();                            // jam yang baru selesai → kas/permintaan/stok/produksi + kurir pengiriman nyata
         envHour = clock.hour;
         env = actorEnv({ ...state, day: clock.day }, CITY_ID, envHour);
         const light = cityLight(envHour);

@@ -28,6 +28,8 @@ import {
   MAX_ASSET_LVL, PORSI_PER_BUY, PROMO_ENERGY, TARGET_MAX, TARGET_MIN,
   UPGRADE_ENERGY, assetUpCost, porsiPrice, promoCost,
 } from '../../ts/manage';
+import { dfac, homeCity, logCost, type Shipment } from '../../ts/economy';
+import { ROUTE_OPT_COST, ROUTE_OPT_ENERGY, serviceCost } from '../../ts/fleet';
 import type { CityTool, MoveUIState, PickedInfo } from '../moveMode';
 
 export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun' | 'pindah';
@@ -103,6 +105,13 @@ export interface PanelDeps {
   onMoveCancel(): void;
   /** Konfirmasi jual (validasi ulang atomik oleh mesin). */
   onMoveConfirmSell(): void;
+  /** Aksi armada fase 5 (subsistem 3 langkah 2) — rumus murni
+   *  src/ts/fleet.ts (servis/buyveh/route legacy). Hasil ditampilkan
+   *  sebagai umpan balik panel (sukses hijau/gagal merah). */
+  onFleetAction(action: string, arg?: string): { ok: boolean; msg: string };
+  /** Jurnal pengiriman nyata terakhir (ring lapisan aplikasi) — baris
+   *  muatan rute panel Logistik (Shipment src/ts/economy.ts). */
+  ships(): Shipment[];
 }
 
 interface PanelMode {
@@ -196,22 +205,57 @@ export function createPanel(deps: PanelDeps): CtxPanel {
           <div class="small mut">Lv. ${b.lvl} · ${b.type === 'pabrik' ? 'Resep: ' + RECIPE_N[b.recipe] : 'Panen daging'} · buka ${hourLabel(b)}</div></div>
         ${bizStatus(b, deps.hour())}</div>`).join('')
       + `<div class="kpin">${kpiLive('Daging di gudang', 'prod-daging', fmt(state.inv.daging) + ' kg')}${kpiLive('Bumbu di gudang', 'prod-bumbu', fmt(state.inv.bumbu) + ' kg')}${kpiLive('Ayam goreng siap kirim', 'prod-ag', fmt(state.inv.ag) + ' porsi')}</div>`
-      + '<p class="note">Panen & olahan berjalan nyata per jam (rumus legacy prodRate × efisiensi tim); angka gudang hidup mengikuti tiap jam dunia. Laju per jam per unit & alur penuh menyusul bersama logistik nyata.</p>';
+      + '<p class="note">Panen & olahan berjalan nyata per jam (rumus legacy prodRate × efisiensi tim); angka gudang hidup mengikuti tiap jam dunia. Hasil produksi & panen terkirim ke gudang sebagai pengiriman NYATA — kurir dunia hidup bongkar muat di gudang, rute & muatan terlihat di panel Logistik.</p>';
+  }
+
+  /** Status rute pengiriman satu restoran (tampilan jujur atas state):
+   *  armada hidup? jam jendela kirim 07–20? stok? gudang? — tanpa rumus
+   *  baru, hanya predikat atas aturan legacy (logistics game.js 185). */
+  function shipStatus(b: Biz, hour: number): { cls: string; text: string } {
+    if (!state.fleet.some(v => v.cond >= 20)) return { cls: 'rd', text: 'Armada rusak' };
+    if (hour < 7 || hour > 20) return { cls: 'gr', text: 'Jeda malam · jalan 07:00' };
+    if (b.stock >= b.target) return { cls: 'gr', text: 'Stok penuh' };
+    if (state.inv.ag <= 0) return { cls: 'or', text: 'Gudang kosong' };
+    return { cls: 'gn', text: 'Aktif · kiriman jam ini' };
   }
 
   function sectionLogistik(): string {
+    const fb = fleetMsg ? `<p class="note ${fleetMsg.ok ? 'gn' : 'rd'}">${esc(fleetMsg.msg)}</p>` : '';
+    // Armada + tombol servis (salinan tampil vSupply tab armada game.js 445:
+    // bar, pill Perawatan <40 / Rusak <20, tombol nonaktif jujur cond ≥ 99).
     const fleet = state.fleet.map(v => `<div class="row">
         ${thumb(deps, v.type === 'truk' ? 'truck' : v.type === 'pickup' ? 'angkot' : 'motor', 34)}
-        <div class="grow"><b>${V[v.type].n}</b><div class="small mut">Kapasitas ${fmt(V[v.type].cap)} kg</div></div>
-        <div style="width:26%">${bar(v.cond, v.cond < 40 ? 'or' : '')}</div><b class="small nw">${Math.round(v.cond)}%</b></div>`).join('');
+        <div class="grow"><b>${V[v.type].n}</b>
+          <div class="small mut">Kapasitas ${fmt(V[v.type].cap)} kg${v.cond < 40 ? v.cond < 20 ? ' <span class="pill rd">Rusak</span>' : ' <span class="pill or">Perawatan</span>' : ''}</div></div>
+        <div style="width:22%">${bar(v.cond, v.cond < 40 ? 'or' : '')}</div><b class="small nw">${Math.round(v.cond)}%</b>
+        <button class="btn sm ${v.cond >= 99 ? '' : 'pri'}" data-fleet="servis" data-arg="${v.id}" ${v.cond >= 99 ? 'disabled' : ''}>${v.cond >= 99 ? 'Prima' : 'Servis ' + rps(serviceCost(v))}</button></div>`).join('')
+      || '<div class="empty">Belum punya armada — beli di bawah.</div>';
+    // Beli armada (acts legacy game.js 445: satu tombol per tipe katalog V).
+    const buy = `<div class="acts2">${(Object.keys(V) as (keyof typeof V)[]).map(k =>
+      `<button class="btn" data-fleet="buyveh" data-arg="${k}">Beli ${V[k].n} · ${rps(V[k].cost)}</button>`).join('')}</div>`;
+    const capKg = state.fleet.filter(v => v.cond >= 20).reduce((a, v) => a + V[v.type].cap, 0);
+    // Rute gudang → restoran (salinan vSupply tab rute game.js 446) +
+    // muatan jam terakhir (jurnal pengiriman nyata) + status hidup.
+    const home = homeCity(state);
+    const routes = state.biz.filter(b => b.type === 'resto').map(b => {
+      const st = shipStatus(b, deps.hour());
+      return `<div class="row">
+        <div class="grow"><b>Gudang ${CITY[home].n.replace('Kota ', '')} → ${esc(bizName(b))}</b>
+          <div class="small mut">Faktor jarak ${dfac(state, b.city)}x · stok ${fmt(b.stock)} / ${fmt(b.target)} porsi · ${rp(logCost(state, b))}/porsi</div>
+          <div class="small">Muatan terakhir <b class="nw" data-ship="${b.id}">—</b></div></div>
+        <span class="pill nw ${st.cls}" data-shipstat="${b.id}">${st.text}</span></div>`;
+    }).join('') || '<div class="empty">Belum ada rute restoran.</div>';
+    const opt = `<div class="acts2"><button class="btn ${state.routeOpt > 0 ? '' : 'pri'} full" data-fleet="routeopt" ${state.routeOpt > 0 ? 'disabled' : ''}>${state.routeOpt > 0 ? 'Optimasi aktif · ' + state.routeOpt + ' hari lagi' : 'Optimasi rute · ' + rps(ROUTE_OPT_COST) + ' · ' + ROUTE_OPT_ENERGY + ' energi'}</button></div>`;
     const cap = state.assets.filter(a => a.type === 'gudang').reduce((s, a) => s + 12000 * a.lvl, 0)
       + state.assets.filter(a => a.type === 'freezer').length * 6000 || 3000;
     const used = gudangUsed(state);
-    return fleet
+    return fb + fleet + buy
+      + `<div class="kpin">${kpi('Kapasitas armada', fmt(capKg) + ' kg/hari')}${kpiLive('Terkirim truk hari ini', 'log-moved', fmt(todayOf(state).moved) + ' kg')}${kpi('Optimasi rute', state.routeOpt > 0 ? state.routeOpt + ' hari lagi' : 'Tidak aktif', state.routeOpt > 0 ? 'gn' : '')}</div>`
+      + '<h4>Rute gudang → restoran</h4>' + routes + opt
+      + `<p class="note">Optimasi rute memangkas biaya kirim 20% selama 7 hari (aturan legacy route). Riset Rantai Pasok memangkas biaya secara permanen. Truk mengirim tiap jam 07:00–20:00, armada kondisi ≥ 20, hujan melambatkan.</p>`
       + `<div class="kpin">${kpi('Kapasitas gudang', fmt(cap) + ' kg')}${kpiLive('Terpakai', 'log-used', fmt(used) + ' kg')}${kpiLive('Sisa', 'log-free', fmt(Math.max(0, cap - used)) + ' kg')}</div>`
-      + `<div class="row"><span class="grow">Kiriman kurir diterima (sesi dunia hidup)</span><b id="live-deliv" class="nw">—</b></div>`
-      + `<div class="row"><span class="grow">Terkirim truk hari ini (simHour)</span><b class="nw" id="log-moved">${fmt(todayOf(state).moved)} kg</b></div>`
-      + '<p class="note">Truk mengirim dari gudang tiap jam 07:00–20:00 (logistik simHour legacy, armada kondisi ≥20); kurir dunia hidup fase 3 tetap tampil. Servis/beli armada menyusul bersama logistik nyata.</p>';
+      + `<div class="row"><span class="grow">Kiriman kurir diterima (pengiriman nyata)</span><b id="live-deliv" class="nw">—</b></div>`
+      + '<p class="note">Kurir dunia hidup kini digerakkan pengiriman NYATA per jam (logistik gudang→restoran, produksi/panen → gudang — fase 5); tanpa pengiriman tidak ada kurir bongkar muat.</p>';
   }
 
   function sectionSdm(): string {
@@ -405,7 +449,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     if (!isBiz) {
       const a = o as Asset;
       return live + (a.type === 'gudang'
-        ? `<div class="row"><span class="grow">Kapasitas</span><b>${fmt(12000 * a.lvl)} kg</b></div><p class="note">Kurir dunia hidup berhenti bongkar muat di depan gudang (fase 3).</p>`
+        ? `<div class="row"><span class="grow">Kapasitas</span><b>${fmt(12000 * a.lvl)} kg</b></div><p class="note">Kurir dunia hidup bongkar muat di depan gudang saat ada pengiriman produksi/panen nyata (fase 5 — jurnal simHour).</p>`
         : '<p class="note">Aset ini bukan tujuan kurir.</p>');
     }
     const x = o as Biz;
@@ -539,6 +583,8 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   let actMsg: { ok: boolean; msg: string } | null = null;
   const msgHTML = (): string => actMsg
     ? `<p class="note ${actMsg.ok ? 'gn' : 'rd'}">${esc(actMsg.msg)}</p>` : '';
+  /** Umpan balik aksi armada (seksi Logistik) — pola yang sama. */
+  let fleetMsg: { ok: boolean; msg: string } | null = null;
 
   function renderTabs(tab: BuildingTab | null): void {
     tabsEl.innerHTML = tab
@@ -573,10 +619,18 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         actMsg = deps.onBizAction(el.dataset.act!, mode.id, el.dataset.arg);
         renderBuilding(mode.id, mode.tab || 'ringkas', true);
       }));
+    // aksi armada (fase 5 subsistem 3): mesin murni src/ts/fleet.ts via
+    // main.ts (servis/buyveh/routeopt) — umpan balik + re-render seksi.
+    body.querySelectorAll<HTMLElement>('[data-fleet]').forEach(el =>
+      el.addEventListener('click', () => {
+        if (mode.kind !== 'section' || mode.id !== 'logistik') return;
+        fleetMsg = deps.onFleetAction(el.dataset.fleet!, el.dataset.arg);
+        openSection('logistik', true);
+      }));
   }
 
-  function openSection(id: SectionId): void {
-    actMsg = null;
+  function openSection(id: SectionId, keepMsg = false): void {
+    if (!keepMsg) { actMsg = null; fleetMsg = null; }
     mode = { kind: 'section', id, tab: null };
     const s = SECTIONS[id];
     title.textContent = s.label;
@@ -646,6 +700,21 @@ export function createPanel(deps: PanelDeps): CtxPanel {
           let n = 0;
           for (const it of cityItems(state, deps.city)) n += deliveryOps(sys, it.o.id);
           el.textContent = fmt(n) + ' kiriman';
+        }
+        // muatan terakhir per rute + status hidup (jurnal pengiriman nyata).
+        const ships = deps.ships();
+        for (const sEl of root.querySelectorAll<HTMLElement>('[data-ship]')) {
+          const last = [...ships].reverse().find(x => x.to === sEl.dataset.ship!);
+          sEl.textContent = last
+            ? fmt(last.amt) + (last.kind === 'ternak' ? ' kg' : ' porsi') + ' · ' + String(last.h).padStart(2, '0') + ':00'
+            : '—';
+        }
+        for (const stEl of root.querySelectorAll<HTMLElement>('[data-shipstat]')) {
+          const b = state.biz.find(x => x.id === stEl.dataset.shipstat!);
+          if (!b) continue;
+          const st = shipStatus(b, deps.hour());
+          stEl.textContent = st.text;
+          stEl.className = 'pill nw ' + st.cls;
         }
       }
       /* ---------- angka berjalan ekonomi per jam (fase 5 subsistem 3) ----------

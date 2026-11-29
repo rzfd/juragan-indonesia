@@ -34,6 +34,13 @@
 //   dibuat eksplisit di sini tanpa mengubah hasil.
 // - endDay legacy memanggil save() + toast kas-minus; keduanya lapisan
 //   aplikasi (persist/panel), bukan bagian simulasi murni.
+// JURNAL PENGIRIMAN (fase 5.3 langkah 2): simHour menerima out-param
+// opsional `ship: Shipment[]` yang mencatat pengiriman NYATA jam itu
+// (logistik gudang→restoran, produksi pabrik 'ag'→gudang, panen ternak→
+// gudang) untuk lapisan aplikasi — kurir dunia hidup + baris muatan panel
+// Logistik. Observasi MURNI: jurnal tidak pernah menyentuh state,
+// pemanggil tanpa jurnal identik byte-per-byte — dibuktikan
+// tests/economy.test.js E2j (banding JSON penuh dengan vs tanpa jurnal).
 // Modul ini TIDAK masuk ts-bundle legacy: entry src/ts/index.ts tidak
 // mengimpornya — dijaga tests/economy.test.js (penjaga E1).
 // PARITAS: tests/economy.test.js menjalankan simHour legacy asli (jsdom,
@@ -311,7 +318,22 @@ export function buyBumbu(state: SaveState, kg: number, auto = false): boolean {
 
 /* ---------- logistik (identik game.js 185-198) ---------- */
 
-function logistics(state: SaveState, h: number): void {
+/** Pengiriman nyata satu jam (OBSERVASI — lihat header modul). */
+export interface Shipment {
+  to: string;                             // id entitas tujuan (resto / gudang)
+  kind: 'logistik' | 'produksi' | 'ternak';
+  amt: number;                            // porsi (logistik/produksi) atau kg (ternak)
+  h: number;                              // jam sim yang baru selesai
+}
+
+/** Catat pengiriman produksi/panen → gudang (out-param; no-op tanpa jurnal). */
+function pushShip(ship: Shipment[] | undefined, state: Pick<SaveState, 'assets'>, kind: 'produksi' | 'ternak', amt: number, h: number): void {
+  if (!ship || amt <= 0) return;
+  const g = state.assets.find(a => a.type === 'gudang');
+  if (g) ship.push({ to: g.id, kind, amt, h });
+}
+
+function logistics(state: SaveState, h: number, ship?: Shipment[]): void {
   if (h < 7 || h > 20) return;
   const rain = raining(state.day, h, wseedOf(state)), rc = rain ? .8 : 1, rm = rain ? 1.15 : 1, home = homeCity(state);
   let loc = state.fleet.filter(v => v.cond >= 20 && !!V[v.type].local)
@@ -328,6 +350,7 @@ function logistics(state: SaveState, h: number): void {
         state.inv.ag -= a; b.stock += a; loc -= a; need0 -= a;
         exp(state, a * 150 * (1 - .08 * state.res.rantai) * rm, 'Logistik', b);
         ensureToday(state).moved += a * .15;
+        if (ship) ship.push({ to: b.id, kind: 'logistik', amt: a, h });   // observasi
       }
     }
     const amt = Math.floor(Math.min(need0, state.inv.ag, left));
@@ -335,6 +358,7 @@ function logistics(state: SaveState, h: number): void {
       state.inv.ag -= amt; b.stock += amt; left -= amt;
       exp(state, amt * logCost(state, b) * rm, 'Logistik', b);
       ensureToday(state).moved += amt * .15;
+      if (ship) ship.push({ to: b.id, kind: 'logistik', amt, h });        // observasi
     }
     if (b.auto && b.stock < b.target * .3) {
       const q = Math.ceil(b.target * .6 - b.stock);
@@ -447,8 +471,10 @@ export function endDay(state: SaveState): void {
  * masuk), lalu majukan state.hour — dan saat lewat 24: tutup buku endDay
  * (state.day++ + hari baru). Persis simHour() legacy; state.day/hour kini
  * benar-benar bergerak mengikuti jam dunia (KNOWN-ISSUES #29 selesai).
+ * Out-param `ship` (opsional) = jurnal pengiriman nyata jam ini — murni
+ * observasi, state tak tersentuh (dibuktikan tests/economy.test.js E2j).
  */
-export function simHour(state: SaveState): void {
+export function simHour(state: SaveState, ship?: Shipment[]): void {
   const h = state.hour, D = ensureToday(state);
   for (const b of state.biz) {
     const t = T[b.type], st = bs(state, b), open = isOpen(b, h);
@@ -479,6 +505,7 @@ export function simHour(state: SaveState): void {
       st.made += kg;
       st.cap += kg;
       if (kg > into) inc(state, (kg - into) * state.econ.daging * .7, 'Penjualan Pasar', b);
+      pushShip(ship, state, 'ternak', into, h);                           // observasi
     } else if (t.kind === 'farm') {
       const q = prodRate(state, b);
       exp(state, q * 3500, 'Bahan Baku', b);
@@ -502,6 +529,7 @@ export function simHour(state: SaveState): void {
       st.cap += rate;
       if (r === 'ag') st.ag = (st.ag || 0) + u;
       else st.ng = (st.ng || 0) + u;
+      if (r === 'ag') pushShip(ship, state, 'produksi', u, h);            // observasi
     }
   }
   if (h === 21 && state.set.sellSurplus && state.inv.daging > state.set.reserve) {
@@ -511,7 +539,7 @@ export function simHour(state: SaveState): void {
   }
   if (state.set.autoBumbu && state.inv.bumbu < 20 && state.biz.some(b => b.type === 'pabrik'))
     buyBumbu(state, 60, true);
-  logistics(state, h);
+  logistics(state, h, ship);
   for (const s of state.staff) {
     const b = bizById(state, s.biz);
     if (b && isOpen(b, h) && !(b.type === 'pabrik' && b.paused))

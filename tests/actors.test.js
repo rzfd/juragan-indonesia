@@ -119,7 +119,7 @@ check('B2 gerak: kendaraan & pejalan maju setelah 0,5 dtk model',
 function isolated() {
   const s = A.createActorSys(save, CITY_ID, 12);
   s.veh.length = 1; s.peds.length = 0;
-  s.timers = { traffic: 1e9, resident: 1e9, customer: 1e9, courier: 1e9 };
+  s.timers = { traffic: 1e9, resident: 1e9, customer: 1e9 };
   return s;
 }
 const c1 = isolated(), c2 = isolated();
@@ -172,12 +172,26 @@ for (let k = 0; k < 400; k++) {
 check('B6 persimpangan: truk H menunggu angkot V di kotak persimpangan lalu lanjut',
   sawWait && !violation && resumedAfter);
 
-// B7 — kurir logistik: bongkar muat tercatat di semua target (gudang + bisnis)
+// B7 — kurir logistik kini PER PENGIRIMAN NYATA (fase 5.3 langkah 2,
+// bukan target dekoratif round-robin): spawnDelivery per target →
+// berkendara → bongkar muat → delivered/cargo tercatat per target;
+// TANPA pengiriman tidak ada kurir bongkar muat sama sekali.
 const sysL = A.createActorSys(save, CITY_ID, 12);
+A.spawnDelivery(sysL, 'x23', 80);      // produksi/panen → gudang
+A.spawnDelivery(sysL, 'x1', 180);      // logistik gudang → resto
 for (let k = 0; k < 2400; k++) A.stepActorSys(sysL, 0.1, env12);
 const del = sysL.ops.delivered;
-check('B7 kurir mengantar ke semua target (x23:' + (del.x23 || 0) + ' x1:' + (del.x1 || 0) + ' x2:' + (del.x2 || 0) + ')',
-  (del.x23 || 0) >= 1 && (del.x1 || 0) >= 1 && (del.x2 || 0) >= 1);
+check('B7 kurir per pengiriman NYATA: x23 ' + (del.x23 || 0) + ' kiriman/80 porsi · x1 ' + (del.x1 || 0) + ' kiriman/180 porsi (bongkar muat tercatat per target)',
+  (del.x23 || 0) >= 1 && (del.x1 || 0) >= 1
+  && (sysL.ops.cargo.x23 || 0) >= 80 && (sysL.ops.cargo.x1 || 0) >= 180);
+
+check('B7b tanpa pengiriman → TIDAK ada kurir bongkar muat (timer dekoratif dihapus)',
+  (() => {
+    const s = A.createActorSys(save, CITY_ID, 12);
+    for (let k = 0; k < 2400; k++) A.stepActorSys(s, 0.1, env12);
+    return Object.values(s.ops.delivered).every(n => n === 0)
+      && !s.veh.some(v => v.drop);
+  })());
 
 // B8 — pelanggan non-dekoratif: antre → masuk → belanja → pulang, kapasitas
 // katalog terjaga (resto cap 14 → dalam 4; kopi cap 10 → dalam 3)

@@ -90,6 +90,8 @@ export interface Biz {
 }
 
 export interface Vehicle { id: string; type: 'motor' | 'pickup' | 'truk'; cond: number }
+/** Tipe kendaraan armada (kunci katalog V game.js 29). */
+export type VehicleId = Vehicle['type'];
 export interface Asset {
   id: string; type: 'kos' | 'gudang' | 'lahan' | 'goreng' | 'inkubator' | 'freezer';
   lvl: number; city: CityId; inv: number; occ?: number; ha?: number;
