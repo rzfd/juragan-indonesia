@@ -21,6 +21,10 @@ Audit fase 0. Urutkan berdasar dampak. Setiap item dicatat jujur; tidak ada yang
 
 10. **Regresi cakupan smoke test (bukan bug game)** — loop 40 hari no-op, `laporan` tidak pernah berhasil dinavigasi, tombol servis tidak pernah diuji (urutan tab), elemen hilang tidak dianggap gagal. Diperbaiki di `tests/smoke.test.js`; detail di `docs/TEST-RESULTS.md`.
 
+## Sudah diperbaiki di fase 1
+
+15. **Doc audit fase 0 salah menyebut `CITY` "18 kota"** — aktual 19 (kode `src/game.js` sejak awal; sekarang `src/ts/data.ts`). Tertangkap otomatis oleh `validateCatalog()` (fase 1); `docs/ARCHITECTURE.md` dikoreksi. Data game sendiri tidak pernah salah — hanya doc-nya.
+
 ## Pengamatan balancing (bukan kegagalan invariant)
 
 11. **Strategi `utang`** menyisakan kas minimum Rp 2–12 jt (hampir nol, tidak pernah negatif) pada seed 12345 dan tetap pulih — agresif by design; pantau di fase 7/9 dengan seed lain.

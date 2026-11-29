@@ -1,17 +1,18 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-29 (Fase 0). Semua hasil di bawah adalah output nyata dari run pada commit fase 0, bukan perkiraan.
+Pembaruan terakhir: 2026-11-29 (Fase 1 — fondasi Vite/TS). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
-- Node v20.18.2, jsdom ^24 (via `npm install`, `package-lock.json` dikomit).
+- Node v20.18.2, jsdom ^24, typescript ^5.9, vite ^6.4, esbuild ^0.25 (via `npm install`, `package-lock.json` dikomit).
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
-- Build: `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (650 KB), **byte-identik** dengan `dist/index.html` tercommit.
-- Perintah: `npm test` = `test:smoke` + `test:balance`.
+- Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10.9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (656 KB, mandiri).
+- Pipeline v3: `npm run typecheck` (tsc strict, PASS) dan `npm run build:vite` → `dist-v3/` (8.6 KB JS) — bundle dieksekusi ulang di jsdom dan `validateCatalog()` melaporkan SEHAT.
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save`.
 
 ## test:smoke — PASS (exit 0, `errors []`)
 
-Cakupan: gerbang akun (masuk sebagai tamu), 14 view NAV + `laporan` (via HUD beranda), semua tab (bisnis op/up/menu/harga/lap; keuangan sum/kas/lr/neraca/pinj; supply rute/sup/armada + servis; aset 4 kategori; event 3; misi 3; laporan over/biz/wil/eko), beli bisnis restoran baru (7 bisnis), riset, rekrut + pelatihan karyawan, tutup 40 hari lewat jalur internal `skipDay`, dan verifikasi node SVG kota tidak diganti saat refresh (regresi "preserve live SVG").
+Dijalankan ulang pasca-migrasi data ke TS (fase 1): perilaku tidak berubah. Cakupan: gerbang akun (masuk sebagai tamu), 14 view NAV + `laporan` (via HUD beranda), semua tab (bisnis op/up/menu/harga/lap; keuangan sum/kas/lr/neraca/pinj; supply rute/sup/armada + servis; aset 4 kategori; event 3; misi 3; laporan over/biz/wil/eko), beli bisnis restoran baru (7 bisnis), riset, rekrut + pelatihan karyawan, tutup 40 hari lewat jalur internal `skipDay`, dan verifikasi node SVG kota tidak diganti saat refresh (regresi "preserve live SVG").
 
 - Hasil 40 hari (mulai skenario Lv 24, Hari 15): Lv 24 → **31**, Hari 22 → **62**, kas Rp 185,6 jt → **Rp 622,6 jt**, tanpa error JS, tanpa elemen hilang.
 - Durasi run ±6 detik (dari ±3 detik sebelum perbaikan; loop hari kini benar-benar mensimulasikan).
@@ -22,9 +23,9 @@ Perbaikan fase 0 pada test ini (regresi cakupan, bukan bug game):
 3. Tab supply diklik sampai tab Supplier lalu mencari tombol servis (tidak ada di tab itu); urutan diubah rute→sup→armada lalu servis.
 4. Test lama tidak menandai elemen hilang sebagai kegagalan; kini `missing` menaikkan exit code.
 
-## test:balance — PASS (exit 0)
+## test:balance — PASS (exit 0, angka identik dengan fase 0)
 
-15 kombinasi (pasif/ekspansi/utang × 1/7/30/90/180 hari, seed 12345, syok harga daging+bumbu +25% di hari 20) + cek determinisme (seed 777 dua kali):
+15 kombinasi (pasif/ekspansi/utang × 1/7/30/90/180 hari, seed 12345, syok harga daging+bumbu +25% di hari 20) + cek determinisme (seed 777 dua kali). Dijalankan ulang pada build fase 1: **semua 15 baris identik dengan tabel fase 0** — bukti pemindahan katalog ke modul TS tidak mengubah ekonomi sama sekali.
 
 | strategi | hari | lv | kas (jt) | kekayaan (jt) | laba7 (jt) | bisnis | kasMin (jt) | stokHabis | stokNegatif | selisihKas |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -47,6 +48,21 @@ Perbaikan fase 0 pada test ini (regresi cakupan, bukan bug game):
 - `deterministik: true` (seed sama → hasil identik).
 - Invariant terjaga: tidak ada stok negatif, tidak ada selisih kas per jam, tidak ada stockout tercatat pada seed ini.
 - Catatan balancing (bukan kegagalan): strategi `utang` sengaja agresif — kas minimum menyentuh Rp 2–12 jt (hampir bangkrut tapi tidak negatif) dan tetap pulih; pantau di fase 7/9.
+
+## test:save — PASS (baru, fase 1: kompatibilitas save lama)
+
+Fixture `tests/fixtures/save-v3.json` (Hari 62, Lv 31, 6 bisnis, 12 karyawan, v:3) disnapshot dari build pra-migrasi (`471abd0`) SEBELUM katalog pindah ke modul TS — mewakili save pemain lama. Hasil run pada build fase 1:
+
+- PASS — save v3 lama termuat (bukan newGame): v=3, hari 62.
+- PASS — state termuat identik byte-per-byte dengan fixture (`JSON.stringify(S)` sama persis).
+- PASS — `T/CURVE/MENU/REG/CITY` identik dengan snapshot pra-migrasi (`catalog-v3.json`).
+- PASS — `skipDay` lanjut dari save lama: hari 62 → 63.
+- PASS — `save()` round-trip: `localStorage "juragan-indonesia-v3"` terupdate (v=3, hari 63).
+- PASS — save parsal (field `set`/`tut`/`seed`/`wseed`/`speed`/`komp`/`routeOpt`/`saved` dihapus, `set` tanpa `mute`/`vol`): `migrate()` mengisi default dan state inti utuh.
+- PASS — save parsal tetap bisa main (hari 62 → 63).
+- PASS — tidak ada error JS pada kedua skenario.
+
+Catatan: butuh `url:'http://localhost/'` di JSDOM karena `localStorage` jsdom tidak aktif dari origin `about:blank` (game sendiri selalu try/catch untuk itu, jadi smoke/balance tidak pernah tersentuh).
 
 ## Yang belum teruji (jujur, bukan lulus)
 

@@ -700,63 +700,174 @@ const pick=a=>a[Math.floor(rand()*a.length)];
 const ri=(a,b)=>a+Math.floor(rand()*(b-a+1));
 
 /* ---------- data ---------- */
-const T={
- resto:{n:'Restoran Ayam Goreng',sh:'Resto Ayam',cat:'Kuliner',kind:'shop',cost:60e6,base:22,cap:14,ref:22000,unit:'porsi',hours:[10,22],slots:4,roles:['Koki','Pelayan','Kasir'],opex:350e3,cogs:0},
- kopi:{n:'Warung Kopi',sh:'Warung Kopi',cat:'Kuliner',kind:'shop',cost:35e6,base:20,cap:10,ref:18000,unit:'gelas',hours:[7,22],slots:3,roles:['Koki','Pelayan','Kasir'],opex:200e3,cogs:.35},
- mini:{n:'Minimarket',sh:'Minimarket',cat:'Retail',kind:'shop',cost:80e6,base:30,cap:18,ref:45000,unit:'transaksi',hours:[7,22],slots:3,roles:['Kasir','Pelayan'],opex:500e3,cogs:.76},
- karaoke:{n:'Game Center',sh:'Game Center',cat:'Hiburan',kind:'shop',cost:120e6,base:2.2,cap:3,ref:85000,unit:'jam room',hours:[14,24],slots:3,roles:['Pelayan','Kasir'],opex:600e3,cogs:.2},
- ternak:{n:'Peternakan Ayam',sh:'Peternakan Ayam',cat:'Produksi',kind:'ternak',cost:70e6,hours:[5,21],slots:3,roles:['Peternak','Operator'],opex:300e3},
- pabrik:{n:'Pabrik Olahan',sh:'Pabrik',cat:'Produksi',kind:'pabrik',cost:150e6,hours:[6,22],slots:4,roles:['Operator'],opex:700e3},
- kios:{n:'Kios Kelontong',sh:'Kios',cat:'Retail',kind:'shop',cost:20e6,base:14,cap:8,ref:25000,unit:'transaksi',hours:[6,22],slots:1,roles:['Kasir','Pelayan'],opex:80e3,cogs:.72},
- warung:{n:'Warung Nasi',sh:'Warung Nasi',cat:'Kuliner',kind:'shop',cost:30e6,base:18,cap:9,ref:15000,unit:'porsi',hours:[6,21],slots:2,roles:['Koki','Pelayan','Kasir'],opex:150e3,cogs:.42},
- sapi:{n:'Peternakan Sapi',sh:'Sapi Perah',cat:'Produksi',kind:'farm',cost:110e6,hours:[5,19],slots:3,roles:['Peternak','Operator'],opex:400e3},
- gerobak:{n:'Gerobak Tahu Bulat',sh:'Tahu Bulat',cat:'Kuliner',kind:'shop',cost:12e6,base:16,cap:9,ref:10000,unit:'porsi',hours:[9,21],slots:1,roles:['Koki','Kasir','Pelayan'],opex:60e3,cogs:.4},
- bianglala:{n:'Bianglala',sh:'Bianglala',cat:'Hiburan',kind:'shop',cost:200e6,base:22,cap:28,ref:25000,unit:'tiket',hours:[15,24],slots:3,roles:['Pelayan','Kasir','Operator'],opex:900e3,cogs:.08}
-};
-const CURVE={
- Kuliner:[0,0,0,0,0,0,0,.12,.2,.18,.15,.35,.55,.45,.2,.15,.2,.35,.5,.5,.35,.2,.08,0],
- Retail:[0,0,0,0,0,0,0,.18,.25,.25,.22,.25,.3,.28,.25,.25,.3,.4,.45,.42,.35,.25,.12,0],
- Hiburan:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,.3,.3,.4,.5,.6,.9,1,1,.9,.7]
-};
-const MENU={
- resto:[{id:'ori',n:'Ayam Goreng Original',d:1,p:1,c:0},{id:'geprek',n:'Ayam Geprek Sambal',d:1.08,p:1,c:3e6},{id:'paket',n:'Paket Nasi + Es Teh',d:1.04,p:1.12,c:5e6},{id:'madu',n:'Ayam Bakar Madu',d:1.1,p:1.08,c:8e6,req:1},{id:'keluarga',n:'Paket Keluarga',d:1.06,p:1.15,c:12e6,req:2}],
- kopi:[{id:'tubruk',n:'Kopi Tubruk',d:1,p:1,c:0},{id:'susu',n:'Es Kopi Susu Gula Aren',d:1.12,p:1,c:3e6},{id:'roti',n:'Roti Bakar',d:1.05,p:1.08,c:4e6},{id:'manual',n:'Manual Brew',d:1.03,p:1.15,c:7e6,req:2}],
- mini:[{id:'sembako',n:'Sembako',d:1,p:1,c:0},{id:'snack',n:'Rak Snack dan Minuman',d:1.08,p:1,c:6e6},{id:'frozen',n:'Freezer Frozen Food',d:1.05,p:1.06,c:9e6},{id:'tagihan',n:'Pojok Bayar Tagihan',d:1.1,p:1,c:12e6,req:1}],
- kios:[{id:'dasar',n:'Kebutuhan Harian',d:1,p:1,c:0},{id:'pulsa',n:'Pulsa dan Token',d:1.1,p:1,c:2e6},{id:'es',n:'Kulkas Minuman',d:1.06,p:1.05,c:3e6}],
- warung:[{id:'nasi',n:'Nasi Rames',d:1,p:1,c:0},{id:'soto',n:'Soto Ayam',d:1.08,p:1.05,c:3e6},{id:'paket',n:'Paket Makan Siang',d:1.05,p:1.12,c:5e6,req:1}],
- gerobak:[{id:'ori',n:'Tahu Bulat Original',d:1,p:1,c:0},{id:'pedas',n:'Bumbu Balado',d:1.08,p:1,c:1e6},{id:'jumbo',n:'Tahu Jumbo',d:1,p:1.15,c:2e6}],
- bianglala:[{id:'std',n:'Tiket Reguler',d:1,p:1,c:0},{id:'malam',n:'Lampu Malam',d:1.12,p:1,c:15e6},{id:'vip',n:'Kabin VIP',d:1,p:1.2,c:25e6,req:2}],
- karaoke:[{id:'std',n:'Arcade Standar',d:1,p:1,c:0},{id:'vip',n:'Rumah Hantu',d:1.05,p:1.25,c:20e6},{id:'snackbar',n:'Snack Bar',d:1.05,p:1.05,c:6e6},{id:'ultah',n:'Paket Ulang Tahun',d:1.12,p:1,c:10e6,req:2}]
-};
+/* Sumber katalog: src/ts/data.ts (fase 1). tools/build_ts.mjs (esbuild) merakitnya
+   jadi build/ts-bundle.js (IIFE global JDATA), disisipkan tools/build.py di bawah.
+   JANGAN edit T/CURVE/MENU/REG/CITY di file ini — edit di src/ts. */
+"use strict";
+var JDATA = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // src/ts/index.ts
+  var index_exports = {};
+  __export(index_exports, {
+    CITY: () => CITY,
+    CURVE: () => CURVE,
+    MENU: () => MENU,
+    REG: () => REG,
+    SAVE_KEY_BASE: () => SAVE_KEY_BASE,
+    SAVE_VERSION: () => SAVE_VERSION,
+    T: () => T,
+    accountSaveKey: () => accountSaveKey,
+    validateCatalog: () => validateCatalog
+  });
+
+  // src/ts/data.ts
+  var T = {
+    resto: { n: "Restoran Ayam Goreng", sh: "Resto Ayam", cat: "Kuliner", kind: "shop", cost: 6e7, base: 22, cap: 14, ref: 22e3, unit: "porsi", hours: [10, 22], slots: 4, roles: ["Koki", "Pelayan", "Kasir"], opex: 35e4, cogs: 0 },
+    kopi: { n: "Warung Kopi", sh: "Warung Kopi", cat: "Kuliner", kind: "shop", cost: 35e6, base: 20, cap: 10, ref: 18e3, unit: "gelas", hours: [7, 22], slots: 3, roles: ["Koki", "Pelayan", "Kasir"], opex: 2e5, cogs: 0.35 },
+    mini: { n: "Minimarket", sh: "Minimarket", cat: "Retail", kind: "shop", cost: 8e7, base: 30, cap: 18, ref: 45e3, unit: "transaksi", hours: [7, 22], slots: 3, roles: ["Kasir", "Pelayan"], opex: 5e5, cogs: 0.76 },
+    karaoke: { n: "Game Center", sh: "Game Center", cat: "Hiburan", kind: "shop", cost: 12e7, base: 2.2, cap: 3, ref: 85e3, unit: "jam room", hours: [14, 24], slots: 3, roles: ["Pelayan", "Kasir"], opex: 6e5, cogs: 0.2 },
+    ternak: { n: "Peternakan Ayam", sh: "Peternakan Ayam", cat: "Produksi", kind: "ternak", cost: 7e7, hours: [5, 21], slots: 3, roles: ["Peternak", "Operator"], opex: 3e5 },
+    pabrik: { n: "Pabrik Olahan", sh: "Pabrik", cat: "Produksi", kind: "pabrik", cost: 15e7, hours: [6, 22], slots: 4, roles: ["Operator"], opex: 7e5 },
+    kios: { n: "Kios Kelontong", sh: "Kios", cat: "Retail", kind: "shop", cost: 2e7, base: 14, cap: 8, ref: 25e3, unit: "transaksi", hours: [6, 22], slots: 1, roles: ["Kasir", "Pelayan"], opex: 8e4, cogs: 0.72 },
+    warung: { n: "Warung Nasi", sh: "Warung Nasi", cat: "Kuliner", kind: "shop", cost: 3e7, base: 18, cap: 9, ref: 15e3, unit: "porsi", hours: [6, 21], slots: 2, roles: ["Koki", "Pelayan", "Kasir"], opex: 15e4, cogs: 0.42 },
+    sapi: { n: "Peternakan Sapi", sh: "Sapi Perah", cat: "Produksi", kind: "farm", cost: 11e7, hours: [5, 19], slots: 3, roles: ["Peternak", "Operator"], opex: 4e5 },
+    gerobak: { n: "Gerobak Tahu Bulat", sh: "Tahu Bulat", cat: "Kuliner", kind: "shop", cost: 12e6, base: 16, cap: 9, ref: 1e4, unit: "porsi", hours: [9, 21], slots: 1, roles: ["Koki", "Kasir", "Pelayan"], opex: 6e4, cogs: 0.4 },
+    bianglala: { n: "Bianglala", sh: "Bianglala", cat: "Hiburan", kind: "shop", cost: 2e8, base: 22, cap: 28, ref: 25e3, unit: "tiket", hours: [15, 24], slots: 3, roles: ["Pelayan", "Kasir", "Operator"], opex: 9e5, cogs: 0.08 }
+  };
+  var CURVE = {
+    Kuliner: [0, 0, 0, 0, 0, 0, 0, 0.12, 0.2, 0.18, 0.15, 0.35, 0.55, 0.45, 0.2, 0.15, 0.2, 0.35, 0.5, 0.5, 0.35, 0.2, 0.08, 0],
+    Retail: [0, 0, 0, 0, 0, 0, 0, 0.18, 0.25, 0.25, 0.22, 0.25, 0.3, 0.28, 0.25, 0.25, 0.3, 0.4, 0.45, 0.42, 0.35, 0.25, 0.12, 0],
+    Hiburan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.3, 0.3, 0.4, 0.5, 0.6, 0.9, 1, 1, 0.9, 0.7]
+  };
+  var MENU = {
+    resto: [{ id: "ori", n: "Ayam Goreng Original", d: 1, p: 1, c: 0 }, { id: "geprek", n: "Ayam Geprek Sambal", d: 1.08, p: 1, c: 3e6 }, { id: "paket", n: "Paket Nasi + Es Teh", d: 1.04, p: 1.12, c: 5e6 }, { id: "madu", n: "Ayam Bakar Madu", d: 1.1, p: 1.08, c: 8e6, req: 1 }, { id: "keluarga", n: "Paket Keluarga", d: 1.06, p: 1.15, c: 12e6, req: 2 }],
+    kopi: [{ id: "tubruk", n: "Kopi Tubruk", d: 1, p: 1, c: 0 }, { id: "susu", n: "Es Kopi Susu Gula Aren", d: 1.12, p: 1, c: 3e6 }, { id: "roti", n: "Roti Bakar", d: 1.05, p: 1.08, c: 4e6 }, { id: "manual", n: "Manual Brew", d: 1.03, p: 1.15, c: 7e6, req: 2 }],
+    mini: [{ id: "sembako", n: "Sembako", d: 1, p: 1, c: 0 }, { id: "snack", n: "Rak Snack dan Minuman", d: 1.08, p: 1, c: 6e6 }, { id: "frozen", n: "Freezer Frozen Food", d: 1.05, p: 1.06, c: 9e6 }, { id: "tagihan", n: "Pojok Bayar Tagihan", d: 1.1, p: 1, c: 12e6, req: 1 }],
+    kios: [{ id: "dasar", n: "Kebutuhan Harian", d: 1, p: 1, c: 0 }, { id: "pulsa", n: "Pulsa dan Token", d: 1.1, p: 1, c: 2e6 }, { id: "es", n: "Kulkas Minuman", d: 1.06, p: 1.05, c: 3e6 }],
+    warung: [{ id: "nasi", n: "Nasi Rames", d: 1, p: 1, c: 0 }, { id: "soto", n: "Soto Ayam", d: 1.08, p: 1.05, c: 3e6 }, { id: "paket", n: "Paket Makan Siang", d: 1.05, p: 1.12, c: 5e6, req: 1 }],
+    gerobak: [{ id: "ori", n: "Tahu Bulat Original", d: 1, p: 1, c: 0 }, { id: "pedas", n: "Bumbu Balado", d: 1.08, p: 1, c: 1e6 }, { id: "jumbo", n: "Tahu Jumbo", d: 1, p: 1.15, c: 2e6 }],
+    bianglala: [{ id: "std", n: "Tiket Reguler", d: 1, p: 1, c: 0 }, { id: "malam", n: "Lampu Malam", d: 1.12, p: 1, c: 15e6 }, { id: "vip", n: "Kabin VIP", d: 1, p: 1.2, c: 25e6, req: 2 }],
+    karaoke: [{ id: "std", n: "Arcade Standar", d: 1, p: 1, c: 0 }, { id: "vip", n: "Rumah Hantu", d: 1.05, p: 1.25, c: 2e7 }, { id: "snackbar", n: "Snack Bar", d: 1.05, p: 1.05, c: 6e6 }, { id: "ultah", n: "Paket Ulang Tahun", d: 1.12, p: 1, c: 1e7, req: 2 }]
+  };
+  var REG = {
+    jabar: { n: "Jawa Barat", lv: 1, bb: [352, 325, 545, 420] },
+    jateng: { n: "Jawa Tengah", lv: 6, bb: [515, 325, 700, 425] },
+    jatim: { n: "Jawa Timur", lv: 12, bb: [680, 330, 885, 430] },
+    bali: { n: "Bali", lv: 30, bb: [860, 365, 955, 430] },
+    sumatera: { n: "Sumatera", lv: 40, bb: [25, 50, 365, 345] }
+  };
+  var CITY = {
+    sukamaju: { n: "Kota Sukamaju", r: "jabar", x: 388, y: 364, beli: 4, komp: 4, rent: 1.1 },
+    gladong: { n: "Kota Gladong", r: "jabar", x: 440, y: 347, beli: 5, komp: 5, rent: 1.4 },
+    bogor: { n: "Kota Bogor", r: "jabar", x: 414, y: 392, beli: 4, komp: 3, rent: 1.2 },
+    bandung: { n: "Kota Bandung", r: "jabar", x: 468, y: 395, beli: 5, komp: 4, rent: 1.3 },
+    cirebon: { n: "Kota Cirebon", r: "jabar", x: 508, y: 353, beli: 3, komp: 2, rent: 0.9 },
+    tegal: { n: "Kota Tegal", r: "jateng", x: 548, y: 352, beli: 3, komp: 2, rent: 0.8 },
+    purwokerto: { n: "Purwokerto", r: "jateng", x: 566, y: 388, beli: 2, komp: 1, rent: 0.7 },
+    semarang: { n: "Kota Semarang", r: "jateng", x: 607, y: 347, beli: 4, komp: 3, rent: 1 },
+    solo: { n: "Kota Solo", r: "jateng", x: 636, y: 392, beli: 3, komp: 3, rent: 0.9 },
+    madiun: { n: "Kota Madiun", r: "jatim", x: 700, y: 378, beli: 2, komp: 1, rent: 0.7 },
+    kediri: { n: "Kota Kediri", r: "jatim", x: 724, y: 400, beli: 3, komp: 2, rent: 0.8 },
+    surabaya: { n: "Kota Surabaya", r: "jatim", x: 770, y: 356, beli: 5, komp: 5, rent: 1.3 },
+    malang: { n: "Kota Malang", r: "jatim", x: 772, y: 405, beli: 4, komp: 3, rent: 1 },
+    singaraja: { n: "Singaraja", r: "bali", x: 895, y: 384, beli: 3, komp: 2, rent: 0.9 },
+    denpasar: { n: "Kota Denpasar", r: "bali", x: 910, y: 410, beli: 5, komp: 4, rent: 1.4 },
+    medan: { n: "Kota Medan", r: "sumatera", x: 95, y: 100, beli: 4, komp: 4, rent: 1.1 },
+    pekanbaru: { n: "Pekanbaru", r: "sumatera", x: 190, y: 170, beli: 3, komp: 2, rent: 0.85 },
+    padang: { n: "Kota Padang", r: "sumatera", x: 140, y: 225, beli: 3, komp: 3, rent: 0.9 },
+    palembang: { n: "Palembang", r: "sumatera", x: 285, y: 290, beli: 4, komp: 3, rent: 1 }
+  };
+
+  // src/ts/types.ts
+  var SAVE_VERSION = 3;
+  var SAVE_KEY_BASE = "juragan-indonesia-v3";
+  var accountSaveKey = (accountId) => `${SAVE_KEY_BASE}:${accountId}`;
+
+  // src/ts/index.ts
+  var MENU_RESEARCH_MAX = 3;
+  function validateCatalog() {
+    const errs = [];
+    const push = (m) => errs.push(m);
+    const bizIds = Object.keys(T);
+    if (bizIds.length !== 11) push("T harus 11 tipe bisnis, dapat " + bizIds.length);
+    for (const id of bizIds) {
+      const t = T[id];
+      if (!(t.cost > 0)) push("T[" + id + "].cost harus > 0");
+      if (!(t.slots >= 1)) push("T[" + id + "].slots harus >= 1");
+      if (!(t.opex > 0)) push("T[" + id + "].opex harus > 0");
+      if (!(t.hours[0] >= 0 && t.hours[1] > t.hours[0] && t.hours[1] <= 24)) push("T[" + id + "].hours tidak valid: [" + t.hours.join(",") + "]");
+      if (t.roles.length < 1) push("T[" + id + "].roles kosong");
+      if (t.kind === "shop" && (t.base === void 0 || t.cap === void 0 || t.ref === void 0 || !t.unit)) push("T[" + id + "] shop tanpa base/cap/ref/unit");
+    }
+    for (const cat of Object.keys(CURVE)) {
+      const a = CURVE[cat];
+      if (a.length !== 24) push("CURVE[" + cat + "] harus 24 slot, dapat " + a.length);
+      else if (a.some((w) => !(w >= 0))) push("CURVE[" + cat + "] punya bobot negatif");
+    }
+    for (const id of Object.keys(MENU)) {
+      const t = T[id];
+      const items = MENU[id];
+      if (!t || t.kind !== "shop") {
+        push("MENU[" + id + "] bukan bisnis shop");
+        continue;
+      }
+      if (!items || items.length === 0) {
+        push("MENU[" + id + "] kosong");
+        continue;
+      }
+      if (items[0].c !== 0) push("MENU[" + id + "][0] harus item bawaan (c: 0)");
+      const ids = /* @__PURE__ */ new Set();
+      for (const m of items) {
+        if (ids.has(m.id)) push("MENU[" + id + "] id duplikat: " + m.id);
+        ids.add(m.id);
+        if (m.c < 0) push("MENU[" + id + "] " + m.id + " biaya negatif");
+        if (m.req !== void 0 && (m.req < 1 || m.req > MENU_RESEARCH_MAX)) push("MENU[" + id + "] " + m.id + " req riset di luar 1.." + MENU_RESEARCH_MAX);
+        if (!(m.d > 0 && m.p > 0)) push("MENU[" + id + "] " + m.id + " pengali d/p harus > 0");
+      }
+    }
+    const regIds = Object.keys(REG);
+    if (regIds.length !== 5) push("REG harus 5 wilayah, dapat " + regIds.length);
+    let prevLv = 0;
+    for (const id of regIds) {
+      const r = REG[id];
+      if (r.lv < prevLv) push("REG[" + id + "].lv tidak menaik (" + r.lv + " setelah " + prevLv + ")");
+      prevLv = r.lv;
+      if (r.bb.length !== 4) push("REG[" + id + "].bb harus [x1,y1,x2,y2]");
+    }
+    const cityIds = Object.keys(CITY);
+    if (cityIds.length !== 19) push("CITY harus 19 kota, dapat " + cityIds.length);
+    for (const id of cityIds) {
+      const c = CITY[id];
+      if (!REG[c.r]) push("CITY[" + id + "] merujuk wilayah tidak ada: " + c.r);
+      if (!(c.beli >= 1 && c.beli <= 5)) push("CITY[" + id + "].beli di luar 1..5");
+      if (!(c.komp >= 1 && c.komp <= 5)) push("CITY[" + id + "].komp di luar 1..5");
+      if (!(c.rent > 0)) push("CITY[" + id + "].rent harus > 0");
+    }
+    return errs;
+  }
+  return __toCommonJS(index_exports);
+})();
+
+
+const {T,CURVE,MENU,REG,CITY}=JDATA;
 const RECIPE={ag:{n:'Ayam goreng untuk restoran',d:.12,b:.035,price:0},ng:{n:'Nugget beku (dijual grosir)',d:.05,b:.01,price:4500}};
-const REG={
- jabar:{n:'Jawa Barat',lv:1,bb:[352,325,545,420]},
- jateng:{n:'Jawa Tengah',lv:6,bb:[515,325,700,425]},
- jatim:{n:'Jawa Timur',lv:12,bb:[680,330,885,430]},
- bali:{n:'Bali',lv:30,bb:[860,365,955,430]},
- sumatera:{n:'Sumatera',lv:40,bb:[25,50,365,345]}
-};
-const CITY={
- sukamaju:{n:'Kota Sukamaju',r:'jabar',x:388,y:364,beli:4,komp:4,rent:1.1},
- gladong:{n:'Kota Gladong',r:'jabar',x:440,y:347,beli:5,komp:5,rent:1.4},
- bogor:{n:'Kota Bogor',r:'jabar',x:414,y:392,beli:4,komp:3,rent:1.2},
- bandung:{n:'Kota Bandung',r:'jabar',x:468,y:395,beli:5,komp:4,rent:1.3},
- cirebon:{n:'Kota Cirebon',r:'jabar',x:508,y:353,beli:3,komp:2,rent:.9},
- tegal:{n:'Kota Tegal',r:'jateng',x:548,y:352,beli:3,komp:2,rent:.8},
- purwokerto:{n:'Purwokerto',r:'jateng',x:566,y:388,beli:2,komp:1,rent:.7},
- semarang:{n:'Kota Semarang',r:'jateng',x:607,y:347,beli:4,komp:3,rent:1},
- solo:{n:'Kota Solo',r:'jateng',x:636,y:392,beli:3,komp:3,rent:.9},
- madiun:{n:'Kota Madiun',r:'jatim',x:700,y:378,beli:2,komp:1,rent:.7},
- kediri:{n:'Kota Kediri',r:'jatim',x:724,y:400,beli:3,komp:2,rent:.8},
- surabaya:{n:'Kota Surabaya',r:'jatim',x:770,y:356,beli:5,komp:5,rent:1.3},
- malang:{n:'Kota Malang',r:'jatim',x:772,y:405,beli:4,komp:3,rent:1},
- singaraja:{n:'Singaraja',r:'bali',x:895,y:384,beli:3,komp:2,rent:.9},
- denpasar:{n:'Kota Denpasar',r:'bali',x:910,y:410,beli:5,komp:4,rent:1.4},
- medan:{n:'Kota Medan',r:'sumatera',x:95,y:100,beli:4,komp:4,rent:1.1},
- pekanbaru:{n:'Pekanbaru',r:'sumatera',x:190,y:170,beli:3,komp:2,rent:.85},
- padang:{n:'Kota Padang',r:'sumatera',x:140,y:225,beli:3,komp:3,rent:.9},
- palembang:{n:'Palembang',r:'sumatera',x:285,y:290,beli:4,komp:3,rent:1}
-};
 const A={
  kos:{n:'Hotel',cat:'Properti',cost:90e6,d:'10 kamar per level, sewa Rp 55 rb per kamar per hari'},
  gudang:{n:'Gudang Distribusi',cat:'Properti',cost:100e6,d:'Kapasitas 12.000 kg per level'},

@@ -1,23 +1,25 @@
 # ARCHITECTURE
 
-Baseline fase 0. Mendeskripsikan apa yang ADA hari ini (otoritatif), lalu target arsitektur spec untuk fase berikutnya.
+Baseline fase 0 + fondasi v3 (fase 1). Mendeskripsikan apa yang ADA hari ini (otoritatif), lalu target arsitektur spec untuk fase berikutnya.
 
-## Saat ini: satu file HTML hasil rakitan
+## Saat ini: satu file HTML hasil rakitan (jalur legacy)
 
 ```
+src/ts/*.ts  → node tools/build_ts.mjs (esbuild) → build/ts-bundle.js (IIFE global JDATA)
 src/head.html + src/style.css + src/mid.html
-  + src/game.js  (dengan /*@@V2@@*/ disisipkan src/v2.js dan /*@@ASSETS@@*/ = src/art.js + build/pack.js)
+  + src/game.js  (dengan /*@@DATA@@*/ = build/ts-bundle.js, /*@@V2@@*/ = src/v2.js,
+                  /*@@ASSETS@@*/ = src/art.js + build/pack.js)
   + src/tail.html
-  → tools/build.py → dist/index.html (±650 KB, mandiri, tanpa dependensi runtime)
+  → tools/build.py → dist/index.html (±656 KB, mandiri, tanpa dependensi runtime)
 ```
 
 - `tools/build_assets.py`: gabung `assets/sprites/*.png` (potongan atlas), render HD, dan SVG patch v0.2 menjadi `build/pack.js` (data-URI WebP/SVG + dimensi). 51 kunci aset.
 - `tools/cut_sprites.py`: potong ulang sprite dari `master_visual_02.png` (hanya saat potongan berubah).
-- Semua game berjalan di satu IIFE: tidak ada module, tidak ada bundler, tidak ada framework. Test memuat `dist/index.html` dengan jsdom.
+- Game tetap satu blok script besar: tidak ada framework runtime; test memuat `dist/index.html` dengan jsdom.
 
-## game.js (±976 baris) — inti
+## game.js (±925 baris) — inti
 
-- **Data**: `T` (11 tipe bisnis), `MENU`, `RECIPE`, `CURVE` (kurva permintaan per kategori per jam), `REG` (5 wilayah + level), `CITY` (18 kota), `V` (kendaraan), `A` (aset), `RIVALS`.
+- **Data katalog pindah ke TS (fase 1)**: `T`, `CURVE`, `MENU`, `REG`, `CITY` kini bersumber dari `src/ts/data.ts`, dirakit esbuild jadi `build/ts-bundle.js` (IIFE global `JDATA`) dan diambil `const {T,CURVE,MENU,REG,CITY}=JDATA` di penanda `/*@@DATA@@*/`. Nilai identik dengan pra-migrasi (regresi `tests/fixtures/catalog-v3.json`). Konstanta pendukung (`RECIPE`, `A`, `V`, `RES`, `SEASONS`, `RANKS`, `RIVALS`, `NAMES`, `ROLES`, `ROLECOL`, `SKIN`, `HAIR`) masih literal di game.js — pindah menyusul bersama subsistemnya.
 - **State**: objek `S` tunggal (`VER=3`), disimpan utuh ke `localStorage` (`juragan-indonesia-v3`; + `:accountId` bila login). `migrate()` menormalkan field lama. RNG LCG seeded (`S.seed`, `S.wseed` cuaca) → deterministik untuk test.
 - **Simulasi**: `simHour()` fixed-step (jam game), dipicu timer 1 detik nyata ÷ `S.speed` (pause/1x/2x/4x); `skipDay()` melompat sampai tengah malam; tagihan gaji/sewa/bunga saat ganti hari; ekonomi per-bisnis per-jam dengan kurva permintaan, stok, reputasi, kompetisi, cuaca, event.
 - **Render**: `render()` = `renderTop()` (header/stats) + `renderMain()` (panel fitur; view home menambal DOM tanpa merusak `#townslot` via `patchKeepingTown`) + `renderModal()`. Delegasi klik global `data-a` + `data-c` (change) → tabel aksi.
@@ -36,6 +38,13 @@ src/head.html + src/style.css + src/mid.html
 ## art.js — fallback SVG buatan kode
 
 Ilustrasi vektor cadangan bila `PACK` tidak memuat aset bitmap (UI tetap hidup tanpa sprite).
+
+## Fondasi v3 (fase 1) — dua jalur, satu sumber data
+
+- `src/ts/` — modul TypeScript strict (`tsconfig.json`, `npm run typecheck`): `types.ts` (konstanta `SAVE_VERSION`/`SAVE_KEY_BASE` + tipe state `S`/`SaveState`/`SaveStateOnDisk` & entitas Biz/Staff/Vehicle/Asset/DayLog), `data.ts` (T/CURVE/MENU/REG/CITY), `index.ts` (re-ekspor + `validateCatalog()` invarian katalog).
+- **Jalur legacy**: `npm run build` → `node tools/build_ts.mjs` → `build/ts-bundle.js` → disisipkan `tools/build.py` di `/*@@DATA@@*/`. `dist/index.html` tetap satu file mandiri; smoke/balance/save test tetap memuatnya via jsdom.
+- **Jalur Vite**: `npm run dev` / `npm run build:vite` (root `src/app` → output `dist-v3/`, terpisah dari `dist/`). Entry `src/app/main.ts` memuat katalog yang sama dan menjalankan `validateCatalog()` — masih fondasi pembuktian pipeline, bukan game (fase 2+).
+- **Regresi kompatibilitas**: `tests/fixtures/save-v3.json` + `catalog-v3.json` disnapshot dari build pra-migrasi (commit `471abd0`, 40 hari skenario mid); `tests/save.test.js` memastikan save lama termuat byte-per-byte, katalog identik, `migrate()` menormalkan field lama, dan `save()` round-trip lewat `localStorage` key `juragan-indonesia-v3`.
 
 ## Target arsitektur (spec, fase 1+)
 

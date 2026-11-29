@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Juragan Indonesia 3.0 — Fondasi</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F7F4EE;color:#343A36;
+      font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+    .card{max-width:560px;padding:28px 32px;background:#FDFBF7;border:1px solid #e5dece;border-radius:16px}
+    h1{margin:0 0 4px;font-size:20px}
+    .sub{margin:0 0 18px;color:#7d8579;font-size:13px}
+    .row{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px dashed #e5dece;font-size:13px}
+    .row b{font-weight:700}
+    .ok{color:#4c7a4c;font-weight:700}
+    .bad{color:#b3403a;font-weight:700}
+    .note{margin:16px 0 0;font-size:12px;color:#8a9186}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Juragan Indonesia 3.0 — Fondasi</h1>
+    <p class="sub">Pipeline Vite + TypeScript aktif (fase 1). Renderer dunia menyusul di fase 2.</p>
+    <div id="report">Memeriksa katalog…</div>
+    <p class="note">Modul yang sama dengan build legacy: data diambil dari <code>src/ts</code> yang dirakit
+      <code>tools/build_ts.mjs</code> ke <code>dist/index.html</code> — satu sumber, dua jalur.</p>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
