@@ -302,6 +302,7 @@ async function desktop(page) {
 
   await checkWarung(page, warung);
   await checkLayout(page, warung);
+  await checkDelivery(page);
   await openWorld(page);
   await page.evaluate('document.querySelector(".w3canvas canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()');
   await waitFor(async () => !(await page.element('.world3d')), '2D recovery after WebGL context loss');
@@ -403,7 +404,32 @@ async function checkLayout(page, warung) {
   const sold = await page.state();
   assert.equal(sold.biz.some(b => b.id === warung.id), false);
   assert.equal(sold.cash - state.cash, movedShop.inv * .5);
-  await page.click('[data-a="nav"][data-v="home"]');
+  await page.reload();
+  assert.equal((await page.state()).biz.some(b => b.id === warung.id), false);
+  assert.equal((await page.state()).cash, sold.cash);
+}
+
+async function checkDelivery(page) {
+  // Arrange a 12-portion warehouse deficit at the start of a delivery window.
+  // Advancing the real clock performs the transfer and supplies the visual receipt.
+  const moved = await page.evaluate(`(() => {
+    const state = readGameState();
+    const shop = state.biz.find(b => b.city === 'sukamaju' && b.type === 'resto');
+    shop.stock = shop.target - 12;
+    state.inv.ag = Math.max(state.inv.ag, 12);
+    state.hour = 7;
+    return state.today.moved;
+  })()`);
+  await openWorld(page);
+  await page.click('[data-w3-pause]');
+  await waitFor(() => page.evaluate(`(() => {
+    const receipt = document.querySelector('[data-w3-delivery]');
+    return !receipt.hidden && receipt.textContent.includes('menerima 12 porsi');
+  })()`), 'fulfilled warehouse shipment in 3D', 25000);
+  await page.click('[data-w3-pause]');
+  assert.ok((await page.state()).today.moved >= moved + 12 * .15 - 0.001);
+  await page.screenshot('fleet-delivery');
+  await page.click(mode('close'));
 }
 
 async function mobile(page) {
