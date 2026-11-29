@@ -4,6 +4,8 @@ Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di 
 
 ## 2026-11-29 — Fase 1: fondasi Vite + TypeScript + save kompatibel (branch feat/living-world-v3)
 
+Commit `560fd34` (terpush).
+
 - `src/ts/` baru: `types.ts` (skema save v3 + tipe state `S`), `data.ts` (katalog `T`/`CURVE`/`MENU`/`REG`/`CITY` — nilai identik), `index.ts` (`validateCatalog()`). `npm run typecheck` (tsc strict) hijau.
 - Build legacy tetap satu file mandiri: `tools/build_ts.mjs` (esbuild) merakit modul TS jadi `build/ts-bundle.js` (IIFE `JDATA`), `tools/build.py` menyisipkannya di penanda `/*@@DATA@@*/`; `src/game.js` kini `const {T,CURVE,MENU,REG,CITY}=JDATA`. `dist/index.html` 656 KB.
 - Pipeline Vite berdampingan: `vite.config.ts` (root `src/app`, output `dist-v3/` — tidak menyentuh `dist/`), entry `src/app/main.ts` memuat katalog yang sama + validasi invarian (dieksekusi di jsdom: SEHAT).

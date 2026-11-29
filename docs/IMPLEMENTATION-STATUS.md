@@ -51,7 +51,7 @@ Dikerjakan (satu tugas sesuai rencana fase 1 di ROADMAP): pipeline Vite+TypeScri
 
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` 10.9 KB; `dist/index.html` **656 KB** (650 KB + bundle data TS). Pipeline v3: `npm run typecheck` PASS (strict); `npm run build:vite` → `dist-v3/` 8.6 KB JS, bundle berjalan di jsdom.
 - `npm test`: PASS (smoke + balance + save), ±25 detik. Angka balance identik dengan fase 0 — lihat `docs/TEST-RESULTS.md`.
-- Commit fase 1: lihat `git log` ("Phase 1: ...") setelah push ke origin/feat/living-world-v3.
+- Commit fase 1: `560fd34` "Phase 1: Vite+TS foundation, catalog to TS modules, save v3 regression suite" (terpush ke origin/feat/living-world-v3).
 
 ## Aksi berikutnya (satu tugas)
 
