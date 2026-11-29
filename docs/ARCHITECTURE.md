@@ -89,7 +89,7 @@ src/app/clock.ts (murni) ──────┴─→ src/app/main.ts (perekat: S
 ```
 
 - **HUD resmi palet v3**: avatar (sprite `bos` dari atlas), nama, Lv + bar XP, kas, energi, hari/jam, cuaca + suhu (`tempAt` rumus legacy), lonceng notifikasi (badge = `alertsOf` versi murni `alerts()` game.js, termasuk misi siap klaim dari `claimableOf`), gear pengaturan (audio/reset). Semua nilai asli dari save fixture — `rp(658.351.013)`, suhu 33°C→22°C saat hujan.
-- **Rail kiri collapse** (dunia/bisnis/produksi/logistik/sdm/keuangan/riset/misi/event) → panel kanan kontekstual; **bar bawah** Bangun (katalog + harga `openCost`)/Kelola/Upgrade/Pindah (nonaktif jujur → fase 5)/Logistik/Laporan + jeda/1x/2x/4x + audio + fullscreen.
+- **Rail kiri collapse** (dunia/bisnis/produksi/logistik/sdm/keuangan/riset/misi/event) → panel kanan kontekstual; **bar bawah** Bangun (katalog + harga `openCost`)/Kelola/Upgrade/Pindah (mode pindah/rotasi/jual nyata — fase 5)/Logistik/Laporan + jeda/1x/2x/4x + audio + fullscreen.
 - **Jam dunia `src/app/clock.ts`**: kadens legacy (1 jam game per detik nyata @1x, diskrit per jam, rollover hari); tombol kecepatan mengalikan dt aktor DAN jam; jeda membekukan keduanya (hujan/awan tetap beranimasi — visual, seperti legacy). Ekonomi jam-nyara menyusul fase 5; fase 4 jujur menampilkan nilai save + dunia yang bereaksi terhadap jam/cuaca.
 - **Minimap**: SVG dengan koordinat dunia yang sama (900×640) → persegi kamera = `viewport.getVisibleBounds()` langsung (event `moved`, bukan per frame); klik = animasi kamera + seleksi petak milik pemain.
 - **Panel kontekstual**: konten dibangun ulang HANYA saat event (buka seksi/ganti tab/seleksi); angka hidup (`#selops`, `#live-deliv`) diperbarui 2 Hz. Sprite potong dari atlas via background-position (tanpa canvas).
@@ -112,14 +112,26 @@ src/ts/manage.ts (murni) ─────┴─→ src/app/main.ts bizAction() di
   (salinan EKSAK upbiz 663,       (padanan toast legacy, KNOWN-ISSUES #32)
   upasset 695, promo 667, buyporsi 674, pause 677, recipe 666,
   target 672, autobuy 673, bs 61, porsiPrice 77)
+src/ts/move.ts (murni) ────────┐  src/app/moveMode.ts (mesin mode kota: chip
+  moveReason/moveItem (v2.js    │  pindah/rotasi/jual, ghost bangunan TERPILIH,
+  214: tileOk, GRATIS, tanpa    │  padanan klik kmode v2.js 212-217) → panels.ts
+  konfirmasi seperti legacy);  │  seksi 'pindah' (kartu konfirmasi jual =
+  rotateItem (215: flip bisnis │  confirmM sellbiz); aksi → geser/balik/buang
+  DAN aset placeable + save);  │  sprite TANPA rebuild (cityStage.moveEntity/
+  sellBiz (game.js 664: kas += │  flipEntity/removeEntity), dekorasi tujuan
+  inv×.5 LANGSUNG tanpa inc(), │  dibuang & petak lama tumbuh lagi decorAt
+  karyawan lepas, berita kind  │  (satu sumber buildCityScene); minimap
+  '' 240; aset ditolak jujur   │  moveOwned/removeOwned; __W3.sceneCheck
+  v2.js 216)                   │  membuktikan paritas model vs rebuild segar
 src/app/persist.ts ── loadSave() (save pemain VER 3 bila ada, else fixture demo)
                       makePersister() (tulis HANYA save pemain; fixture tak pernah
                       menimpa — migrasi save lama tetap fase 6)
 ```
 
-- **Rumus satu sumber**: semua biaya/energi/guard disalin EKSAK dari legacy ke modul murni (`build.ts`, `manage.ts`) dengan komentar baris sumber; UI v3 tidak punya rumus sendiri. Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh di test).
-- **Pembukuan jujur**: upgrade/upgrade aset = `capex` (investasi `inv` bertambah, `worth` ikut); promosi/beli porsi = `exp` kategori `Pemasaran`/`Bahan Baku` + slot `today.biz[id]` (padanan `bs()` legacy) — keduanya tidak pernah tertukar (test M10).
-- Modul fase 5 TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/build.test.js` + `tests/manage.test.js` E1) → `dist/index.html` byte-identik.
+- **Rumus satu sumber**: semua biaya/energi/guard disalin EKSAK dari legacy ke modul murni (`build.ts`, `manage.ts`, `move.ts`) dengan komentar baris sumber; UI v3 tidak punya rumus sendiri. Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh di test).
+- **Pembukuan jujur**: upgrade/upgrade aset = `capex` (investasi `inv` bertambah, `worth` ikut); promosi/beli porsi = `exp` kategori `Pemasaran`/`Bahan Baku` + slot `today.biz[id]` (padanan `bs()` legacy) — keduanya tidak pernah tertukar (test M10). Jual bisnis = `cash += inv×.5` LANGSUNG tanpa menyentuh buku harian (persis sellbiz legacy); pindah/rotasi = nol biaya.
+- **Perilaku klik = legacy**: klik petak terisi saat memilih = tolakan petak tujuan (bukan pilih ulang — v2.js 214); klik bangunan yang sama = batal pilih; rotasi tanpa pesan (diam seperti legacy); jual = konfirmasi dulu, batal gratis; mode tetap aktif setelah aksi.
+- Modul fase 5 TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/build.test.js` + `tests/manage.test.js` + `tests/move.test.js` E1) → `dist/index.html` byte-identik.
 
 ## Target arsitektur (spec, fase 5+)
 

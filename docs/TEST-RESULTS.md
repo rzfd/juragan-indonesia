@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 2 — aksi bangunan nyata: test:manage + 16 cek browser baru). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 2 lanjutan — pindah/rotasi/jual: test:move + 17 cek browser baru). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 2 — aksi bangunan nyata: test
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + **`test:manage`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + **`test:move`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -45,7 +45,20 @@ Aksi bangunan murni (`src/ts/manage.ts`) dibundel esbuild in-memory; angka acuan
 - **M10 urutan nyata** (1): upgrade→promo→porsi beruntun → capex 132 jt vs exp 4.102.200 **tetap terpisah**, `total.exp` naik tepat 4.102.200.
 - **E1 penjaga arsitektur** (1): `upgradeBiz/upgradeAsset/promoBiz/buyPorsi/togglePause/setRecipe/shiftTarget/toggleAutoBuy/porsiPrice` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:world:browser — PASS (61 baris check: W1–W43; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:move — PASS (fase 5 subsistem 2 lanjutan, 14 cek, masuk rantai `npm test`)
+
+Pindah/rotasi/jual murni (`src/ts/move.ts`) dibundel esbuild in-memory; **setiap mutasi dibuktikan dengan banding JSON penuh terhadap clone yang diubah secara eksplisit** (atomik: TIDAK ada field lain yang ikut bergerak):
+
+- **V1 konstanta & teks legacy** (1): jual 50% investasi; teks tolakan = toast legacy persis (`'Petak tujuan harus kosong dan bukan jalan.'`, `'Aset properti tidak bisa dijual dari sini.'`).
+- **V2 moveReason berlapis** (2): luar/jalan(i=4)/terisi(kopi x2)/sendiri/petak kosong null; cakupan cityItems — id asing, lahan x25 di Cirebon, mini x3 di Bandung → `"tidakada"` dari kota aktif sukamaju.
+- **V3 pindah sukses GRATIS** (2): resto x1 (3,4)→(0,0) — **JSON penuh identik kecuali `tile`** (kas/energi/news/buku harian tak tersentuh); aset placeable gudang x23 (3,2)→(1,5) juga bisa (cityItems legacy mencakup kos/gudang/lahan).
+- **V4 tolakan tanpa mutasi** (1): terisi/jalan/luar/tidakada/item kota lain — banding JSON penuh identik.
+- **V5 rotasi** (2): bisnis x1 flip false→true→false (JSON penuh identik kecuali flip); **aset gudang dapat flip** (field opsional seperti save legacy hasil rotasi); id asing/item kota lain → `"tidakada"`.
+- **V6 jual bisnis** (4): resto x1 → **kas +132 jt LANGSUNG** (`cash += inv×.5`) — `today.inc/exp` & `total` TIDAK tersentuh (sellbiz legacy memang tanpa `inc()`), 3 karyawan x7/x8/x9 lepas, bisnis 6→5, berita `'Resto Ayam Sukamaju telah dijual.'` **kind `''`** (persis `news(...,'',0)` legacy), panjang 29→30; kopi x2 → +28,9 jt, 2 karyawan lepas; **aset x23 ditolak jujur `"aset"`** (v2.js 216) tanpa mutasi; id asing → `"tidakada"`.
+- **V7 urutan nyata** (1): pindah→rotasi→jual beruntun — kas hanya bergerak saat jual (+132 jt), tile/flip/bisnis konsisten.
+- **E1 penjaga arsitektur** (1): `moveItem/rotateItem/sellBiz/moveReason/MOVE_TEXT/createMoveMode` tidak bocor ke `build/ts-bundle.js` legacy.
+
+## test:world:browser — PASS (78 baris check: W1–W49; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -78,6 +91,16 @@ Fase 5 subsistem 2 menambah (semua PASS, dua run berturut-turut; melanjutkan sta
 - **W42 upgrade aset**: pilih gudang (petak 3,2) → `"Upgrade aset · Rp 120 jt"` → kas −120 jt (`Rp 369.248.813`), `Lv. 3`, kapasitas 36.000 kg.
 - **W43 localStorage akhir**: resto lv5 inv 396 jt target 400 stok 310 auto mati; kopi promo 24; pabrik resep ag (paused kembali false); gudang lv3 inv 280 jt; `today.capex` 285 jt vs `today.exp` 4.102.200 terpisah; ecat Pemasaran 2 jt + Bahan Baku 2.102.200; tulisan save 10 (setiap aksi sukses sekali).
 - **W37 penutup**: 0 error halaman/konsol sepanjang suite fase 5 subsistem 1+2.
+
+Fase 5 subsistem 2 lanjutan menambah (semua PASS, dua run berturut-turut; melanjutkan state W43 — save pemain termuat tulisan 10, kas 369.248.812,92, gudang x23 lv3 di (3,2) & terpilih, resto x1 lv5 inv 396 jt di (3,4)):
+
+- **W44 Pindah aktif**: tombol bar bawah (dulu nonaktif jujur — W24 kini menguji aktif) → mode nyala, grid menyala, panel `Pindah` dengan chip 3 sub-mode + teks instruksi legacy `'Ketuk bangunan yang mau dipindah.'`.
+- **W45 pilih & ghost**: klik gudang (3,2) → terpilih, panel `'Gudang Distribusi' + 'Ketuk petak kosong untuk memindahkannya.'`; hover (5,5) → `hoverOk=true` (ghost = sprite bangunan terpilih, bukan tipe katalog); hover petak jalan (4,0) → merah; screenshot `build/world-v3-move.png` 1280×720 tanpa error.
+- **W46 pindah NYATA tanpa rebuild**: klik petak terisi (kopi x2) → **tolakan legacy** `'Petak tujuan harus kosong dan bukan jalan.'` (bukan pilih ulang — persis v2.js 214), gratis; klik (5,5) → gudang pindah: localStorage tile {5,5}, entitas scene di (5,5), **sprite Pixi benar-benar digeser (x 450, y 431, zIndex 10500)**, titik minimap pindah ke (450,400), **`sceneCheck().equal=true`** (model hidup ≡ `buildCityScene` segar — dekorasi petak lama tumbuh lagi & dekorasi tujuan dibuang tanpa rebuild), ring seleksi mengikuti, tulisan save 10→11, mode tetap aktif seperti legacy.
+- **W47 rotasi**: chip Rotasi → klik resto → `flip=true` tersimpan, **sprite `scale.x` negatif (−0,535)**, paritas model utuh, tulisan save 12; klik lagi → `flip=false` kembali (toggle murni), tetap gratis.
+- **W48 jual**: chip Jual → klik gudang → **aset ditolak jujur** `'Aset properti tidak bisa dijual dari sini.'` tanpa biaya; klik resto → **kartu konfirmasi** `'Jual Resto Ayam Sukamaju?' · 'Kamu menerima Rp 198.000.000' · 'Karyawannya akan jadi belum ditugaskan.'`; Batal → gratis (bisnis tetap 7, tulisan save tetap 13, tanpa berita); konfirmasi → kas **+198 jt → `Rp 567.248.813`**, bisnis 7→6, **3 karyawan x7/x8/x9 lepas** (x10 tetap di kopi), berita teratas `'Resto Ayam Sukamaju telah dijual.'` (29+1+1=31), entitas 5→4 + minimap 4 titik tanpa x1, `sceneCheck().equal=true`, mode tetap aktif, tulisan save 14.
+- **W49 keluar mode**: Escape → mode mati; localStorage final: gudang (5,5), resto hilang (bukan milik lagi), tulisan save 14.
+- Catatan flake jujur: satu run pertama gagal 1 cek timing blok W1–W19 saat mesin baru keluar `vite build` (kelas headless-rAF KNOWN-ISSUES #28); tiga run berikutnya hijau penuh 78/78 — disiplin dua-run-berturut tetap terpenuhi.
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -202,4 +225,4 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 - Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
-- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43). Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; **Pindah/Rotasi/Jual** v3 dan **ekonomi jam-nyata** (kas berjalan per jam, `simHour` terhubung jam dunia) = subsistem fase 5 berikutnya.
+- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; **ekonomi jam-nyata** (kas berjalan per jam, `simHour` terhubung jam dunia) + logistik nyata (kurir fase 3 ↔ stok/gudang) + idle/offline = subsistem fase 5 berikutnya; sisa alur Kelola (slider harga, jadwal, menu item, penugasan SDM, servis/beli armada) masih ditandai "menyusul" jujur di panel.
