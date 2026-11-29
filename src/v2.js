@@ -73,7 +73,7 @@ function cityScene(c,o={}){
  if(o.sel){const[x,y]=tpos(o.sel.i,o.sel.j);g+=`<polygon points="${P_([[x,y-TH/2],[x+TW/2,y],[x,y+TH/2],[x-TW/2,y]])}" fill="none" stroke="#f08c00" stroke-width="3"/>`}
  const draw=[];
  for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++){const k=i+','+j,[x,y]=tpos(i,j);
-  if(occ[k]){const it=occ[k],w=(SPRW[it.t]||122),fl=it.o.flip;draw.push({z:i+j+.5,s:`<g${fl?` transform="translate(${2*x} 0) scale(-1 1)"`:''}>${sprImg(BIMG[it.t]||it.t,x,y+TH/2+6,w)}</g>`})}
+  if(occ[k]){const it=occ[k],w=(SPRW[it.t]||122),fl=it.o.flip;draw.push({z:i+j+.5,s:`<g${it.kind==='biz'?` data-a="worldbiz" data-v="${it.o.id}" style="cursor:pointer"`:''}${fl?` transform="translate(${2*x} 0) scale(-1 1)"`:''}>${sprImg(BIMG[it.t]||it.t,x,y+TH/2+6,w)}</g>`})}
   else if(!isRoad(i,j)&&hsh(i*31+j,c.length*97)%100<30){const tk=['pohon1','pohon2','pohon3','kelapa'][hsh(i,j+c.length)%4];draw.push({z:i+j+.2,s:sprImg(tk,x+(hsh(j,i)%20-10),y+12,52)})}
   else if(!isRoad(i,j)&&(isRoad(i+1,j)||isRoad(i,j+1))&&hsh(i,j*7)%100<20)draw.push({z:i+j+.1,s:sprImg('lampu',x+30,y+10,18)})}
 

@@ -1,5 +1,5 @@
 {
-const VER=3,KEY='juragan-indonesia-v3';
+const VER=3;let KEY='juragan-indonesia-v3';
 /*@@ASSETS@@*/
 
 const $=s=>document.querySelector(s);
@@ -386,6 +386,7 @@ function renderTop(){
  $('#strip').innerHTML=U.view==='home'?'':statsRow()+`<div class="chipc wxc">${wxIcon(24)}<div>Hari ${S.day}, ${clock()}<small class="mut">${wxLabel()} ${tempAt()}°C${seasonAt(S.day)?' · '+seasonAt(S.day).n:''}</small></div></div>`;
  $('#strip').style.display=U.view==='home'?'none':'flex';
  $('#bb').innerHTML=bottomBar();
+ if(!document.getElementById('world-controls')){const x=document.createElement('div');x.id='world-controls';x.innerHTML='<button data-a="worldzoom" data-v="1.2" aria-label="Zoom masuk">+</button><button data-a="worldzoom" data-v="0.833333" aria-label="Zoom keluar">−</button><button data-a="worldfull" aria-label="Fullscreen">⛶</button><button data-a="worldaccount">Akun</button>';document.body.append(x)}
 }
 /* ---------- views ---------- */
 function alerts(){
@@ -560,7 +561,7 @@ function p16(){
 }
 function vHome(){
  if(!bizById(U.biz))U.biz=(S.biz.find(b=>b.type==='resto')||S.biz[0]||{}).id;
- return`<div class="dash"><div class="dr r1">${p01()}${p02()}${p03()}${p04()}</div><div class="dr r2">${p05()}${p06()}${p07()}${p08()}</div><div class="dr r3">${p09()}${p10()}${p11()}${p12()}</div><div class="dr r4">${p13()}${p14()}${p15()}${p16()}</div></div>`;
+ return `<div class="world-hud"><div class="world-stats">${statsRow()}</div><div class="world-weather">${weatherCard()}</div><div class="world-profit"><small>Laba hari ini</small><b>${rp(S.today.inc-S.today.exp)}</b><button class="btn sm" data-a="nav" data-v="laporan">Laporan</button></div><div class="world-map"><button class="btn" data-a="nav" data-v="peta">Peta wilayah · ${esc(CITY[homeHub()].n)}</button></div></div>`;
 }
 
 function bizStatus(b){if(!isOpen(b,S.hour))return'<span class="pill gr">Tutup</span>';if(b.type==='pabrik'&&b.paused)return'<span class="pill gr">Dijeda</span>';if((b.type==='pabrik'&&b.short)||(b.type==='resto'&&b.stock<10))return'<span class="pill or">Bahan kurang</span>';return'<span class="pill">Operasional</span>'}
@@ -800,6 +801,14 @@ function patchKeepingTown(root,fresh){
  return true;
 }
 function renderMain(){
+ document.body.classList.toggle('world-home',U.view==='home');
+ document.body.classList.toggle('world-panel',U.view!=='home');
+ let world=document.getElementById('living-world');
+ if(!world){world=document.createElement('div');world.id='living-world';world.innerHTML='<div id="townslot" class="townslot"></div>';document.body.prepend(world)}
+ const slot=world.firstElementChild,node=townNode();if(node.parentNode!==slot)slot.replaceChildren(node);
+ renderFeaturePanel();
+}
+function renderFeaturePanel(){
  const m=$('#main'),html=VIEWS[U.view]();
  if(U.view==='home'&&m.querySelector('#townslot')){
   const fresh=document.createElement('template');fresh.innerHTML=html;
@@ -822,6 +831,10 @@ function openBizModal(only){showModal('Buka bisnis baru',()=>{const c=CITY[U.ob]
 function go(v,extra){U.view=v;if(extra&&extra.b){U.biz=extra.b;U.btab=extra.t||'op'}if(extra&&extra.r)U.res=extra.r;window.scrollTo({top:0});render()}
 function skipDay(){tut('afk');const d=S.day;let n=0;while(S.day===d&&n<30){simHour();n++}const Y=S.hist[S.hist.length-1];render();showModal('Tutup buku hari '+Y.day,()=>`<div class="kpis">${kpi('Pendapatan',rp(Y.inc),'gn')}${kpi('Pengeluaran',rp(Y.exp),'rd')}${kpi('Laba bersih',rp(Y.inc-Y.exp),Y.inc-Y.exp>=0?'gn':'rd')}${kpi('Pelanggan',fmt(Y.cust))}</div><h3 style="margin:14px 0 6px">Beban terbesar</h3>${Object.entries(Y.ecat).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>`<div class="row"><span class="grow">${k}</span><b class="num">${rp(v)}</b></div>`).join('')}<div class="acts"><button class="btn pri" data-a="close">Lanjut ke hari ${S.day}</button></div>`)}
 const A_ACT={
+ worldzoom:el=>{worldZoom=Math.max(.8,Math.min(2.5,worldZoom*Number(el.dataset.v)));applyWorldCamera()},
+ worldfull:()=>{if(document.fullscreenElement)document.exitFullscreen?.();else document.documentElement.requestFullscreen?.().catch(()=>{})},
+ worldaccount:()=>showAccount(),
+ worldbiz:el=>go('bisnis',{b:el.dataset.v}),
  nav:el=>go(el.dataset.v,{b:el.dataset.b,r:el.dataset.r}),
  tab:el=>{U[el.dataset.k]=el.dataset.v;renderMain()},
  run:()=>{S.run=!S.run;renderTop();syncCityMotion()},
@@ -920,6 +933,33 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 
 /*@@V2@@*/
 function migrate(){S.set=S.set||{};if(S.set.mute===undefined)S.set.mute=true;S.set.vol=S.set.vol||{amb:.4,mus:.3,sfx:.6};if(!S.seed)S.seed=1+Math.floor(Math.random()*2147483645);if(!S.wseed)S.wseed=1+Math.floor(Math.random()*9999);if(!S.tut)S.tut={step:1};if(![1,2,4].includes(S.speed))S.speed=1;for(const v of S.fleet)if(!V[v.type])v.type='pickup';ensureTiles()}
+let worldZoom=1,worldX=0,worldY=0;
+function applyWorldCamera(){const n=document.querySelector('#living-world .townbox');if(n)n.style.transform='translate('+worldX+'px,'+worldY+'px) scale('+worldZoom+')'}
+let drag=null;
+document.addEventListener('pointerdown',e=>{if(e.target.closest('#living-world')&&!e.target.closest('[data-a]')){drag={x:e.clientX,y:e.clientY,ox:worldX,oy:worldY};e.target.setPointerCapture?.(e.pointerId)}});
+document.addEventListener('pointermove',e=>{if(drag){worldX=Math.max(-600,Math.min(600,drag.ox+e.clientX-drag.x));worldY=Math.max(-400,Math.min(400,drag.oy+e.clientY-drag.y));applyWorldCamera()}});
+for(const event of ['pointerup','pointercancel'])document.addEventListener(event,()=>{drag=null});
+document.addEventListener('wheel',e=>{if(e.target.closest('#living-world')){e.preventDefault();worldZoom=Math.max(.8,Math.min(2.5,worldZoom*Math.exp(-e.deltaY*.001)));applyWorldCamera()}},{passive:false});
+// Optional Supabase Auth. No passwords or service-role keys are stored locally.
+const AUTH_CONFIG=window.JURAGAN_AUTH||{};
+let account=null;
+function showAccount(){
+ let gate=document.getElementById('account-gate');if(gate)gate.remove();
+ gate=document.createElement('div');gate.id='account-gate';gate.innerHTML='<section><h1>Juragan Indonesia</h1><p>Bangun kerajaan bisnismu.</p><form><label>Email<input type="email" name="email" required autocomplete="email"></label><label>Password<input type="password" name="password" minlength="8" required autocomplete="current-password"></label><button class="btn pri" type="submit" value="login">Masuk</button><button class="btn" type="submit" value="register">Daftar</button></form><p role="status"></p><button class="btn" data-guest>Main sebagai tamu / kembali</button></section>';document.body.append(gate);
+ const status=gate.querySelector('[role=status]');
+ if(!AUTH_CONFIG.url||!AUTH_CONFIG.anonKey)status.textContent='Login online belum dikonfigurasi. Mode tamu tersedia.';
+ if(account){status.textContent='Masuk sebagai '+account.email;const out=document.createElement('button');out.className='btn';out.textContent='Keluar';out.onclick=()=>{save();location.reload()};gate.querySelector('section').append(out)}
+ gate.querySelector('[data-guest]').onclick=()=>gate.remove();
+ gate.querySelector('form').onsubmit=async e=>{
+  e.preventDefault();if(account){status.textContent='Keluar terlebih dahulu untuk mengganti akun.';return}
+  if(!AUTH_CONFIG.url||!AUTH_CONFIG.anonKey){status.textContent='Administrator perlu mengatur Supabase Auth.';return}
+  const f=new FormData(e.target),signup=e.submitter?.value==='register';status.textContent='Memproses...';
+  try{const res=await fetch(AUTH_CONFIG.url.replace(/\/$/,'')+'/auth/v1/'+(signup?'signup':'token?grant_type=password'),{method:'POST',headers:{apikey:AUTH_CONFIG.anonKey,'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})});const data=await res.json();if(!res.ok)throw Error(data.msg||data.message||'Autentikasi gagal');
+  if(!data.access_token||!data.user){status.textContent='Periksa email untuk konfirmasi akun, lalu masuk.';return}
+  save();account={id:data.user.id,email:data.user.email};KEY='juragan-indonesia-v3:'+account.id;CL.db=null;CL.unsub?.();U.modal=null;U.view='home';start({});gate.remove();
+  }catch(err){status.textContent=err.message}
+ };
+}
 function start(d){
  let st=d&&d.v===VER?d:null,fromHot=!!st;
  if(!st){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.v===VER)st=p}}catch(e){}}
@@ -927,9 +967,10 @@ function start(d){
  migrate();
  $('#logo').src=IMG.logo_mark[0];$('#hills').src=IMG.hdr[0];
  try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}
- render();loop();
+ render();loop();applyWorldCamera();
  if(!fromHot)offerOffline();else S.lastTs=Date.now();
- setTimeout(cloudInit,50);
+ if(!account)setTimeout(cloudInit,50);
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+if(!window.claude)showAccount();
 }
