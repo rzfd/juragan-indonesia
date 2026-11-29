@@ -34,10 +34,12 @@ dist/index.html      hasil build (yang dipublish)
 Butuh Python 3 (Pillow, NumPy, SciPy) dan Node 18+.
 
 ```bash
-pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt  # pip sistem biasanya PEP 668
 npm install
 npm run build        # build/pack.js lalu dist/index.html
 ```
+
+Di lingkungan tanpa pembatasan PEP 668, `pip install -r requirements.txt` biasa juga cukup. Status fase pengembangan ada di `docs/IMPLEMENTATION-STATUS.md`.
 
 `tools/cut_sprites.py` hanya perlu dijalankan ulang kalau potongan sprite diubah. Hasilnya sudah ada di `assets/sprites/`.
 

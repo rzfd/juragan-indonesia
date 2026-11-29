@@ -1,0 +1,38 @@
+# ASSET MANIFEST
+
+Audit fase 0. Inventaris aset nyata di repo + cara pemakaiannya. Tidak ada klaim "HD baru" untuk upscale; semua dimensi adalah aslinya.
+
+## Aset terpakai (dipakai `tools/build_assets.py` → `build/pack.js`, 51 kunci)
+
+| Grup | Sumber | Kunci PACK | Pemakaian |
+|---|---|---|---|
+| Sprite bangunan (potongan `master_visual_02.png`, RGBA) | `assets/sprites/` | `resto`, `mini`, `karaoke`, `sapi`, `pabrik`, `gudang`, `kos`, `lahan`, `gerobak`, `bianglala`, `kios` | dunia kota, katalog bangun, ikon UI |
+| Sprite alam & prop | `assets/sprites/` | `pohon1/2/3`, `kelapa`, `lampu`, `payung` | dekorasi kota seeded |
+| Kendaraan & orang | `assets/sprites/` | `truck`, `angkot`, `motor`, `koki`, `bos`, `staf`, `opbiru`, `ophijau`, `petani`, `kurir` | aktor kota, avatar SDM, bar bawah |
+| Render HD peternakan | `assets/raw/patch_v02/buildings/peternakan_ayam_hd.png` | `ternak` (420 px) | bisnis peternakan |
+| Render HD warung | `assets/raw/pack/individual_hd/warung_varian_{01,02}_original.png` | `kopi`, `warung` (420 px) | warung kopi & warung nasi |
+| Avatar patch v0.2 (persegi, 90q) | `assets/raw/patch_v02/avatars/` | `av_bos`, `av_koki`, `av_kurir_motor`, `av_operator_biru`, `av_operator_hijau`, `av_petani`, `av_staf` | wajah karyawan/kandidat |
+| SVG patch v0.2 | `assets/raw/patch_v02/{branding,events,icons,maps}/` | `logo_mark`, `ramadan_banner`, `bahan_ayam/beras/minyak/pakan/telur/tepung`, `medal_bronze/gold/silver`, `trophy`, `peta_rute_base`, `peta_wilayah` | logo, event, ikon bahan, peta |
+| Fallback kode | `src/art.js` (`ART`) | semua kunci via `IMG` bila PACK kosong | ilustrasi vektor cadangan |
+
+Alias runtime (`tools/build.py`): `pabrikB→pabrik`, `scTernak→ternak`, `scGudang→gudang`, `scResto→resto`, `frResto→resto`, `chef→koki`, `daging→bahan_ayam`, `bumbu→bahan_tepung`, `avatar→av_bos`, `detail→resto`.
+
+## Aset mentah belum terpakai di runtime
+
+- `assets/sprites/hotel.png` (ada di folder, tidak masuk `spr` build_assets) — kandidat `kos/hotel` bila visual hotel dipakai.
+- `assets/raw/individual_hd/` lainnya dan `assets/raw/pack/references/master_visual_02.png` (atlas master 2,7 MB) — sumber potongan, bukan runtime.
+- `assets/raw/patch_v02/manifest.csv` mencatat status tiap patch (crop atlas / render / SVG).
+
+## Sintetis (tanpa file)
+
+- Audio: ambient kota, musik, SFX dibuat via WebAudio saat runtime (tanpa file musik eksternal) — aman lisensi.
+- Dunia kota: SVG dibangun kode (jalan, rumput, hujan, tint malam) + sprite bitmap di atasnya.
+
+## Aset hilang / blocker visual
+
+- `docs/design/references/master-gameplay.png` (referensi visual yang disetujui spec) **tidak ada di repo**. Lihat KNOWN-ISSUES #1. Referensi desain yang tersedia: `docs/design/LIVING-WORLD-3.0.md` (deskripsi komposisi + palet) dan atlas master di atas.
+
+## Catatan fase berikutnya
+
+- PixiJS (fase 2) akan butuh atlas dari sprite yang sama (`assets/sprites/*.png`, maks 300 px, potongan transparan) — jangan upscale lalu klaim HD.
+- Ikon bahan baku SVG patch cocok untuk atlas UI; ukuran asli tercatat di `build/pack.js` (data URI + width/height).
