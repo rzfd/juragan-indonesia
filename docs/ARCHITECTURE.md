@@ -90,7 +90,7 @@ src/app/clock.ts (murni) ──────┴─→ src/app/main.ts (perekat: S
 
 - **HUD resmi palet v3**: avatar (sprite `bos` dari atlas), nama, Lv + bar XP, kas, energi, hari/jam, cuaca + suhu (`tempAt` rumus legacy), lonceng notifikasi (badge = `alertsOf` versi murni `alerts()` game.js, termasuk misi siap klaim dari `claimableOf`), gear pengaturan (audio/reset). Semua nilai asli dari save fixture — `rp(658.351.013)`, suhu 33°C→22°C saat hujan.
 - **Rail kiri collapse** (dunia/bisnis/produksi/logistik/sdm/keuangan/riset/misi/event) → panel kanan kontekstual; **bar bawah** Bangun (katalog + harga `openCost`)/Kelola/Upgrade/Pindah (mode pindah/rotasi/jual nyata — fase 5)/Logistik/Laporan + jeda/1x/2x/4x + audio + fullscreen.
-- **Jam dunia `src/app/clock.ts`**: kadens legacy (1 jam game per detik nyata @1x, diskrit per jam, rollover hari); tombol kecepatan mengalikan dt aktor DAN jam; jeda membekukan keduanya (hujan/awan tetap beranimasi — visual, seperti legacy). Ekonomi jam-nyara menyusul fase 5; fase 4 jujur menampilkan nilai save + dunia yang bereaksi terhadap jam/cuaca.
+- **Jam dunia `src/app/clock.ts`**: kadens legacy (1 jam game per detik nyata @1x, diskrit per jam, rollover hari); tombol kecepatan mengalikan dt aktor DAN jam; jeda membekukan keduanya (hujan/awan tetap beranimasi — visual, seperti legacy). Sejak fase 5 subsistem 3, tiap ganti jam juga menjalankan ekonomi murni `src/ts/economy.ts` (kas/permintaan/stok/produksi berjalan NYATA; state.day/hour maju mengikuti jam dunia).
 - **Minimap**: SVG dengan koordinat dunia yang sama (900×640) → persegi kamera = `viewport.getVisibleBounds()` langsung (event `moved`, bukan per frame); klik = animasi kamera + seleksi petak milik pemain.
 - **Panel kontekstual**: konten dibangun ulang HANYA saat event (buka seksi/ganti tab/seleksi); angka hidup (`#selops`, `#live-deliv`) diperbarui 2 Hz. Sprite potong dari atlas via background-position (tanpa canvas).
 - **Konstanta salinan** (`RANKS`, `V`, `RES`, `A`, `RECIPE` nama, `ROLESPR`, `MAIN/DAILY/ACH`) disalin EKSAK dari game.js dengan komentar sumber — pola fase 2/3 (legacy tetap otoritatif); unifikasi menyusul bersama migrasi subsistem (fase 5/7). Modul baru TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/hud.test.js` E1).
@@ -131,7 +131,32 @@ src/app/persist.ts ── loadSave() (save pemain VER 3 bila ada, else fixture d
 - **Rumus satu sumber**: semua biaya/energi/guard disalin EKSAK dari legacy ke modul murni (`build.ts`, `manage.ts`, `move.ts`) dengan komentar baris sumber; UI v3 tidak punya rumus sendiri. Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh di test).
 - **Pembukuan jujur**: upgrade/upgrade aset = `capex` (investasi `inv` bertambah, `worth` ikut); promosi/beli porsi = `exp` kategori `Pemasaran`/`Bahan Baku` + slot `today.biz[id]` (padanan `bs()` legacy) — keduanya tidak pernah tertukar (test M10). Jual bisnis = `cash += inv×.5` LANGSUNG tanpa menyentuh buku harian (persis sellbiz legacy); pindah/rotasi = nol biaya.
 - **Perilaku klik = legacy**: klik petak terisi saat memilih = tolakan petak tujuan (bukan pilih ulang — v2.js 214); klik bangunan yang sama = batal pilih; rotasi tanpa pesan (diam seperti legacy); jual = konfirmasi dulu, batal gratis; mode tetap aktif setelah aksi.
-- Modul fase 5 TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/build.test.js` + `tests/manage.test.js` + `tests/move.test.js` E1) → `dist/index.html` byte-identik.
+- Modul fase 5 TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/build.test.js` + `tests/manage.test.js` + `tests/move.test.js` + `tests/economy.test.js` E1) → `dist/index.html` byte-identik.
+
+## Ekonomi per jam v3 (fase 5, subsistem 3)
+
+```
+src/ts/economy.ts (murni) ──→ src/app/main.ts ticker: event clock 'hour'/'day'
+  simHour (game.js 143):      → simHour(state) — jam yang baru selesai;
+  shop demandHour→kas/stok/     state.day/hour MAJU mengikuti jam dunia
+  rep; ternak/farm/pabrik       (lockstep dgn clock, keduanya +1/event);
+  produksi; jual surplus        event 'day' → endDay di dalam simHour
+  21:00; autoBumbu; logistics   (tutup buku) LALU persister.save — stempel
+  (fleet kondisi≥20, hujan,     saved={d,h} = jam dunia SUNGGUHAN
+  logCost, autobuy supplier);   (KNOWN-ISSUES #29 selesai)
+  stamina; promosi mundur;
+  energi +2; riset per jam;   hook uji __W3.debug: simHours(n) (rollover
+  endDay (201): gaji, sewa &   menyimpan persis wiring), loadState (padanan
+  ops, armada+mogok, bunga,    __T.set S legacy), setHour/setDay sinkron
+  royalti, drift ekonomi+eh,   state DAN clock (state = sumber simulasi)
+  rival, fx, randomEvent,
+  berita musiman/cuaca, genCands — RNG = LCG seeded S.seed (deterministik)
+```
+
+- **Bukti salinan-EXAK, bukan klaim**: `tests/economy.test.js` menjalankan simHour legacy ASLI (jsdom, `dist/index.html`, hook `window.__T` — pola balance test) dan modul TS pada state masukan yang sama, membandingkan JSON kanonik SETIAP JAM — 48 jam fixture asli + 72 jam jalur-tambahan (promosi/autobuy/surplus/armada/routeOpt/riset/franchise/fx/Harbolnas) identik byte-per-byte; paritas browser≡node diuji lagi di `tests/world-browser.test.js` W51 (fixture+48 jam, hasil localStorage ≡ modul esbuild di node).
+- **Angka berjalan** (bukan nilai save beku): kartu ringkasan (kepala `#sumnet` 2 Hz + isi per jam saat terbuka), seksi Keuangan (`#fin-cash/inc/exp/net`), tab Keuangan bangunan (`#bk-*`), laba harian per baris Bisnis (`[data-biznet]`), gudang Produksi/Logistik (`#prod-*`/`#log-*`) — semua node bertarget via `panel.updateLive`, tanpa rebuild DOM.
+- **Semantik jeda diperluas**: jeda = aktor + jam + EKONOMI diam bersama (legacy `S.run` tetap tak dipakai jalur v3 — clock adalah metronom). `endDay` legacy memanggil `save()`; jalur v3 memindahkannya ke pemanggil (kebijakan persist fase 5: fixture demo tidak pernah menimpa save pemain) — modul tetap murni tanpa DOM.
+- **Catatan jujur**: tab tersembunyi membekukan ekonomi v3 (jam berjalan di rAF — desain fase 4 anti-lompatan), sedangkan legacy `setTimeout` tetap berjalan di tab tersembunyi; rekonsiliasi waktu pergi menyusul bersama idle/offline report (KNOWN-ISSUES #34).
 
 ## Target arsitektur (spec, fase 5+)
 

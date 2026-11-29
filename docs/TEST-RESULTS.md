@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 2 lanjutan — pindah/rotasi/jual: test:move + 17 cek browser baru). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (1) — ekonomi per jam: test:economy 12 cek paritas salinan-EXAK + 8 cek browser baru W50–W56; akar masalah flake save.test.js ditemukan & diperbaiki). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 2 lanjutan — pindah/rotasi/ju
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + **`test:move`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + **`test:economy`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -58,7 +58,24 @@ Pindah/rotasi/jual murni (`src/ts/move.ts`) dibundel esbuild in-memory; **setiap
 - **V7 urutan nyata** (1): pindah→rotasi→jual beruntun — kas hanya bergerak saat jual (+132 jt), tile/flip/bisnis konsisten.
 - **E1 penjaga arsitektur** (1): `moveItem/rotateItem/sellBiz/moveReason/MOVE_TEXT/createMoveMode` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:world:browser — PASS (78 baris check: W1–W49; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:economy — PASS (fase 5 subsistem 3, 12 cek, masuk rantai `npm test`)
+
+Ekonomi per jam murni (`src/ts/economy.ts`) dibuktikan sebagai **salinan EKSAK `simHour`/`endDay` legacy, bukan klaim**: test menjalankan simHour legacy ASLI via jsdom (`dist/index.html`, hook `window.__T` — pola balance test) berdampingan dengan modul TS atas state masukan yang sama, lalu membandingkan JSON kanonik SETIAP JAM:
+
+- **E1a paritas fixture asli** (1): 48 jam dari fixture (hari 62 — hujan & musim menyentuh jalur) **identik byte-per-byte** [akhir: hari 64 jam 0, kas 678 jt].
+- **E1b paritas jalur-tambahan** (1): 72 jam atas state yang diperluas (promosi berjalan, stok < target×0,3 → autobuy supplier, surplus daging jam 21, armada local hidup, `routeOpt`, riset berjalan, franchise royalti, fx fest+bumbu, hari dipin 89 → melintasi mulai+selesai Harbolnas) **identik byte-per-byte** [akhir: hari 92 jam 0, kas 695 jt].
+- **E2a konstanta legacy** (1): `RECIPE` ag/ng, `SEASONS` 5 musim, `cyc` Harbolnas 90..92.
+- **E2b jam 0 semua bisnis tutup** (1): simHour jam 0 tanpa penjualan; kopi buka jam 7 → pelanggan terlayani.
+- **E2c kas ≡ buku harian tiap jam** (1): invarian yang sama dengan `tests/balance.test.js`, 48 jam tanpa selisih, stok tak negatif.
+- **E2d tutup buku 24 jam** (1): hari 62→63, `hist` memuat hari 62 dengan beban Gaji+Sewa, `today` baru kosong, `rp` +60+15×bisnis.
+- **E2e energi & promosi per jam** (1): energi +2/jam (dibatasi 120) & promosi mundur per jam (3 jam → 0).
+- **E2f riset berjalan per jam** (1): `left` 2 → selesai jam ke-2, `res.eff` naik + berita.
+- **E2g buyBumbu** (1): manual ditolak tanpa mutasi saat kas kurang; auto selalu jalan (legacy memang tanpa cek dana).
+- **E2h determinisme** (1): dua run 48 jam dari fixture identik (RNG LCG seeded `S.seed` — padanan `rand()` v2.js 3).
+- **E2i musim dua arah** (1): pass B melintasi mulai+selesai Harbolnas (berita musiman muncul di kedua sisi).
+- **E3 penjaga arsitektur** (1): `simHour/endDay/logistics/rand/genCands` tidak bocor ke `build/ts-bundle.js` legacy.
+
+## test:world:browser — PASS (86 baris check: W1–W56; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -101,6 +118,20 @@ Fase 5 subsistem 2 lanjutan menambah (semua PASS, dua run berturut-turut; melanj
 - **W48 jual**: chip Jual → klik gudang → **aset ditolak jujur** `'Aset properti tidak bisa dijual dari sini.'` tanpa biaya; klik resto → **kartu konfirmasi** `'Jual Resto Ayam Sukamaju?' · 'Kamu menerima Rp 198.000.000' · 'Karyawannya akan jadi belum ditugaskan.'`; Batal → gratis (bisnis tetap 7, tulisan save tetap 13, tanpa berita); konfirmasi → kas **+198 jt → `Rp 567.248.813`**, bisnis 7→6, **3 karyawan x7/x8/x9 lepas** (x10 tetap di kopi), berita teratas `'Resto Ayam Sukamaju telah dijual.'` (29+1+1=31), entitas 5→4 + minimap 4 titik tanpa x1, `sceneCheck().equal=true`, mode tetap aktif, tulisan save 14.
 - **W49 keluar mode**: Escape → mode mati; localStorage final: gudang (5,5), resto hilang (bukan milik lagi), tulisan save 14.
 - Catatan flake jujur: satu run pertama gagal 1 cek timing blok W1–W19 saat mesin baru keluar `vite build` (kelas headless-rAF KNOWN-ISSUES #28); tiga run berikutnya hijau penuh 78/78 — disiplin dua-run-berturut tetap terpenuhi.
+
+Fase 5 subsistem 3 menambah (semua PASS, dua run berturut-turut 86/86; blok angka-eksak W14–W49 kini berjalan di atas jam dunia DIBEKUKAN + state fixture murni via `loadState` karena ekonomi kini hidup — tombol kecepatan pindah ke blok ekonomi W55):
+
+- **W50 boot fixture segar**: origin=local, hari 62, k jam dunia berjalan sebelum freeze (jam tertutup, kas tetap 658 jt).
+- **W51 paritas browser≡node**: fixture+48 jam di browser (localStorage) ≡ modul esbuild di node, **identik JSON** (hari 64 jam 0, rollover 2, kas 678 jt).
+- **W52 stempel save jam-nyata**: `saved {d:64, h:0}` ≡ clock hari 64 00:00 (tulisan save 2) — KNOWN-ISSUES #29 diverifikasi selesai.
+- **W53a jam dunia menggerakkan ekonomi**: +2 jam → `today.inc` 0 → 4.571.839 (kas 678 → 680 jt).
+- **W53b angka berjalan HUD/panel**: kas `Rp 678.202.754` → `Rp 679.678.891` · pendapatan panel Keuangan `"Rp 0"` → `"Rp 4,6 jt"`.
+- **W53c kartu ringkasan hidup**: laba kepala `"Rp 0"` → `"Rp 1,5 jt"` + isi mengikuti.
+- **W54 jeda membekukan ekonomi**: kas/inc/jam beku (681 jt, inc 6.459.759 → 6.459.759) — aktor+jam+ekonomi diam bersama (semantik fase 4 diperluas).
+- **W55a 4x**: jam +5 dalam 1,2 dtk (≥4) — ekonomi ikut 4x (`today.inc` 18 jt).
+- **W55b jeda**: jam beku (0→0, `paused=true`).
+- **W55c 1x kembali berjalan** (+1 jam).
+- **W56 tanpa error halaman/konsol sepanjang suite** (termasuk ekonomi hidup).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -156,6 +187,8 @@ Fixture `tests/fixtures/save-v3.json` (Hari 62, Lv 31, 6 bisnis, 12 karyawan, v:
 - PASS — tidak ada error JS pada kedua skenario.
 
 Catatan: butuh `url:'http://localhost/'` di JSDOM karena `localStorage` jsdom tidak aktif dari origin `about:blank` (game sendiri selalu try/catch untuk itu, jadi smoke/balance tidak pernah tersentuh).
+
+Pembaruan fase 5 subsistem 3 — **akar masalah flake pra-existing ditemukan & diperbaiki** (KNOWN-ISSUES #19; diagnosis lama "timer 500 ms" SALAH): fixture parsal test menghapus field `komp`, padahal `migrate()` legacy tidak menormalkannya dan `randomEvent` menulis `S.komp[c]` tanpa guard → seed acak (dari `Math.random` di migrate) membuat ~6% run melempar `Cannot read properties of undefined (reading '<kota>')`. Dibuktikan scan 300 seed acak: 18 crash (termasuk `'sukamaju'`, `'gladong'`; pesan historis `'bandung'` fase 2 persis pola itu). Perbaikan: berhenti menghapus `komp` dari fixture parsal (bukan bagian kontrak migrate; save pemain asli selalu punya `komp` dari `newGame`) — **0/15 gagal setelah perbaikan**, `routeOpt` aman (`undefined>0` → false).
 
 ## test:world — PASS (baru, fase 2: model dunia + paritas legacy; 20 cek)
 
