@@ -428,7 +428,7 @@ function p01(){
  const D=S.today,Y=S.hist[S.hist.length-1],net=D.inc-D.exp,se=seasonAt(S.day);
  const hf=Math.max(1,S.hour)/24,yn=Y?(Y.inc-Y.exp)*hf:0;
  return`<section class="card pn">${ph(1,'Beranda (Dashboard)')}${statsRow()}
- <div class="p01b"><div class="town"><div id="townslot" class="townslot"></div><div class="tag">${esc(CITY[homeHub()].n)} ${se?`<span class="pill or">${se.n}</span>`:''}</div>${weatherCard()}<button class="btn sm townbtn" data-a="tool" data-v="view">Buka kota ›</button></div>
+ <div class="p01b"><div class="town"><div id="townslot" class="townslot"></div><div class="tag">${esc(CITY[homeHub()].n)} ${se?`<span class="pill or">${se.n}</span>`:''}</div>${weatherCard()}<div class="townbtn w3entry"><button class="btn sm" data-a="tool" data-v="view">Bangun kota</button><button class="btn pri sm" data-3d-open>Jelajah 3D ›</button></div></div>
  <div class="sumc"><div class="hd" style="margin:0 0 2px"><b>Ringkasan Hari Ini</b><span class="pill gr">${clock()}</span></div>
  <div class="r">${ICO_IN}<span>Pendapatan</span><b class="gn">${rp(D.inc)}</b></div>
  <div class="r">${ICO_OUT}<span>Pengeluaran</span><b class="rd">${rp(D.exp)}</b></div>
