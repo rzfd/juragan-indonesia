@@ -7,7 +7,7 @@
 // sama; tint bisa digambar ulang saat jam berubah (fajar→malam gradual).
 // Jalur legacy dist/index.html TIDAK disentuh.
 import { Container, FillGradient, Graphics, Sprite, type Spritesheet } from 'pixi.js';
-import { SCENERY, TH, TW, cliffPolygons, tpos, type CitySceneModel } from '../../ts/world';
+import { SCENERY, TH, TW, cliffPolygons, tpos, type CitySceneModel, type SceneSprite } from '../../ts/world';
 
 /** Bidang dunia — sama dengan viewBox SVG legacy (900×640). */
 export const WORLD_W = 900;
@@ -42,6 +42,16 @@ export interface CityStage {
   setTint(opacity: number, color: string): void;
   /** Lapisan atas (zIndex 10): hujan/kawan animasi dari ambience.ts. */
   overlay: Container;
+  /**
+   * Fase 5 — tambah entitas hasil konstruksi TANPA rebuild scene: buang
+   * dekorasi (pohon/lampu) di petak itu, lalu sisipkan sprite ter-sort
+   * (aturan sama createSpriteLayer) + mulai animasi konstruksi.
+   */
+  placeEntity(s: SceneSprite): void;
+  /** Majukan animasi konstruksi dari SATU ticker animasi (dt detik). */
+  stepSpawn(dt: number): void;
+  /** Animasi konstruksi sedang berjalan? (hook uji). */
+  readonly spawning: boolean;
 }
 
 /** Bangun stage kota dari model scene + atlas tekstur. */
@@ -63,11 +73,18 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     overlay,
   );
 
+  // animasi konstruksi (fase 5): bangunan baru "tumbuh" dari tanah —
+  // digerakkan stepSpawn(dt) dari SATU ticker, durasi 0.45 s, ease-out.
+  const SPAWN_DUR = 0.45;
+  interface SpawnAnim { sp: Sprite; targetScaleY: number; t: number }
+  const spawnAnims: SpawnAnim[] = [];
+
   return {
     root,
     spriteLayer: sprites.layer,
-    trees: sprites.trees,
+    get trees() { return sprites.trees; },
     overlay,
+    get spawning() { return spawnAnims.length > 0; },
     select(tile) {
       selection.clear();
       if (tile) {
@@ -78,6 +95,39 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     setTint(opacity, color) {
       tint.clear();
       if (opacity > 0) tint.rect(0, 0, WORLD_W, WORLD_H).fill({ color, alpha: opacity });
+    },
+    placeEntity(s) {
+      // buang dekorasi seeded di petak itu (padanan redraw legacy:
+      // petak terokupansi tidak lagi menumbuhkan pohon/lampu).
+      const key = s.tile!.i + ',' + s.tile!.j;
+      const old = sprites.decorByTile.get(key);
+      if (old) {
+        sprites.layer.removeChild(old);
+        old.destroy();
+        sprites.trees = sprites.trees.filter(t => t.sp !== old);
+        sprites.decorByTile.delete(key);
+      }
+      const sp = makeSprite(s, sheet);
+      sprites.layer.addChild(sp);
+      // animasi konstruksi: naik dari tanah + fade-in (jangkar bawah tetap).
+      sp.alpha = 0.3;
+      sp.scale.y *= 0.55;
+      spawnAnims.push({ sp, targetScaleY: sp.scale.y / 0.55, t: 0 });
+    },
+    stepSpawn(dt) {
+      for (let k = spawnAnims.length - 1; k >= 0; k--) {
+        const a = spawnAnims[k];
+        a.t += dt;
+        const x = Math.min(1, a.t / SPAWN_DUR);
+        const e = 1 - Math.pow(1 - x, 3); // ease-out kubik: cepat lalu halus
+        a.sp.scale.y = a.targetScaleY * (0.55 + 0.45 * e);
+        a.sp.alpha = 0.3 + 0.7 * e;
+        if (x >= 1) {
+          a.sp.scale.y = a.targetScaleY;
+          a.sp.alpha = 1;
+          spawnAnims.splice(k, 1);
+        }
+      }
     },
   };
 }
@@ -133,26 +183,43 @@ function createSelectionLayer(): Graphics {
 }
 
 /* ---------- sprite entitas & dekorasi, depth-sort i+j ---------- */
-function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): { layer: Container; trees: TreeRef[] } {
+
+/** Buat satu sprite dari model (aturan sama untuk scene awal & konstruksi baru). */
+function makeSprite(s: SceneSprite, sheet: Spritesheet): Sprite {
+  const tex = sheet.textures[s.key];
+  if (!tex) throw new Error('Atlas tidak punya frame "' + s.key + '" — jalankan tools/build_atlas.py');
+  const sp = new Sprite(tex);
+  sp.anchor.set(0.5, 1);
+  sp.width = s.w;
+  sp.height = s.w * (tex.height / tex.width);
+  sp.position.set(s.x, s.y);
+  sp.zIndex = Math.round(s.z * 1000); // z langkah 0.1 → zIndex 100
+  if (s.flip) sp.scale.x *= -1;
+  if (s.kind === 'biz') sp.cursor = 'pointer';
+  return sp;
+}
+
+interface SpriteLayer {
+  layer: Container;
+  trees: TreeRef[];
+  /** Dekorasi per petak (fase 5) — dibuang saat petak dibangun. */
+  decorByTile: Map<string, Sprite>;
+}
+
+function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLayer {
   const layer = new Container();
   layer.sortableChildren = true;
   layer.zIndex = 0;
   const trees: TreeRef[] = [];
+  const decorByTile = new Map<string, Sprite>();
   for (const s of scene.sprites) {
-    const tex = sheet.textures[s.key];
-    if (!tex) throw new Error('Atlas tidak punya frame "' + s.key + '" — jalankan tools/build_atlas.py');
-    const sp = new Sprite(tex);
-    sp.anchor.set(0.5, 1);
-    sp.width = s.w;
-    sp.height = s.w * (tex.height / tex.width);
-    sp.position.set(s.x, s.y);
-    sp.zIndex = Math.round(s.z * 1000); // z langkah 0.1 → zIndex 100
-    if (s.flip) sp.scale.x *= -1;
-    if (s.kind === 'biz') sp.cursor = 'pointer';
+    const sp = makeSprite(s, sheet);
     layer.addChild(sp);
     if (s.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
+    if ((s.kind === 'pohon' || s.kind === 'lampu') && s.tile)
+      decorByTile.set(s.tile.i + ',' + s.tile.j, sp);
   }
-  return { layer, trees };
+  return { layer, trees, decorByTile };
 }
 
 /* ---------- overlay pencahayaan (tint redrawable; hujan = ambience.ts) ---------- */

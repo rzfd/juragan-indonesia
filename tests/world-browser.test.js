@@ -397,6 +397,195 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     '] · dunia tengah beda [' + px.world + ']',
     isCream(px.hud) && isCream(px.rail) && (diff(px.world, px.hud) > 14 || !isCream(px.world)));
 
+  /* ---------- fase 5 — subsistem 1: mode bangun (konstruksi) ---------- */
+
+  // Kamera ke posisi deterministik dulu (suite fase 4 meninggalkan zoom
+  // di batas clamp — petak uji harus di dalam layar berapa pun zoomnya).
+  await page.click('#reset');
+  await page.waitForTimeout(400);
+
+  // W28 tombol Bangun: masuk mode (grid bantuai HANYA saat mode), katalog
+  // 11 tipe kini klik-able dan memakai urutan BUILDABLE legacy.
+  await page.click('#bbar [data-bb="build"]');
+  await page.waitForTimeout(250);
+  const bm0 = await page.evaluate(() => ({
+    b: window.__W3.build(),
+    rows: document.querySelectorAll('#ctxbody [data-build]').length,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W28 Bangun → mode aktif + grid menyala (katalog ' + bm0.rows + ' tipe klik-able)',
+    bm0.b.active === true && bm0.b.grid === true && bm0.b.type === null
+    && bm0.rows === 11 && bm0.text.includes('Rp 66,0 jt') && bm0.text.includes('bebas biaya'));
+
+  // W29 pilih Warung Nasi → ghost mengikuti pointer; petak (0,0) hijau.
+  await page.click('#ctxbody [data-build="warung"]');
+  const t00 = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(450, 150); // tengah petak (0,0)
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.move(t00.x, t00.y);
+  await page.waitForTimeout(200);
+  const bm1 = await page.evaluate(() => window.__W3.build());
+  check('W29 ghost warung mengikuti hover: petak (0,0) valid hijau',
+    bm1.type === 'warung' && bm1.hover && bm1.hover.i === 0 && bm1.hover.j === 0 && bm1.hoverOk === true,
+    JSON.stringify(bm1));
+
+  // petak jalan → merah (validasi jalan, bukan cuma terisi).
+  const roadPt = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const w = window.__W3.toScreen(650, 250); // tengah petak (4,0) tpos → kolom jalan i=4
+    return { x: r.left + w.x, y: r.top + w.y };
+  });
+  await page.mouse.move(roadPt.x, roadPt.y);
+  await page.waitForTimeout(200);
+  const bmRoad = await page.evaluate(() => window.__W3.build());
+  check('W30 hover petak jalan (4,0) → merah (hoverOk=false)',
+    bmRoad.hover && bmRoad.hover.i === 4 && bmRoad.hover.j === 0 && bmRoad.hoverOk === false,
+    JSON.stringify(bmRoad.hover) + ' ok=' + bmRoad.hoverOk);
+
+  // W31 klik petak valid → kartu KONFIRMASI dengan angka legacy
+  // (Rp 33 jt = openCost warung × rent 1.1; kas setelah Rp 625.351.013).
+  await page.mouse.click(t00.x, t00.y);
+  await page.waitForTimeout(250);
+  const conf = await page.evaluate(() => ({
+    b: window.__W3.build(),
+    text: document.getElementById('ctxbody').textContent,
+    hasConfirm: !!document.getElementById('buildconfirm'),
+    hasCancel: !!document.getElementById('buildcancel'),
+  }));
+  check('W31 klik petak → konfirmasi: ' + (conf.text.match(/Rp [0-9,.]+ ?[jtM]?/g) || []).slice(0, 3).join(' · '),
+    conf.b.pending && conf.b.pending.type === 'warung' && conf.b.pending.i === 0 && conf.b.pending.j === 0
+    && conf.hasConfirm && conf.hasCancel
+    && conf.text.includes('Konfirmasi bangun') && conf.text.includes('Rp 33,0 jt')
+    && conf.text.includes('Rp 625.351.013') && conf.text.includes('petak (1,1)'),
+    conf.text.slice(0, 90).replace(/\s+/g, ' '));
+
+  // W32 batal = GRATIS: state tak tersentuh (pembatalan bebas biaya).
+  const beforeCancel = await page.evaluate(() => window.__W3.snap());
+  await page.click('#buildcancel');
+  await page.waitForTimeout(200);
+  const afterCancel = await page.evaluate(() => ({
+    b: window.__W3.build(), snap: window.__W3.snap(),
+  }));
+  check('W32 batal gratis: tanpa charge (kas ' + afterCancel.snap.cash + ', energi ' + afterCancel.snap.energy + ')',
+    afterCancel.b.pending === null && afterCancel.b.active === true   // mode tetap, target dilepas
+    && afterCancel.snap.cash === beforeCancel.cash && afterCancel.snap.energy === beforeCancel.energy
+    && afterCancel.snap.biz === beforeCancel.biz);
+
+  // W33 konfirmasi nyata: charge atomik + sprite baru + animasi konstruksi
+  // + seleksi + minimap, TANPA rebuild scene penuh.
+  await page.mouse.click(t00.x, t00.y);
+  await page.waitForTimeout(200);
+  await page.click('#buildconfirm');
+  const built = await page.evaluate(() => ({
+    b: window.__W3.build(),
+    snap: window.__W3.snap(),
+    sel: (window.__W3.selected() || {}).id,
+    ents: window.__W3.scene.entities.length,
+    atTile: (window.__W3.scene.entities.find(e => e.tile && e.tile.i === 0 && e.tile.j === 0) || {}).id,
+    name: (document.getElementById('selname') || {}).textContent,
+    hudCash: (document.getElementById('hudcash') || {}).textContent,
+    dots: document.querySelectorAll('#mmap .mdot').length,
+    count: (document.getElementById('count') || {}).textContent,
+  }));
+  await page.waitForTimeout(750); // animasi konstruksi 0.45 s selesai
+  const settled = await page.evaluate(() => window.__W3.build());
+  check('W33a charge atomik: kas −33 jt → ' + built.hudCash + ', energi ' + built.snap.energy +
+    ', bisnis ke-' + built.snap.biz,
+    Math.abs(built.snap.cash - (658351012.92 - 33e6)) < 1
+    && built.snap.energy === 100 && built.snap.biz === 7 && built.snap.uid === 267
+    && built.hudCash === 'Rp 625.351.013'
+    && built.snap.news0 === 'Warung Nasi baru dibangun di Kota Sukamaju!');
+  check('W33b bangunan tampil & TERPILIH tanpa rebuild: entitas di (0,0) id=' + built.atTile +
+    ', panel "' + built.name + '", minimap ' + built.dots + ' titik (' + built.count + ')',
+    built.sel === 'x266' && built.atTile === 'x266' && built.ents === 5
+    && built.name === 'Warung Nasi Sukamaju' && built.dots === 5 && /^5 \/ \d+$/.test(built.count));
+  check('W33c animasi konstruksi berjalan lalu selesai (spawning ' + built.b.spawning +
+    ' → ' + settled.spawning + ', placed=' + settled.placed + '), mode tetap aktif seperti kconfirm legacy',
+    built.b.spawning === true && settled.spawning === false && settled.placed === 1
+    && settled.active === true && settled.type === 'warung' && settled.pending === null);
+
+  // W34 screenshot mode bangun (ghost + grid + konfirmasi telah dipakai).
+  const t55 = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(450, 400); // petak (5,5) kosong
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.move(t55.x, t55.y);
+  await page.waitForTimeout(250);
+  const shot5 = path.join(ROOT, 'build', 'world-v3-build.png');
+  await page.screenshot({ path: shot5 });
+  const buf5 = await fs.promises.readFile(shot5);
+  console.log('screenshot:', path.relative(ROOT, shot5));
+  check('W34 screenshot mode bangun ' + buf5.readUInt32BE(16) + '×' + buf5.readUInt32BE(20) +
+    ' (' + Math.round(buf5.length / 1024) + ' KB), tanpa error',
+    buf5.readUInt32BE(16) === 1280 && buf5.readUInt32BE(20) === 720 && buf5.length > 50 * 1024 && errors.length === 0,
+    errors.slice(0, 2).join('; '));
+  await page.keyboard.press('Escape'); // keluar mode bangun (batal gratis)
+
+  // W35 kebijakan save: demo fixture TIDAK menimpa save pemain —
+  // localStorage tetap kosong di profil segar; penuliman hanya untuk
+  // save pemain VER 3 asli (dibuktikan W36).
+  const saveMode = await page.evaluate(() => ({
+    stats: window.__W3.save(),
+    ls: localStorage.getItem('juragan-indonesia-v3'),
+  }));
+  check('W35 demo fixture tidak menulis save pemain (origin=' + saveMode.stats.origin +
+    ', tulisan=' + saveMode.stats.writes + ', localStorage ' + (saveMode.ls === null ? 'kosong' : 'ADA') + ')',
+    saveMode.stats.origin === 'fixture' && saveMode.stats.writes === 0 && saveMode.ls === null);
+
+  // W36 jalur save sungguhan: seed localStorage dengan save VER 3 (fixture),
+  // reload, bangun, lalu save pemain terbarui dengan bisnis + kas baru.
+  await page.evaluate(
+    j => localStorage.setItem('juragan-indonesia-v3', j),
+    fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3.json'), 'utf8'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  const originLoaded = await page.evaluate(() => window.__W3.save());
+  check('W36a save pemain VER 3 termuat (origin=' + originLoaded.origin + ')',
+    originLoaded.origin === 'local');
+  await page.click('#bbar [data-bb="build"]');
+  await page.waitForTimeout(200);
+  await page.click('#ctxbody [data-build="warung"]');
+  await page.waitForTimeout(150);
+  const t00b = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(450, 150);
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(t00b.x, t00b.y);
+  await page.waitForTimeout(200);
+  await page.click('#buildconfirm');
+  await page.waitForTimeout(400);
+  const persisted = await page.evaluate(() => {
+    const stats = window.__W3.save();
+    const raw = localStorage.getItem('juragan-indonesia-v3');
+    const s = raw ? JSON.parse(raw) : null;
+    return {
+      stats, cash: s && s.cash, biz: s && s.biz.length, uid: s && s.uid,
+      tile: s ? s.biz[s.biz.length - 1].tile : null, saved: s && s.saved,
+      news: s && s.news[0] && s.news[0].t,
+    };
+  });
+  check('W36b bangun di atas save pemain → localStorage terbarui: kas ' +
+    Math.round(persisted.cash) + ', bisnis ' + persisted.biz + ', uid ' + persisted.uid +
+    ', petak ' + JSON.stringify(persisted.tile) + ', stempel ' + JSON.stringify(persisted.saved),
+    persisted.stats.origin === 'local' && persisted.stats.writes === 1
+    && Math.abs(persisted.cash - (658351012.92 - 33e6)) < 1
+    && persisted.biz === 7 && persisted.uid === 267
+    && JSON.stringify(persisted.tile) === JSON.stringify({ i: 0, j: 0 })
+    && !!persisted.saved && persisted.saved.d === 62 && persisted.saved.h === 0
+    && persisted.news === 'Warung Nasi baru dibangun di Kota Sukamaju!');
+
+  check('W37 tanpa error halaman/konsol sepanjang suite fase 5', errors.length === 0,
+    errors.slice(0, 3).join('; '));
+
   await browser.close();
   server.close();
   console.log('kesimpulan:', failed ? 'ADA KEGAGALAN' : 'semua cek lulus');

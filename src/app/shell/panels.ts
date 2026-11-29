@@ -21,6 +21,7 @@ import {
 import { ACH, DAILY, MAIN, type Mission, claimableOf, isDone, missionProgress, worth } from '../../ts/missions';
 import { bizOps, deliveryOps, type ActorSys } from '../../ts/actors';
 import { cityItems, spriteKeyOf } from '../../ts/world';
+import { BUILDABLE, BUILD_ENERGY, canAfford, type BuildUIState } from '../../ts/build';
 
 export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun';
 export type BuildingTab = 'ringkas' | 'operasi' | 'karyawan' | 'inventaris' | 'harga' | 'pemasaran' | 'perawatan' | 'keuangan';
@@ -70,6 +71,14 @@ export interface PanelDeps {
   hour(): number;
   onPickBiz(id: string): void;
   onClose(): void;
+  /** Mode bangun fase 5: status mesin (null = mode tidak aktif). */
+  buildUI(): BuildUIState | null;
+  /** Klik baris katalog (masuk mode bangun + pilih tipe). */
+  onBuildPick(type: string): void;
+  /** Batal konfirmasi / keluar mode (gratis). */
+  onBuildCancel(): void;
+  /** Bangun sekarang — charge atomik divalidasi ulang oleh mesin mode. */
+  onBuildConfirm(): void;
 }
 
 interface PanelMode {
@@ -241,18 +250,40 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     return news + (fx ? `<h4>Efek berjalan</h4>${fx}` : '') + `<h4>Ekonomi terakhir</h4>${econ}`;
   }
 
-  /** Katalog bangun (bar bawah) — harga = katalog × sewa kota ini. */
+  /** Katalog bangun (bar bawah) — fase 5: baris klik memilih tipe, ghost di
+   *  dunia, konfirmasi sebelum charge (padanan panel sisi vKota v2.js 176-177).
+   *  Urutan katalog = BUILDABLE legacy (v2.js baris 169). */
   function sectionBangun(): string {
-    const list = (Object.keys(T) as (keyof typeof T)[]).map(k => {
+    const ui = deps.buildUI();
+    if (ui && ui.pending) {
+      const p = ui.pending, t = T[p.type], cost = openCost(p.type, deps.city);
+      const after = state.cash - cost;
+      return `<h4>Konfirmasi bangun</h4>
+        <div class="row">${thumb(deps, spriteKeyOf(p.type), 56)}
+          <div class="grow"><b>${esc(t.n)}</b>
+            <div class="small mut">${esc(CITY[deps.city].n)} · petak (${p.i + 1},${p.j + 1}) · ${esc(t.cat)}</div></div></div>
+        <div class="kpin">${kpi('Biaya', rps(cost))}${kpi('Energi', String(BUILD_ENERGY))}${kpi('Kas setelah', rp(after), after < 0 ? 'rd' : '')}</div>
+        <div class="acts2">
+          <button class="btn" id="buildcancel">Batal</button>
+          <button class="btn pri" id="buildconfirm">Bangun sekarang</button>
+        </div>
+        <p class="note">Dana & energi baru terpotong setelah konfirmasi; membatalkan bebas biaya.</p>`;
+    }
+    const hint = ui && ui.type
+      ? `<div class="bhint"><b>${esc(T[ui.type].n)} dipilih.</b> Ketuk petak kosong di dunia — hijau bisa dibangun, merah tidak. <button id="buildcancel">Batalkan mode</button></div>`
+      : '<p class="note">Pilih bangunan, lalu ketuk petak kosong di dunia. Grid bantuan hanya tampil selama mode bangun; membatalkan bebas biaya.</p>';
+    const list = BUILDABLE.map(k => {
       const t = T[k];
-      return `<div class="row">
+      const afford = canAfford(state, k, deps.city);
+      return `<div class="row click ${ui && ui.type === k ? 'on' : ''}" data-build="${k}" tabindex="0">
         ${thumb(deps, spriteKeyOf(k), 40)}
         <div class="grow"><b>${esc(t.n)}</b>
-          <div class="small mut">${t.cat} · ${t.slots} slot${t.kind === 'shop' ? ' · buka ' + t.hours[0] + ':00–' + (t.hours[1] === 24 ? '24' : t.hours[1]) + ':00' : ''}</div></div>
-        <b class="num nw">${rps(openCost(k, deps.city))}</b></div>`;
+          <div class="small mut">${t.cat} · ${t.slots} slot${t.kind === 'shop' ? ' · buka ' + t.hours[0] + ':00–' + (t.hours[1] === 24 ? '24' : t.hours[1]) + ':00' : ''}${afford ? '' : ' · kas/energi kurang'}</div></div>
+        <b class="num nw ${afford ? '' : 'rd'}">${rps(openCost(k, deps.city))}</b></div>`;
     }).join('');
-    return list
-      + '<p class="note">Harga = katalog × pengali sewa kota ini (rumus legacy openCost). Alur bangun penuh — pratinjau ghost, validasi petak/harga, animasi konstruksi, biaya atomik — datang di fase 5.</p>';
+    const msg = ui && ui.msg ? `<p class="note rd">${esc(ui.msg)}</p>` : '';
+    return hint + msg + list
+      + '<p class="note">Harga = katalog × pengali sewa kota ini (rumus legacy openCost) · 20 energi per bangunan. Mode tetap aktif setelah membangun — bangun lagi atau batalkan.</p>';
   }
 
   const SECTIONS: Record<SectionId, { label: string; render: () => string }> = {
@@ -406,6 +437,13 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   function wireRows(): void {
     body.querySelectorAll<HTMLElement>('[data-pick]').forEach(el =>
       el.addEventListener('click', () => deps.onPickBiz(el.dataset.pick!)));
+    // katalog bangun (fase 5): baris → pilih tipe, tombol konfirmasi/batal.
+    body.querySelectorAll<HTMLElement>('[data-build]').forEach(el =>
+      el.addEventListener('click', () => deps.onBuildPick(el.dataset.build!)));
+    const cancel = body.querySelector('#buildcancel');
+    if (cancel) (cancel as HTMLElement).addEventListener('click', () => deps.onBuildCancel());
+    const confirmBtn = body.querySelector('#buildconfirm');
+    if (confirmBtn) (confirmBtn as HTMLElement).addEventListener('click', () => deps.onBuildConfirm());
   }
 
   function openSection(id: SectionId): void {

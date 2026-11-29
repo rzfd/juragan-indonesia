@@ -1,6 +1,10 @@
 // Fase 4 — entry dunia v3: renderer PixiJS + aktor hidup (fase 3) + cangkang
 // HUD/navigasi/minimap/panel kontekstual (fase 4), semuanya digerakkan SATU
 // jam animasi delta-time.
+// Fase 5 (subsistem 1): mode bangun penuh — ghost/grid/validasi/konfirmasi/
+// animasi konstruksi/charge atomik + save (src/app/buildMode.ts di atas
+// rumus murni src/ts/build.ts), state dari save pemain VER 3 bila ada
+// (src/app/persist.ts — demo fixture tidak menimpa save pemain).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -14,7 +18,7 @@
 // Jalur legacy dist/index.html tidak tersentuh oleh fase ini.
 import { Application, Assets, type Spritesheet } from 'pixi.js';
 import { CITY, validateCatalog } from '../ts/index';
-import type { SaveState } from '../ts/types';
+import type { Biz, BizId, SaveState } from '../ts/types';
 import { buildCityScene, cityLight, pickAt, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
 import { actorEnv, actorView, bizOps, createActorSys, deliveryOps, stepActorSys } from '../ts/actors';
 import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
@@ -24,11 +28,13 @@ import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
 import { createAmbience, type Ambience } from './world/ambience';
 import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
+import { createBuildLayer, type BuildLayer } from './world/buildLayer';
+import { createBuildMode, type BuildMode } from './buildMode';
+import { loadSave, makePersister } from './persist';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
 import { createPanel, type CtxPanel, type SectionId } from './shell/panels';
 import { createMiniMap, miniPick, type MiniMap } from './shell/minimap';
-import fixture from '../../tests/fixtures/save-v3.json';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -57,8 +63,11 @@ async function main(): Promise<void> {
   const atlasIndex: AtlasIndex = Object.fromEntries(
     Object.entries(atlasJson.frames).map(([k, f]) => [k, f.frame]));
 
-  // Model dunia dari save fixture — hari 62 jam 0 (malam, tint aktif).
-  const state = fixture as unknown as SaveState;
+  // Model dunia dari save pemain bila ada (VER 3), jika tidak fixture demo
+  // — hari 62 jam 0 (malam, tint aktif). Demo fixture TIDAK menimpa save
+  // pemain (kebijakan src/app/persist.ts; migrasi save lama = fase 6).
+  const { state, origin } = loadSave();
+  const persister = makePersister(origin);
   const scene: CitySceneModel = buildCityScene(state, CITY_ID);
 
   // Jam dunia: 1x = 1 jam game/detik (konvensi legacy); jeda = 0x.
@@ -75,6 +84,14 @@ async function main(): Promise<void> {
   let actors: ActorLayer | null = null;
   let ambience: Ambience | null = null;
   let pixiApp: Application | null = null;
+  let buildLayer: BuildLayer | null = null;
+  let bm: BuildMode | null = null;
+
+  /** Segarkan panel Bangun bila sedang terbuka (no-op untuk seksi lain). */
+  function refreshBuildPanel(): void {
+    const m = panel.mode();
+    if (m.kind === 'section' && m.id === 'bangun') panel.openSection('bangun');
+  }
 
   /* ---------- pilih entitas (klik petak / minimap / baris panel) ---------- */
 
@@ -110,6 +127,14 @@ async function main(): Promise<void> {
     hour: () => clock.hour,
     onPickBiz: focusBiz,
     onClose() { panel.clear(); shell.setRailActive('dunia'); },
+    buildUI: () => bm ? bm.ui : null,
+    onBuildPick(type) { bm?.pickType(type as BizId); },
+    onBuildCancel() {
+      if (!bm) return;
+      if (bm.snapshot().pending) bm.cancel();
+      else bm.exit();
+    },
+    onBuildConfirm() { bm?.confirm(); },
   });
 
   /* ---------- minimap ---------- */
@@ -119,8 +144,10 @@ async function main(): Promise<void> {
   mmhead.className = 'mmaphd';
   mmhead.innerHTML = `<b id="city">${CITY[CITY_ID].n}</b><span id="count">${scene.entities.length} / ${scene.sprites.length - scene.entities.length}</span>`;
   minimap.root.prepend(mmhead);
+  const countEl = mmhead.querySelector('#count') as HTMLElement;
   minimap.onClickWorld((x, y, tile) => {
     if (camera) camera.viewport.animate({ time: 250, position: { x, y } });
+    if (bm?.active) bm.exit();      // memilih via minimap meninggalkan mode bangun
     select(miniPick(scene, tile));
   });
 
@@ -156,12 +183,19 @@ async function main(): Promise<void> {
     },
     onRail(id) {
       shell.setRailActive(id);
+      if (bm?.active) bm.exit();   // pindah seksi rail meninggalkan mode bangun
       if (id === 'dunia') { panel.clear(); return; }
       panel.openSection(id as SectionId);
     },
     onBottom(action) {
       const sel = selected && selected.id ? selected.id : null;
-      if (action === 'build') { shell.setRailActive(null); panel.openSection('bangun'); return; }
+      if (action === 'build') {
+        shell.setRailActive(null);
+        panel.openSection('bangun');
+        bm?.enter();               // grid bantuan menyala (mode bangun fase 5)
+        return;
+      }
+      bm?.exit();                  // aksi lain meninggalkan mode bangun
       if (action === 'manage') { if (sel) panel.openBuilding(sel, 'operasi'); else { shell.setRailActive('bisnis'); panel.openSection('bisnis'); } return; }
       if (action === 'upgrade') { if (sel) panel.openBuilding(sel, 'ringkas'); else { shell.setRailActive('bisnis'); panel.openSection('bisnis'); } return; }
       if (action === 'logistics') { shell.setRailActive('logistik'); panel.openSection('logistik'); return; }
@@ -206,6 +240,12 @@ async function main(): Promise<void> {
     const t = ev.target as HTMLElement;
     if (!t.closest('#bell') && !t.closest('#notes')) shell.openNotes(false);
     if (!t.closest('#gear') && !t.closest('#gearpop')) shell.openGear(false);
+  });
+  // Escape: batalkan konfirmasi bangun (gratis), lalu keluar mode bangun.
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || !bm || !bm.active) return;
+    if (bm.snapshot().pending) bm.cancel();
+    else bm.exit();
   });
 
   /* ---------- 2 Hz: HUD + angka hidup panel (hemat DOM) ---------- */
@@ -259,10 +299,26 @@ async function main(): Promise<void> {
     const sheet = await Assets.load('atlas.json') as Spritesheet;
     const stg = createCityStage(scene, sheet);
     stage = stg;
+    const bld = createBuildLayer(sheet, scene);
+    buildLayer = bld;
+    stg.root.addChild(bld.under, bld.over);
     const cam = createCamera(app);
     camera = cam;
     cam.viewport.addChild(stg.root);
     app.stage.addChild(cam.viewport);
+
+    // Mode bangun fase 5: ghost/validasi/charge atomik (src/ts/build.ts),
+    // scene + stage diperbarui TANPA rebuild penuh (tempatkan sprite,
+    // buang dekorasi petak itu), animasi konstruksi dari SATU ticker.
+    const placed = (b: Biz, sp: SceneSprite): void => {
+      minimap.addOwned(sp);
+      countEl.textContent = `${scene.entities.length} / ${scene.sprites.length - scene.entities.length}`;
+      const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
+      if (origin === 'fixture' && !wrote) console.info('Build tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+      select(sp);                              // ring seleksi + panel bangunan baru
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    };
+    bm = createBuildMode({ state, city: CITY_ID, scene, stage: stg, build: bld, refreshPanel: refreshBuildPanel, onPlaced: placed });
 
     // Dunia hidup fase 3 — sistem aktor di atas model scene yang sama.
     const world = createActorSys(state, CITY_ID, envHour);
@@ -274,7 +330,14 @@ async function main(): Promise<void> {
     ambience = amb;
     stg.overlay.addChild(amb.overlay);
 
-    cam.onTileClick(tile => select(tile ? pickAt(scene, tile.i, tile.j) : null));
+    // klik petak: mode bangun mengonsumsi klik (konfirmasi), seleksi bila tidak.
+    cam.onTileClick(tile => {
+      if (bm?.active) { if (tile) bm.clickTile(tile); return; }
+      select(tile ? pickAt(scene, tile.i, tile.j) : null);
+    });
+    // hover ghost mengikuti pointer (event, bukan per frame di DOM).
+    cam.onTileHover(tile => bm?.hoverTile(tile));
+    $('stage').addEventListener('pointerleave', () => bm?.hoverTile(null));
 
     // minimap: persegi kamera mengikuti viewport (event, bukan per frame).
     const updateCam = (): void => {
@@ -299,6 +362,12 @@ async function main(): Promise<void> {
       ops: (id: string) => ({ ...bizOps(world, id), delivered: deliveryOps(world, id) }),
       clock: () => ({ day: clock.day, hour: clock.hour, speed: clock.speed, paused: clock.paused }),
       panel: () => ({ ...panel.mode() }),
+      build: () => bm ? bm.snapshot() : null,
+      save: () => persister.stats(),
+      snap: () => ({
+        cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
+        news: state.news.length, news0: state.news.length ? state.news[0].t : null,
+      }),
       debug: {
         setHour(h: number) {
           clock.setHour(h);
@@ -331,6 +400,8 @@ async function main(): Promise<void> {
     // - jam dunia maju pada kadens legacy (1 jam/detik pada 1x);
     // - hujan/awan tetap beranimasi dengan dt mentah (visual tetap hidup
     //   saat jeda, seperti aktor legacy yang tetap bergerak);
+    // - animasi konstruksi (fase 5) maju dt mentah — bangunan selesai
+    //   "tumbuh" meski waktu dijeda;
     // - HUD/panel diperbarui 2 Hz, bukan tiap frame.
     let acc = 0;
     app.ticker.add(t => {
@@ -339,6 +410,7 @@ async function main(): Promise<void> {
       stepActorSys(world, simDt, env);
       act.sync(actorView(world));
       amb.update(dt, env.rain, stg.trees);
+      stg.stepSpawn(dt);
 
       const ev = clock.tick(dt);
       if (ev === 'hour' || ev === 'day') {

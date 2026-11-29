@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 4 — HUD/rail/minimap/panel + bersih-bersih legacy). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 1 — mode bangun v3: test:build + 10 cek browser baru). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -20,7 +20,18 @@ Modul murni dibundel esbuild in-memory (pola `world.test.js`), dicek terhadap ni
 - **D jam dunia** (7): kadens legacy 1 jam/dtk @1x; dt terpecah ≡ dt besar; rollover hari (23:00+1 jam → hari+1); 4x = 4 jam/dtk; jeda membekukan; resume 2x; jam diskrit (akumulator diingat, 0,999+0,001 = 1 jam).
 - **E penjaga arsitektur** (1): modul fase 4 (`alertsOf/claimableOf/missionProgress/createClock/sectionBangun`) tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:world:browser — PASS (27 cek: 7 fase 2 + 6 fase 3 + 14 fase 4)
+## test:build — PASS (fase 5 subsistem 1, 15 cek, masuk rantai `npm test`)
+
+Mode bangun murni (`src/ts/build.ts`) dibundel esbuild in-memory, dicek terhadap nilai legacy yang dihitung dari sumber (kconfirm game.js 716, addBiz 110, canAfford v2.js 187, news game.js 240):
+
+- **B1–B2 katalog & dana** (2): `BUILDABLE` 11 tipe urutan legacy; `canAfford` tepat-pas boleh, kurang Rp 1 / energi <20 tidak.
+- **B3 validasi berlapis** (2): luar grid/jalan kolom i=4/j baris j=3/terisi (resto x1, gudang x23)/wilayah (medan→sumatera Lv40, save Lv31); petak (0,0) bebas; prioritas petak dulu (jalan mengalahkan dana).
+- **B4 bangun sukses atomik** (6): warung@(0,0) → kas 658.351.012,92−33 jt = **625.351.012,92**, energi 120→100, `today.capex` & `total.capex` +33.000.000 tepat; bentuk bisnis PERSIS `addBiz` (id `x266`, no 1, rep 72, menu `['nasi']`, inv 33 jt, jam [6,21], tile {0,0}); berita unshift cap 40; resto langsung siap jual (target=stock=90); nomor cabang per tipe per kota (warung ke-2 no=2, kota lain no=1).
+- **B5 atomik saat gagal** (3): kas kurang → `"dana"`, petak terisi/jalan → tolak, energi kurang → `"energi"` — **state tak tersentuh (banding JSON penuh identik)**.
+- **B6 pindah target** (1): konfirmasi berpindah petak = murni status UI; `buildBiz` tetap satu charge per bangunan.
+- **E1 penjaga arsitektur** (1): `BUILDABLE/placeReason/buildBiz/createBuildMode/loadSave` tidak bocor ke `build/ts-bundle.js` legacy.
+
+## test:world:browser — PASS (37 cek: 7 fase 2 + 6 fase 3 + 14 fase 4 + 10 fase 5)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -34,6 +45,16 @@ Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menam
 - **W22–W25 bar bawah**: katalog Bangun 11 tipe harga `openCost`; Laporan→Keuangan; Kelola→tab Operasi dengan seleksi tetap; `Pindah` nonaktif jujur (fase 5); audio toggle tanpa error; fullscreen tanpa error.
 - **W26–W27 screenshot + piksel**: `build/world-v3-hud.png` 1280×720 480 KB tanpa error konsol sepanjang suite; verifikasi piksel in-browser: strip HUD cream [253,251,247], rail cream, area dunia tengah berbeda [87,99,69] — dunia tetap primer, bukan halaman dasbor.
 - Catatan pengukuran: `rainOffset` adalah fase modulo-24 → gerak hujan diukur dari `rainDist` (jarak monotonik) setelah sampling fase 3 terbukti bisa ter-alias (26 px maju terbaca 2 px). Headless rAF ±10 fps (probe) — angka FPS sebenarnya diukur fase 8.
+
+Fase 5 menambah (semua PASS, dua run berturut-turut):
+
+- **W28–W29 masuk mode**: tombol Bangun → `build().active/grid` true, katalog 11 tipe klik-able; pilih warung → ghost mengikuti hover, petak (0,0) `hoverOk=true` (deterministik: kamera di-reset dulu — suite fase 4 meninggalkan zoom di clamp).
+- **W30 validasi merah**: hover petak jalan (4,0) → `hoverOk=false`.
+- **W31–W32 konfirmasi & batal gratis**: klik petak → kartu konfirmasi (`Rp 33,0 jt` = openCost warung×rent 1,1, energi 20, kas setelah `Rp 625.351.013`, petak (1,1)); Batal → tanpa charge apa pun (kas/energi/bisnis identik), mode tetap aktif.
+- **W33 charge atomik + tanpa rebuild**: Bangun sekarang → kas −33 jt (HUD langsung `Rp 625.351.013`), energi 100, bisnis ke-7 id `x266`, berita teratas; entitas di (0,0) tanpa rebuild scene; TERPILIH + panel `Warung Nasi Sukamaju`; minimap 4→5 titik, header `5 / 11`; **animasi konstruksi berjalan (spawning true) lalu selesai (0,45 dtk, placed=1)**; mode tetap aktif seperti `kconfirm` legacy.
+- **W34 screenshot mode bangun** `build/world-v3-build.png` 1280×720 (264 KB) tanpa error; keluar via Escape (batal gratis).
+- **W35–W36 kebijakan save**: profil segar (demo fixture) → localStorage TETAP KOSONG, `save()` origin `fixture`/0 tulisan; seed save VER 3 → reload origin `local`, bangun → localStorage terbarui (kas 625.351.013, bisnis 7, uid 267, petak {0,0}, stempel `saved {d:62,h:0}`) — save pemain asli tidak pernah ditimpa demo.
+- **W37**: 0 error halaman/konsol sepanjang suite.
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -158,4 +179,4 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 - Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
-- Mode bangun Kota (`kota` view) belum masuk smoke test — kandidat fase 5.
+- Mode bangun v3 sudah teruji browser nyata (W28–W37); yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; alur Upgrade/Kelola/Pindah nyata + ekonomi jam-nyata (kas berjalan per jam) = subsistem fase 5 berikutnya.

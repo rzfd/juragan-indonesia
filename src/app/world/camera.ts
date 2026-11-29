@@ -16,6 +16,8 @@ export interface CityCamera {
   resize(w: number, h: number): void;
   /** Petak dari klik terakhir — null kalau di luar grid. */
   onTileClick(cb: (tile: { i: number; j: number } | null) => void): void;
+  /** Petak dari pointer bergerak (ghost mode bangun fase 5) — null di luar grid. */
+  onTileHover(cb: (tile: { i: number; j: number } | null) => void): void;
 }
 
 export function createCamera(app: Application): CityCamera {
@@ -42,6 +44,13 @@ export function createCamera(app: Application): CityCamera {
     onTileClick(cb) {
       // Seleksi berbasis petak — padanan tileFromEvent legacy (v2.js baris 188).
       viewport.on('clicked', (e: ClickedEvent) => cb(tileFromPoint(e.world.x, e.world.y)));
+    },
+    onTileHover(cb) {
+      // ghost mode bangun: posisi layar → koordinat dunia → petak.
+      viewport.on('pointermove', e => {
+        const w = viewport.toWorld(e.global.x, e.global.y);
+        cb(tileFromPoint(w.x, w.y));
+      });
     },
   };
 }

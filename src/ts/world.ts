@@ -139,10 +139,29 @@ export interface CitySceneModel {
 }
 
 /**
+ * Sprite entitas (biz/aset) di petak — aturan PERSIS blok okupansi
+ * buildCityScene (posisi/jangkar/lebar/depth-sort), dipakai ulang oleh
+ * mode bangun fase 5 supaya bangunan hasil konstruksi tampil identik
+ * tanpa rebuild scene penuh.
+ */
+export function entitySprite(
+  kind: 'biz' | 'aset', t: string, id: string, tile: { i: number; j: number }, flip = false,
+): SceneSprite {
+  const [x, y] = tpos(tile.i, tile.j);
+  const w = SPRW[t] ?? SPRW_DEFAULT;
+  return {
+    kind, key: spriteKeyOf(t), x, y: y + TH / 2 + 6, w, z: tile.i + tile.j + .5,
+    flip, id, type: t, tile: { i: tile.i, j: tile.j },
+  };
+}
+
+/**
  * Susun scene kota dari state (rule identik cityScene v2.js baris 58-80):
  * entitas di petak okupansi (z=i+j+.5), pohon seeded di petak kosong
  * (z=i+j+.2), lampu jalan di petak kosong sebelah jalan (z=i+j+.1),
  * lalu semua diurut menaik = urutan gambar depth-sort i+j.
+ * Pohon/lampu membawa petak asalnya (field `tile`) sejak fase 5 — dipakai
+ * untuk membuang dekorasi saat petak dibangun, tanpa rebuild penuh.
  */
 export function buildCityScene(state: Pick<SaveState, 'biz' | 'assets' | 'hour' | 'day' | 'wseed'>, c: CityId, hour = state.hour): CitySceneModel {
   const tiles: { i: number; j: number; road: boolean }[] = [];
@@ -153,19 +172,16 @@ export function buildCityScene(state: Pick<SaveState, 'biz' | 'assets' | 'hour' 
     const [x, y] = tpos(s.i, s.j);
     const it = occAt(state, c, s.i, s.j);
     if (it) {
-      const w = SPRW[it.t] ?? SPRW_DEFAULT;
-      sprites.push({
-        kind: it.kind, key: spriteKeyOf(it.t), x, y: y + TH / 2 + 6, w, z: s.i + s.j + .5,
-        flip: (it.o as { flip?: boolean }).flip === true, id: it.o.id, type: it.t, tile: { i: s.i, j: s.j },
-      });
+      sprites.push(entitySprite(it.kind, it.t, it.o.id, s, (it.o as { flip?: boolean }).flip === true));
     } else if (!s.road && hsh(s.i * 31 + s.j, c.length * 97) % 100 < 30) {
       sprites.push({
         kind: 'pohon',
         key: ['pohon1', 'pohon2', 'pohon3', 'kelapa'][hsh(s.i, s.j + c.length) % 4],
         x: x + (hsh(s.j, s.i) % 20 - 10), y: y + 12, w: 52, z: s.i + s.j + .2,
+        tile: { i: s.i, j: s.j },
       });
     } else if (!s.road && (isRoad(s.i + 1, s.j) || isRoad(s.i, s.j + 1)) && hsh(s.i, s.j * 7) % 100 < 20) {
-      sprites.push({ kind: 'lampu', key: 'lampu', x: x + 30, y: y + 10, w: 18, z: s.i + s.j + .1 });
+      sprites.push({ kind: 'lampu', key: 'lampu', x: x + 30, y: y + 10, w: 18, z: s.i + s.j + .1, tile: { i: s.i, j: s.j } });
     }
   }
   sprites.sort((a, b) => a.z - b.z);

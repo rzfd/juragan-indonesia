@@ -1,6 +1,6 @@
 # IMPLEMENTATION STATUS — feat/living-world-v3
 
-Pembaruan terakhir: 2026-11-30 (Fase 4 selesai). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 1 — konstruksi — selesai; fase 5 berlanjut). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
 
 ## Ringkasan fase
 
@@ -11,7 +11,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 4 selesai). Dokumen ini adalah titik resume
 | 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (9a3a057) |
 | 3 | Living world (traffic, pejalan, cuaca, operasi) | ✅ SELESAI (a00e71f) |
 | 4 | HUD/navigasi/minimap/panel kontekstual | ✅ SELESAI (23c62ed) |
-| 5 | Konstruksi/ekonomi/produksi/logistik/idle | ⬜ BELUM |
+| 5 | Konstruksi/ekonomi/produksi/logistik/idle | 🔶 BERJALAN — subsistem 1 (konstruksi) selesai; sisa: Upgrade/Kelola/Pindah nyata, ekonomi fixed-step per jam, logistik nyata, idle/offline, paritas penuh |
 | 6 | Auth/profil/cloud/migrasi | ⬜ BELUM |
 | 7 | Tutorial/audio/offline/progression | ⬜ BELUM |
 | 8 | Profiling/adaptive quality/mobile | ⬜ BELUM |
@@ -57,6 +57,18 @@ Commit `23c62ed` (terpush). Dikerjakan (satu tugas sesuai rencana fase 4 di ROAD
 - **Uji**: `tests/hud.test.js` baru masuk `npm test` (25 cek PASS: format/rumus terhadap nilai legacy terverifikasi — suhu 33°C→22°C hujan, upCost 132 jt, claimable 3, worth 1,68 M; jam dunia D1–D7; penjaga arsitektur E1). `tests/world-browser.test.js` 13→**27 cek PASS** (W14–W27: HUD nilai nyata, rail→fokus kamera, 8 tab, minimap klik, 4x/jeda/1x, ringkasan harian, notifikasi→rail, katalog bangun 11 tipe, Pindah nonaktif jujur, screenshot piksel HUD cream vs dunia) — dua run berturut-turut lulus penuh. Screenshot `build/world-v3-hud.png` 1280×720.
 - Pengamatan jujur baru di KNOWN-ISSUES #24–28 (Pindah/audio placeholder fase 5/7, satu kota per scene, aliasing fase hujan → `rainDist`, headless rAF ±10 fps → fase 8).
 
+## Fase 5 — subsistem 1: konstruksi (selesai; fase berlanjut)
+
+Dikerjakan (satu tugas sesuai rencana "konstruksi dulu — tombol Pindah/ghost menunggu itu"): **mode bangun v3 penuh di atas dunia Pixi hidup** — ghost preview, grid hanya saat mode, valid hijau/merah petak+dana+energi+wilayah, konfirmasi sebelum charge, animasi konstruksi, biaya atomik + save, pembatalan gratis. Fondasi `tileOk/freeTile/TILE_ORDER` (fase 2) dipakai apa adanya; katalog `openCost` (fase 4) kini klik-able.
+
+- **Modul murni `src/ts/build.ts`** (tidak masuk ts-bundle legacy — dijaga `tests/build.test.js` E1): salinan EKSAK `BUILDABLE` (v2.js 169), `canAfford` (v2.js 187), `placeReason` berlapis (luar→jalan→terisi→wilayah→dana→energi; urutan `kconfirm` game.js 716), `buildBiz` = kconfirm versi murni — pay+useE(20)+capex ATOMIK lalu `addBiz` bentuk persis (game.js 110: rep 72, menu bawaan, `inv=openCost`, no per tipe per kota, resto target=stock=90) lalu `news` unshift cap 40 (game.js 240). Validasi gagal = state tak tersentuh (dibuktikan banding JSON penuh).
+- **Renderer**: `src/app/world/buildLayer.ts` grid bantu hanya-saat-mode + highlight hijau `#4caf50`/merah `#e0393e` (warna legacy) + ghost alpha .6 mengikuti hover; `cityStage.placeEntity/stepSpawn` menyisip sprite ter-sort TANPA rebuild scene (dekorasi petak dibuang — padanan redraw legacy) + animasi konstruksi tumbuh+fade 0,45 s dari SATU ticker; `world.ts` dekorasi kini membawa petak asal + helper `entitySprite`.
+- **Mesin status `src/app/buildMode.ts`** (padanan `vKota`/`kconfirm`): Bangun → mode; pilih/toggle tipe; klik petak → konfirmasi (klik petak lain memindahkan target); **batal gratis** (Batal/Esc/toggle/rail lain); setelah sukses mode tetap aktif (warisan kconfirm). Panel `bangun` (panels.ts) interaktif: 11 baris urutan BUILDABLE + tanda dana kurang + kartu konfirmasi Biaya/Energi/Kas-setelah.
+- **Persistensi `src/app/persist.ts`**: dunia v3 memuat **save pemain VER 3** bila ada (nilai HUD jadi save pemain sungguhan), else fixture demo; tulis balik HANYA untuk save pemain (salinan `save()` game.js 241: stempel `saved`/`localAt`/`lastTs`) — **demo fixture tidak pernah menimpa save pemain**; save versi lama tidak dimuat/ditulis (migrasi = fase 6, KNOWN-ISSUES #31).
+- **Uji**: `tests/build.test.js` baru masuk `npm test` (15 cek PASS — charge 33 jt exact atas fixture, bentuk addBiz, atomik saat gagal, penjaga arsitektur E1). `tests/world-browser.test.js` 27→**37 cek PASS dua run berturut-turut** (W28–W37: mode+grid, ghost hover hijau/merah, konfirmasi `Rp 33,0 jt`/kas setelah `Rp 625.351.013`, batal gratis, charge atomik HUD langsung, entitas (0,0) tanpa rebuild + TERPILIH + minimap 5 titik + animasi berjalan→selesai, screenshot `build/world-v3-build.png`, save fixture-tak-menulis vs save pemain termuat+terbarui di localStorage). Catatan pengujian: blok fase 5 me-reset kamera dulu (`#reset`) — suite fase 4 meninggalkan zoom di clamp sehingga petak uji bisa jatuh di luar layar.
+- Jalur legacy tak tersentuh: `dist/index.html` rebuild **byte-identik** (MD5 `e91c2394bd1e31a4…` = fase 4).
+- Pengamatan jujur baru: KNOWN-ISSUES #24 diperbarui (Pindah masih jujur nonaktif — subsistem berikutnya), #29–31 (stempel save pakai jam state sampai ekonomi jam-nyata; animasi konstruksi v0 tumbuh+fade; save versi lama tidak dimuat jalur v3).
+
 ## Blocker aktif
 
 1. `docs/design/references/master-gameplay.png` tidak ada di repo → perbandingan visual QA (spec §Performance) tidak punya referensi yang disetujui. Aset terdekat: `assets/raw/pack/references/master_visual_02.png`. Didokumentasikan, lanjut bekerja.
@@ -67,12 +79,12 @@ Commit `23c62ed` (terpush). Dikerjakan (satu tugas sesuai rencana fase 4 di ROAD
 
 ## Build/test terakhir
 
-- Build legacy: `dist/index.html` **629 KB, berubah −143/+2 baris (perubahan sumber disengaja fase 4: hapus kode mati + teks tutorial); rebuild dua kali byte-identik (MD5 `e91c2394bd1e31a4…`)**. `src/game.js` 788 baris (dari 925), `src/v2.js` 258 (dari 261).
+- Build legacy: `dist/index.html` **629 KB TIDAK berubah** (subsistem 1 fase 5 tidak menyentuh input build legacy; rebuild dari sumber byte-identik, MD5 `e91c2394bd1e31a4…`). `src/game.js` 788 baris, `src/v2.js` 258 — tidak tersentuh.
 - Pipeline v3: `npm run typecheck` PASS (strict); atlas 1024×1174/30 frame (tidak berubah); `vite build` → `dist-v3/` hijau.
-- `npm test` (smoke + balance + save + world + actors + **hud**): PASS semua; `node tests/hud.test.js` 25/25; **angka balance 15 baris identik dengan tabel fase 0/1/3** (lihat `docs/TEST-RESULTS.md`).
-- `node tests/world-browser.test.js`: PASS **27/27** di chromium headless nyata (7 fase 2 + 6 fase 3 + 14 fase 4), dua run berturut-turut.
-- Commit fase 4: `23c62ed` (terpush).
+- `npm test` (smoke + balance + save + world + actors + hud + **build**): PASS semua (85 cek); `node tests/build.test.js` 15/15; **angka balance 15 baris identik dengan tabel fase 0/1/3/4** (lihat `docs/TEST-RESULTS.md`).
+- `node tests/world-browser.test.js`: PASS **37/37** di chromium headless nyata (7 fase 2 + 6 fase 3 + 14 fase 4 + 10 fase 5), dua run berturut-turut. Screenshot `build/world-v3-build.png` 1280×720 (mode bangun: ghost + grid + konfirmasi).
+- Commit subsistem 1 fase 5: lihat `git log` terbaru (tercatat di CHANGELOG).
 
 ## Aksi berikutnya (satu tugas)
 
-**Fase 5 — konstruksi/ekonomi/produksi/logistik/idle di atas arsitektur baru**: mode bangun v3 penuh (ghost preview, grid hanya saat mode, valid hijau/merah petak+dana, konfirmasi, animasi konstruksi, biaya atomik + save, pembatalan gratis — fondasi `tileOk/freeTile/TILE_ORDER` sudah ada di `src/ts/world.ts`, katalog + `openCost` sudah tampil di panel Bangun), aktifkan tombol Upgrade/Kelola/Pindah sungguhan, ekonomi fixed-step per jam terhubung ke jam dunia fase 4 (`simHour` legacy → modul TS), logistik nyata (kurir dunia fase 3 ↔ stok/gudang), idle/offline report, paritas penuh + FEATURE-PARITY tanpa ⬜, smoke test menutupi mode kota v3. Sebelum mulai: baca `docs/FEATURE-PARITY.md` dan putuskan urutan subsistem (konstruksi dulu — tombol Pindah/ghost menunggu itu).
+**Fase 5 — subsistem 2: aktifkan alur bangunan nyata + ekonomi fixed-step per jam.** Urutan disarankan: (1) tombol **Upgrade**/**Kelola** sungguhan (biaya `upCost` + energi 10, `capex` atomik, panel bangunan tombol aksi — rumus sudah ada di `src/ts/hud.ts`), lalu (2) **Pindah/Rotasi/Jual** (fondasi konstruksi fase 5 tinggal dipakai ulang: ghost bangunan terpilih + validasi petak tujuan; jual = 50% investasi `inv`), lalu (3) **ekonomi fixed-step per jam terhubung ke jam dunia fase 4** (`simHour` legacy → modul TS murni; kas/permintaan/stok berjalan nyata; itu juga menyelesaikan KNOWN-ISSUES #29), lalu logistik nyata (kurir fase 3 ↔ stok/gudang), idle/offline report, paritas penuh + FEATURE-PARITY tanpa ⬜. Sebelum mulai: baca `docs/KNOWN-ISSUES.md` #24–31 dan `src/ts/build.ts` (pola salinan-EXAK untuk aksi berikutnya).
