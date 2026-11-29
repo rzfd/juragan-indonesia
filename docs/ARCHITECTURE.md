@@ -158,6 +158,44 @@ src/ts/economy.ts (murni) ──→ src/app/main.ts ticker: event clock 'hour'/'
 - **Semantik jeda diperluas**: jeda = aktor + jam + EKONOMI diam bersama (legacy `S.run` tetap tak dipakai jalur v3 — clock adalah metronom). `endDay` legacy memanggil `save()`; jalur v3 memindahkannya ke pemanggil (kebijakan persist fase 5: fixture demo tidak pernah menimpa save pemain) — modul tetap murni tanpa DOM.
 - **Catatan jujur**: tab tersembunyi membekukan ekonomi v3 (jam berjalan di rAF — desain fase 4 anti-lompatan), sedangkan legacy `setTimeout` tetap berjalan di tab tersembunyi; rekonsiliasi waktu pergi menyusul bersama idle/offline report (KNOWN-ISSUES #34).
 
+## Logistik nyata v3 (fase 5, subsistem 3 langkah 2)
+
+```
+src/ts/fleet.ts (murni) ──→ src/app/main.ts fleetAction() ──→ panel Logistik
+  serviceVeh  = servis  game.js 683: c=(100−cond)×60e3 →   (src/app/shell/panels.ts)
+  pay → exp 'Logistik' → cond=100 → today.serv++            [data-fleet] →
+  (misi harian d5); tombol jujur nonaktif cond ≥ 99          servis/buyveh/routeopt
+  buyVeh      = buyveh  game.js 684: pay(V.cost) → capex →  umpan balik hijau/merah
+  fleet.push cond 100 (nid)                                  + HUD segar + save
+  optimizeRoutes = route game.js 685: guard aktif → useE(10)
+  → pay 2 jt → exp 'Logistik' → routeOpt 7 (logCost ×0,8)
+
+src/ts/economy.ts simHour(state, ship?)  ──→ jurnal pengiriman NYATA per jam
+  OBSERVASI MURNI (out-param opsional; state tak tersentuh —   (Shipment:
+  dibuktikan economy.test.js E2j banding JSON 24 jam           logistik gudang→resto;
+  dengan vs tanpa jurnal):                                    produksi pabrik 'ag'→gudang;
+  · logistik gudang→restoran (amt porsi)                       ternak → gudang kg)
+  · produksi pabrik 'ag' → gudang
+  · panen ternak → gudang (kg)                              ↓
+                                                          src/ts/actors.ts
+  src/app/main.ts runSimHour() = SATU wiring untuk ticker    spawnDelivery(doorId, cargo)
+  jam dunia DAN debug.simHours: simHour + jurnal →           — kurir dunia hidup kini
+  spawnDelivery per kiriman (bila pintu ada di kota scene);  PER PENGIRIMAN NYATA,
+  rollover hari → save (stempel jam dunia). shipLog ring 64  bukan target dekoratif
+  → baris muatan rute panel Logistik (updateLive 2 Hz).      round-robin (timer
+                                                              dekoratif dihapus);
+  Panel Logistik = tampilan logistik hidup (spec §Economy     ops.delivered/cargo
+  and logistics): baris armada + bar kondisi + pill            tercatat per target
+  Perawatan<40/Rusak<20 + tombol Servis (label rps) + beli   saat bongkar muat
+  per tipe V + KPI kapasitas armada (cond≥20)/terkirim/
+  routeOpt + rute per resto (dfac, stok/target, rp(logCost)/porsi, muatan
+  terakhir [data-ship], status [data-shipstat]) + tombol optimasi (jujur
+  nonaktif saat berjalan) + KPI gudang + kiriman kurir (kini pengiriman nyata).
+```
+
+- **Kurir non-dekoratif penuh**: tanpa pengiriman nyata TIDAK ada kurir bongkar muat (armada fixture asli rusak semua → dunia jujur sepi kurir sampai pemain servis); motor kurir ambient tetap lalu-lalang di pool traffic. Kiriman kota lain tetap tercatat di sim tanpa visual (satu kota per scene — KNOWN-ISSUES #26).
+- **Bukti**: `tests/fleet.test.js` (14 cek node) — biaya eksak termasuk float pickup 5.376.581,87, exp-vs-capex terpisah, guard atomik tanpa mutasi, entri jurnal (logistik 95+85=180 @07:00, produksi, ternak), armada rusak → tanpa kiriman. Browser W57–W63: panel dari bar bawah, servis −6 jt, beli 12 jt capex, optimasi 2 jt+10 energi (rute Rp 239→191/porsi), ekonomi mengirim nyata (moved 79,35 kg ≡ 529 porsi ×0,15), kurir tiba per target, screenshot `build/world-v3-logistics.png`.
+
 ## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

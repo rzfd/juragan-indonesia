@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (1) — ekonomi per jam: test:economy 12 cek paritas salinan-EXAK + 8 cek browser baru W50–W56; akar masalah flake save.test.js ditemukan & diperbaiki). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (2) — logistik nyata: test:fleet 14 cek servis/beli/optimasi armada + jurnal pengiriman; economy +E2j; actors B7 kurir per pengiriman nyata; browser 86→98 cek W57–W63 + screenshot). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (1) — ekonomi per jam: test
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + **`test:economy`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + **`test:fleet`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -58,7 +58,7 @@ Pindah/rotasi/jual murni (`src/ts/move.ts`) dibundel esbuild in-memory; **setiap
 - **V7 urutan nyata** (1): pindah→rotasi→jual beruntun — kas hanya bergerak saat jual (+132 jt), tile/flip/bisnis konsisten.
 - **E1 penjaga arsitektur** (1): `moveItem/rotateItem/sellBiz/moveReason/MOVE_TEXT/createMoveMode` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:economy — PASS (fase 5 subsistem 3, 12 cek, masuk rantai `npm test`)
+## test:economy — PASS (fase 5 subsistem 3, 13 cek, masuk rantai `npm test`)
 
 Ekonomi per jam murni (`src/ts/economy.ts`) dibuktikan sebagai **salinan EKSAK `simHour`/`endDay` legacy, bukan klaim**: test menjalankan simHour legacy ASLI via jsdom (`dist/index.html`, hook `window.__T` — pola balance test) berdampingan dengan modul TS atas state masukan yang sama, lalu membandingkan JSON kanonik SETIAP JAM:
 
@@ -73,9 +73,26 @@ Ekonomi per jam murni (`src/ts/economy.ts`) dibuktikan sebagai **salinan EKSAK `
 - **E2g buyBumbu** (1): manual ditolak tanpa mutasi saat kas kurang; auto selalu jalan (legacy memang tanpa cek dana).
 - **E2h determinisme** (1): dua run 48 jam dari fixture identik (RNG LCG seeded `S.seed` — padanan `rand()` v2.js 3).
 - **E2i musim dua arah** (1): pass B melintasi mulai+selesai Harbolnas (berita musiman muncul di kedua sisi).
+- **E2j jurnal Shipment = observasi murni** (1, fase 5.3(2)): 24 jam DENGAN jurnal vs TANPA jurnal identik byte-per-byte (JSON kanonik) — jurnal pengiriman tidak pernah menyentuh state; entri benar (logistik hanya x1 jam 07–20, produksi 'ag' & panen ternak → gudang x23, semua kind valid).
 - **E3 penjaga arsitektur** (1): `simHour/endDay/logistics/rand/genCands` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:world:browser — PASS (86 baris check: W1–W56; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:fleet — PASS (baru, fase 5 subsistem 3 langkah 2: 14 cek, masuk rantai `npm test`)
+
+Aksi armada murni (`src/ts/fleet.ts` — salinan EKSAK `servis`/`buyveh`/`route` game.js 683-685) + semantik jurnal pengiriman:
+
+- **F1/F1b konstanta & biaya** (2): servis per poin cond 60 rb, prima ≥99, route 2 jt/10 energi/7 hari; truk cond 0 = Rp 6 jt, pickup fixture cond 10,39… = Rp 5.376.581,87 (float eksak `(100−cond)×60e3`).
+- **F2a/F2b servis sukses** (2): truk 6 jt EXP `'Logistik'` (BUKAN capex, tanpa energi/news), cond→100, `today.serv` 1 (misi harian d5); pickup float eksak.
+- **F3a guard servis atomik** (1): id asing `tidakada`, cond ≥99 `maks` (tombol legacy memang nonaktif), kas kurang `dana` — banding JSON penuh: state tak tersentuh.
+- **F4a beli sukses** (1): Kurir Motor 12 jt CAPEX hari ini & total, armada 4→5 cond 100, id `nid()` berikutnya.
+- **F5 guard beli** (1): tipe asing `tipe`, kas kurang `dana` — tanpa mutasi.
+- **F6a/F6b optimasi rute** (2): 2 jt EXP Logistik + 10 energi → routeOpt 7; guard urutan legacy `aktif`→`energi`→`dana` semua tanpa mutasi.
+- **F7 urutan aksi** (1): servis+route+beli → exp Logistik 8 jt vs capex 12 jt tetap terpisah.
+- **F8a jurnal logistik** (1): armada dinyalakan → jam 07 kiriman gudang→x1 = 95 (motor lokal) + 85 (truk antar kota) = 180 porsi, stok 110→290, `today.moved` 27 kg — angka eksak dari rumus legacy.
+- **F8b jurnal produksi/panen** (1): ternak jam 05 → gudang x23 kg; pabrik 'ag' (gudang < target) jam 08+ → x23 porsi; buku hari 62 `moved ≡ Σ kiriman×0,15`.
+- **F8c armada rusak** (1): fixture asli (semua cond < 20) → TIDAK ada kiriman logistik — kurir non-dekoratif di level sim.
+- **E1 penjaga arsitektur** (1): `serviceVeh/buyVeh/optimizeRoutes/serviceCost/spawnDelivery` tidak bocor ke `build/ts-bundle.js` legacy.
+
+## test:world:browser — PASS (98 baris check: W1–W63; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -132,6 +149,20 @@ Fase 5 subsistem 3 menambah (semua PASS, dua run berturut-turut 86/86; blok angk
 - **W55b jeda**: jam beku (0→0, `paused=true`).
 - **W55c 1x kembali berjalan** (+1 jam).
 - **W56 tanpa error halaman/konsol sepanjang suite** (termasuk ekonomi hidup).
+
+Fase 5 subsistem 3 langkah 2 menambah (semua PASS, dua run berturut-turut 98/98; mulai dari `loadState` fixture murni + jam dibekukan hari 62 jam 6 supaya angka eksak deterministik — jendela kirim 07–20 belum mulai, pabrik/ternak sudah buka):
+
+- **W57 panel Logistik dari bar bawah**: judul Logistik; 4 baris armada semua rusak jujur (`Servis Rp 6,0 jt`/`Rp 5,4 jt`/…) + 3 tombol beli katalog (`Beli Kurir Motor · Rp 12,0 jt`, `Pickup · Rp 35,0 jt`, `Truk Box · Rp 120 jt`); rute x1 status `Armada rusak`, `Faktor jarak 1x · stok 110 / 290 porsi · Rp 239/porsi` (logCost legacy 260×0,92); `#live-deliv` 0 kiriman (jujur: belum ada pengiriman).
+- **W58 servis armada NYATA** (`servis` game.js 683): klik Servis truk x19 → kas −6 jt (HUD `Rp 652.351.013`), cond 0→100, `today.serv` 1, TANPA energi/capex/news; tombol jadi `Prima` nonaktif jujur; localStorage `ecat.Logistik` 6 jt.
+- **W59 beli armada NYATA** (`buyveh` 684): Kurir Motor → kas −12 jt (`Rp 640.351.013`), armada 4→5 cond 100, CAPEX 12 jt terpisah dari exp Logistik.
+- **W60 optimasi rute NYATA** (`route` 685): kas −2 jt (`Rp 638.351.013`), energi 110, routeOpt 7 → **biaya kirim baris rute Rp 239→Rp 191/porsi** (×0,8); tombol `Optimasi aktif · 7 hari lagi` nonaktif jujur.
+- **W61a ekonomi mengirim NYATA**: `simHours` jam 6→21 → truk terkirim hari ini 79 kg (`today.moved` 79,35 ≡ 529 porsi ×0,15) — gudang benar-benar kosong ke resto.
+- **W61b kurir per pengiriman NYATA**: x1 4–6 kiriman (muatan bervariasi — subset visual dari 529 porsi sim, MAX_VEH/portal, lihat KNOWN-ISSUES #37), gudang x23 kiriman produksi/panen; `ops.cargo` tercatat per target saat bongkar muat.
+- **W61c baris hidup panel**: muatan terakhir `"40 porsi · 20:00"` + status `"Jenda malam · jalan 07:00"` + kiriman diterima `"21 kiriman"` (2 Hz, tanpa rebuild DOM).
+- **W61d screenshot logistik nyata** `build/world-v3-logistics.png` 1280×720 — panel krem + dunia terlihat (verifikasi PIL: 45.317 warna, area dunia 867 sampel warna ≠ kosong).
+- **W62 localStorage stempel aksi armada**: fleet 5, truk cond 100, serv 1, routeOpt 7; jam live 21 ≡ state (save event-based — aksi + rollover, seperti legacy).
+- **W63 tanpa error halaman/konsol sepanjang suite** (termasuk logistik nyata).
+- Catatan: W11 (fase 3) kini menguji pelanggan saja — kurirnya pindah ke W61 karena armada fixture rusak semua → tidak ada kurir tanpa pengiriman nyata (jujur, bukan regresi).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -224,7 +255,7 @@ Pembaruan fase 5 subsistem 3 — **akar masalah flake pra-existing ditemukan & d
 - Spawn/despawn 120 dtk model: 9 aktor pulang, 17 baru, MAX_VEH 9 terjaga.
 - Car-follow: dua truk berjarak 30 px → gap minimum 30,0 px (tidak pernah < 15,5).
 - Persimpangan: truk H berhenti (i 3,493) selama angkot V melintas kotak, tidak pernah masuk kotak saat V di dalam, lalu lanjut.
-- Kurir 240 dtk: kiriman tercatat ke SEMUA target (x23:1, x1:2, x2:2) — logistik mulai terhubung.
+- Kurir per pengiriman NYATA (fase 5.3(2) — B7 ditulis ulang): `spawnDelivery` x23 80 porsi & x1 180 porsi → 240 dtk model: bongkar muat tercatat per target (delivered 1/1, cargo 80/180); **B7b tanpa pengiriman → NOL kurir bongkar muat** (timer dekoratif round-robin dihapus — aktor kurir kini non-dekoratif penuh).
 - Pelanggan 240 dtk: served x1=18, x2=19; di dalam ≤ kapasitas katalog (¼ T.cap: resto 4, kopi 3); antrean gabungan pernah 6.
 - Invariant posisi 240 dtk (sampling tiap 2 dtk): SEMUA kaki aktor di petak jalan (tidak menembus gedung), pejalan di strip trotoar (offset ≥ 0,3 dari tengah jalan, bukan di lane kendaraan).
 - Malam 60 dtk: 0 pelanggan baru, spawn total 9 < ½ siang 23. Hujan: 12 sprite payung nyala (cerah 0), pejalan 2 < 3.
@@ -258,4 +289,4 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 - Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
-- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; **ekonomi jam-nyata** (kas berjalan per jam, `simHour` terhubung jam dunia) + logistik nyata (kurir fase 3 ↔ stok/gudang) + idle/offline = subsistem fase 5 berikutnya; sisa alur Kelola (slider harga, jadwal, menu item, penugasan SDM, servis/beli armada) masih ditandai "menyusul" jujur di panel.
+- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; **idle/offline report (rekonsiliasi waktu pergi KNOWN-ISSUES #34 + `lastTs`) = langkah subsistem fase 5 berikutnya**; sisa alur Kelola (slider harga, jadwal, menu item, penugasan SDM) masih ditandai "menyusul" jujur di panel (KNOWN-ISSUES #33).
