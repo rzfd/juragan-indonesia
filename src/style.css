@@ -475,4 +475,6 @@ svg.bthumb{background:var(--g2)}
 .w3pad[hidden]{display:none}.w3pad button{width:48px;height:48px;font-size:20px;background:#f8f5edea}.w3pad>div{display:flex;gap:5px}
 @media(max-width:600px){.w3bar{padding:8px}.w3hud{font-size:11px;padding:7px}.w3pad{bottom:85px}}
 
+
+.w3build,.w3inspect{position:absolute;top:80px;right:16px;width:min(300px,calc(100% - 32px));padding:14px;background:#faf7efef;border:1px solid #d9d9c8;border-radius:14px;box-shadow:0 5px 20px #273e3820;display:flex;flex-direction:column;gap:8px}.w3build[hidden],.w3inspect[hidden],.w3zoom[hidden]{display:none}.w3build select{display:block;width:100%;margin-top:6px}.w3build p{margin:0;font-size:13px}.w3zoom{position:absolute;right:16px;bottom:65px;display:flex;gap:6px}.w3zoom button{width:44px;height:44px;font-size:20px}.w3bar button:focus-visible,.w3zoom button:focus-visible{outline:2px solid #4f8062;outline-offset:2px}@media(max-width:600px){.w3build,.w3inspect{top:120px;right:8px;width:min(250px,calc(100% - 16px));padding:10px}.w3zoom{right:8px;bottom:85px}}
 </style>

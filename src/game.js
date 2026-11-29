@@ -428,7 +428,7 @@ function p01(){
  const D=S.today,Y=S.hist[S.hist.length-1],net=D.inc-D.exp,se=seasonAt(S.day);
  const hf=Math.max(1,S.hour)/24,yn=Y?(Y.inc-Y.exp)*hf:0;
  return`<section class="card pn">${ph(1,'Beranda (Dashboard)')}${statsRow()}
- <div class="p01b"><div class="town"><div id="townslot" class="townslot"></div><div class="tag">${esc(CITY[homeHub()].n)} ${se?`<span class="pill or">${se.n}</span>`:''}</div>${weatherCard()}<div class="townbtn w3entry"><button class="btn sm" data-a="tool" data-v="view">Bangun kota</button><button class="btn pri sm" data-3d-open>Jelajah 3D ›</button></div></div>
+ <div class="p01b"><div class="town"><div id="townslot" class="townslot"></div><div class="tag">${esc(CITY[homeHub()].n)} ${se?`<span class="pill or">${se.n}</span>`:''}</div>${weatherCard()}<div class="townbtn w3entry"><button class="btn sm" data-a="tool" data-v="view">Peta 2D</button><button class="btn pri sm" data-3d-open>Buka Kota 3D ›</button></div></div>
  <div class="sumc"><div class="hd" style="margin:0 0 2px"><b>Ringkasan Hari Ini</b><span class="pill gr">${clock()}</span></div>
  <div class="r">${ICO_IN}<span>Pendapatan</span><b class="gn">${rp(D.inc)}</b></div>
  <div class="r">${ICO_OUT}<span>Pengeluaran</span><b class="rd">${rp(D.exp)}</b></div>
@@ -889,7 +889,7 @@ const A_ACT={
  kmode:el=>{U.km=el.dataset.v;U.kpend=null;U.ksel=null;U.khov=null;render()},
  kpick:el=>{U.kt=el.dataset.v;U.kpend=null;renderMain()},
  kcancel:()=>{U.kpend=null;U.khov=null;renderMain()},
- kconfirm:()=>{const p=U.kpend,c=U.kc;if(!p)return;if(!tileOk(c,p.i,p.j)){U.kpend=null;renderMain();return toast('Petak sudah terpakai','bad')}if(!regOpen(CITY[c].r))return toast('Wilayah belum terbuka','bad');const cost=openCost(p.t,c);if(!useE(20)||!pay(cost))return;const first=!S.biz.some(b=>b.city===c);capex(cost);S.energy-=20;const b=addBiz(p.t,c,1,{tile:{i:p.i,j:p.j}});U.biz=b.id;U.kpend=null;U.khov=null;news(T[p.t].n+' baru dibangun di '+CITY[c].n+'!','good',1);sfx('coin');tut('build');if(first)tut('expand');save();render()},
+ kconfirm:()=>{const p=U.kpend,c=U.kc;if(!p)return;const b=commitCityBuild(c,p.t,p.i,p.j);if(!b)return;U.kpend=null;U.khov=null;render()},
  tutskip:()=>{S.tut.skip=true;renderTop()},
  tutreset:()=>{S.tut={step:0};toast('Tutorial dimulai ulang','good');render()},
  mute:()=>{S.set.mute=!S.set.mute;if(!S.set.mute)auInit();auApply();render()},

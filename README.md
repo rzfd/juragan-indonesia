@@ -4,6 +4,10 @@ Game simulasi bisnis (tycoon) berbasis browser. Semuanya jalan di satu file HTML
 
 Versi live dipublish sebagai artifact di claude.ai. Cloud save dan leaderboard pemain memakai database artifact, jadi dua fitur itu hanya aktif di sana. Di luar claude.ai, game tetap jalan dan menyimpan progres di `localStorage`.
 
+## Living City 3D
+
+Klik **Buka Kota 3D** dari Beranda untuk mengelola dan menjelajahi kota. Three.js dimuat saat dibutuhkan melalui CDN; WebGL2 dan koneksi internet diperlukan. Peta 2D tetap tersedia. Lihat [panduan 3D](docs/TRUE_3D_WORLD.md).
+
 ## Struktur
 
 ```

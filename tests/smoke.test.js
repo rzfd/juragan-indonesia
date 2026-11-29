@@ -23,6 +23,7 @@ setTimeout(()=>{
  click('[data-a=nav][data-v=event]');for(const t of ['event','eko','berita'])click(`[data-a=tab][data-v=${t}]`);
  click('[data-a=nav][data-v=misi]');for(const t of ['main','daily','ach'])click(`[data-a=tab][data-v=${t}]`);
  click('[data-a=nav][data-v=laporan]');for(const t of ['over','biz','wil','eko'])click(`[data-a=tab][data-v=${t}]`);
+ if(!d.querySelector('[data-a=nav][data-v=home]'))throw Error('Home navigation missing');click('[data-a=nav][data-v=home]');if(!d.querySelector('[data-3d-open]')){process.exitCode=1;throw Error('3D city entry missing')}
  // run 40 days
  for(let i=0;i<40;i++){click('[data-a=nav][data-v=home]');click('[data-a=skipday]');click('[data-a=close]');}
  console.log(d.querySelector('#main').textContent.replace(/\s+/g,' '));

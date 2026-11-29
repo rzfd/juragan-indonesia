@@ -156,7 +156,7 @@ const CityMotion=(()=>{
  function sync(){
   const svg=document.querySelector('#townslot .city, #kmap .city');
   if(svg!==scene){bind(svg);paint()}
-  const active=svg&&actors.length&&!document.hidden&&S.run&&!reduced();
+  const active=svg&&actors.length&&!document.hidden&&S.run&&!reduced()&&!World3D.isOpen();
   if(active&&!frame){last=null;frame=requestAnimationFrame(tick)}
   else if(!active&&frame){cancelAnimationFrame(frame);frame=0;last=null}
  }
@@ -184,6 +184,21 @@ function vKota(){
  <section class="card s4">${side}</section></div>`;
 }
 function tileOk(c,i,j){return i>=0&&j>=0&&i<GRID&&j<GRID&&!isRoad(i,j)&&!occAt(c,i,j)}
+// Shared transaction for the 2D and 3D placement tools.
+function cityBuildError(c,t,i,j){
+ if(!CITY[c]||!BUILDABLE.includes(t))return 'Jenis bangunan tidak tersedia';
+ if(!regOpen(CITY[c].r))return 'Wilayah belum terbuka';
+ if(!Number.isInteger(i)||!Number.isInteger(j)||!tileOk(c,i,j))return 'Petak terpakai atau merupakan jalan';
+ if(S.cash<openCost(t,c))return 'Kas tidak cukup';
+ if(S.energy<20)return 'Energi kurang, butuh 20 energi';
+ return '';
+}
+function commitCityBuild(c,t,i,j){
+ const error=cityBuildError(c,t,i,j);if(error){toast(error,'bad');return null}
+ const first=!S.biz.some(b=>b.city===c);capex(openCost(t,c));S.energy-=20;
+ const b=addBiz(t,c,1,{tile:{i,j}});U.biz=b.id;
+ news(T[t].n+' baru dibangun di '+CITY[c].n+'!','good',1);sfx('coin');tut('build');if(first)tut('expand');save();return b;
+}
 function canAfford(t,c){return t&&S.cash>=openCost(t,c)&&S.energy>=20}
 function tileFromEvent(e){const sv=$('#kmap svg');if(!sv)return null;const pt=sv.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(sv.getScreenCTM().inverse());const u=(q.x-OX)/(TW/2),v=(q.y-OY)/(TH/2);const i=Math.round((u+v)/2),j=Math.round((v-u)/2);return i>=0&&j>=0&&i<GRID&&j<GRID?{i,j}:null}
 function kotaRender(){if(U.view==='kota')renderMain()}
