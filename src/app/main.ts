@@ -35,6 +35,7 @@ import {
   buyPorsi, promoBiz, setRecipe, shiftTarget, toggleAutoBuy, togglePause,
   upgradeAsset, upgradeBiz, type ManageResult,
 } from '../ts/manage';
+import { simHour } from '../ts/economy';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
@@ -216,6 +217,10 @@ async function main(): Promise<void> {
 
   /* ---------- ringkasan harian ---------- */
 
+  /** Kartu ringkasan terbuka? (menghemat DOM: isi ulang hanya saat terbuka). */
+  const sumOpen = (): boolean =>
+    !!document.getElementById('sum') && document.getElementById('sum')!.classList.contains('open');
+
   function fillSummary(): void {
     const { today, yesterday } = dailySummary(state);
     const net = today.inc - today.exp;
@@ -227,7 +232,7 @@ async function main(): Promise<void> {
        <div class="row"><span class="grow small">Laba bersih</span><b class="nw">${rps(net)}</b></div>`
       + (yesterday ? `<div class="row"><span class="grow small">Kemarin (hari ${yesterday.day})</span>
         <b class="nw ${yesterday.inc - yesterday.exp < 0 ? 'rd' : 'gn'}">${rps(yesterday.inc - yesterday.exp)}</b></div>` : '')
-      + '<p class="note">Hari ini dibuka jam 00:00 — angka mengikuti alur ekonomi v3 di fase 5.</p>';
+      + '<p class="note">Angka berjalan mengikuti jam dunia (ekonomi per jam, rumus legacy simHour — fase 5); tutup buku tengah malam memindahkan hari ini ke riwayat.</p>';
     const netEl = document.getElementById('sumnet');
     if (netEl) netEl.textContent = rps(net);
   }
@@ -347,6 +352,10 @@ async function main(): Promise<void> {
       badge: alerts.length,
     });
     if (sys) panel.updateLive(sys);
+    // laba hari berjalan di kepala ringkasan (kolaps maupun terbuka) —
+    // ekonomi per jam fase 5 membuat angka ini hidup, bukan nilai save beku.
+    const netEl = document.getElementById('sumnet');
+    if (netEl) netEl.textContent = rps(state.today ? state.today.inc - state.today.exp : 0);
   }
 
   /* ---------- paritas SVG (dev, fase 2) ---------- */
@@ -500,19 +509,68 @@ async function main(): Promise<void> {
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
         news: state.news.length, news0: state.news.length ? state.news[0].t : null,
+        day: state.day, hour: state.hour,
+        todayInc: state.today ? state.today.inc : 0,
+        todayExp: state.today ? state.today.exp : 0,
       }),
       debug: {
         setHour(h: number) {
           clock.setHour(h);
+          state.hour = clock.hour;            // state = sumber simulasi ekonomi (fase 5.3) — jaga searah
           envHour = clock.hour;
           env = actorEnv(state, CITY_ID, envHour);
           const light = cityLight(envHour);
           stg.setTint(light.opacity, light.color);
         },
-        /** Pin hari (uji): cuaca/tint dievaluasi pada hari yang diminta. */
+        /** Pin hari (uji): cuaca/tint/ekonomi dievaluasi pada hari yang diminta. */
         setDay(d: number) {
           clock.setDay(d);
+          state.day = clock.day;              // idem setHour — jam dunia & simulasi tetap lockstep
           env = actorEnv({ ...state, day: clock.day }, CITY_ID, clock.hour);
+        },
+        /**
+         * Majukan ekonomi N jam secara deterministik (tanpa menunggu
+         * real-time): simHour murni beruntun; tiap rollover hari menulis
+         * save pemain persis seperti wiring ticker (stempel jam dunia).
+         * Jam dunia disinkronkan ke posisi akhir. Hook uji fase 5.3.
+         */
+        simHours(n: number) {
+          let rollovers = 0;
+          for (let i = 0; i < n; i++) {
+            const d0 = state.day;
+            simHour(state);
+            if (state.day !== d0) { rollovers++; persister.save(state); }
+          }
+          clock.setDay(state.day);
+          clock.setHour(state.hour);
+          envHour = clock.hour;
+          env = actorEnv(state, CITY_ID, envHour);
+          const light = cityLight(envHour);
+          stg.setTint(light.opacity, light.color);
+          if (sumOpen()) fillSummary();
+          if (pixiApp) updateHud(pixiApp.ticker.FPS);
+          return { hours: n, day: state.day, hour: state.hour, rollovers };
+        },
+        /**
+         * Injeksi state utuh untuk uji deterministik (padanan
+         * `window.__T.set S(v)` legacy yang dipakai tests/smoke+balance):
+         * ganti field state DI TEMPAT (identitas objek tetap — semua
+         * pemegang referensi panel/mode tetap valid), lalu sinkronkan jam
+         * dunia. Tidak menyentuh localStorage.
+         */
+        loadState(json: string) {
+          const fresh = JSON.parse(json) as Record<string, unknown>;
+          const target = state as unknown as Record<string, unknown>;
+          for (const k of Object.keys(fresh)) target[k] = fresh[k];
+          clock.setDay(state.day);
+          clock.setHour(state.hour);
+          envHour = clock.hour;
+          env = actorEnv(state, CITY_ID, envHour);
+          const light = cityLight(envHour);
+          stg.setTint(light.opacity, light.color);
+          if (sumOpen()) fillSummary();
+          if (pixiApp) updateHud(pixiApp.ticker.FPS);
+          return { day: state.day, hour: state.hour, biz: state.biz.length };
         },
         /** Majukan model aktor N detik instan (tanpa menunggu real-time). */
         advance(sec: number) {
@@ -531,6 +589,16 @@ async function main(): Promise<void> {
     // SATU jam animasi delta-time:
     // - aktor maju dt × kecepatan (jeda = diam, 4x = 4× lebih hidup);
     // - jam dunia maju pada kadens legacy (1 jam/detik pada 1x);
+    // - EKONOMI PER JAM (fase 5 subsistem 3): setiap jam dunia yang
+    //   berganti menjalankan simHour murni (src/ts/economy.ts — salinan
+    //   EKSAK legacy, paritas dibuktikan tests/economy.test.js) pada jam
+    //   yang baru selesai; state.day/hour kini benar-benar maju mengikuti
+    //   jam dunia (lockstep dengan clock — keduanya +1 per event dari
+    //   titik awal yang sama) sehingga stempel save = jam dunia sungguhan
+    //   (KNOWN-ISSUES #29 selesai). Rollover hari memicu endDay di dalam
+    //   simHour (tutup buku tengah malam) lalu save di sini — padanan
+    //   save() di akhir endDay legacy (kebijakan fase 5: demo fixture
+    //   tidak pernah menimpa save pemain);
     // - hujan/awan tetap beranimasi dengan dt mentah (visual tetap hidup
     //   saat jeda, seperti aktor legacy yang tetap bergerak);
     // - animasi konstruksi (fase 5) maju dt mentah — bangunan selesai
@@ -547,10 +615,13 @@ async function main(): Promise<void> {
 
       const ev = clock.tick(dt);
       if (ev === 'hour' || ev === 'day') {
+        simHour(state);                        // jam yang baru selesai → kas/permintaan/stok/produksi
+        if (ev === 'day') persister.save(state);   // endDay legacy selalu save — stempel saved={d,h} jam dunia nyata
         envHour = clock.hour;
         env = actorEnv({ ...state, day: clock.day }, CITY_ID, envHour);
         const light = cityLight(envHour);
         stg.setTint(light.opacity, light.color);
+        if (sumOpen()) fillSummary();          // angka berjalan di kartu ringkasan yang terbuka
       }
 
       acc += t.deltaMS;

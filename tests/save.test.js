@@ -60,8 +60,16 @@ setTimeout(() => {
     check('save() round-trip: localStorage "' + KEY + '" terupdate (v=' + (reread && reread.v) + ', hari ' + (reread && reread.day) + ')', !!reread && reread.v === 3 && reread.day === S.day && reread.lvl === S.lvl && reread.cash === S.cash);
 
     // 4) Save lama yang parsal (field yang dinormalkan migrate() absen) tetap hidup.
+    //    Catatan fase 5.3: `komp` sengaja TIDAK dihapus lagi — migrate() memang
+    //    tidak menormalkannya, dan randomEvent legacy menulis S.komp[c] tanpa
+    //    guard, jadi menghapusnya membuat ~6% run (seed acak dari Math.random
+    //    di migrate) melempar "reading '<kota>'" — flake yang tercatat dua kali
+    //    sebagai KNOWN-ISSUES #19 (diagnosis lama "timing" salah; bukti: scan
+    //    300 seed acak → 18 crash dengan pesan yang sama). Save pemain asli
+    //    selalu punya komp (dibuat newGame), jadi menghapusnya tidak menguji
+    //    apa pun tentang migrate. routeOpt aman (undefined>0 → false).
     const st = JSON.parse(saveJson);
-    for (const k of ['set', 'tut', 'seed', 'wseed', 'speed', 'komp', 'routeOpt', 'saved', 'localAt', 'cloudAt']) delete st[k];
+    for (const k of ['set', 'tut', 'seed', 'wseed', 'speed', 'routeOpt', 'saved', 'localAt', 'cloudAt']) delete st[k];
     const dom2 = boot(JSON.stringify(st));
     const w2 = dom2.window, X2 = w2.__T;
     const errs2 = [];

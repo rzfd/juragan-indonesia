@@ -51,6 +51,8 @@ const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(
 const bar = (p: number, c = ''): string =>
   `<div class="bar ${c}"><i style="width:${clamp(p, 0, 100).toFixed(1)}%"></i></div>`;
 const kpi = (l: string, v: string, c = ''): string => `<div class="kpi"><small>${l}</small><b class="${c}">${v}</b></div>`;
+/** kpi dengan node hidup (id) — diisi ulang 2 Hz oleh updateLive (ekonomi per jam fase 5.3). */
+const kpiLive = (l: string, id: string, v: string, c = ''): string => `<div class="kpi"><small>${l}</small><b class="${c}" id="${id}">${v}</b></div>`;
 const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
 const hourLabel = (b: { hours: [number, number] }): string => `${b.hours[0]}:00–${b.hours[1] === 24 ? '24' : b.hours[1]}:00`;
 
@@ -181,9 +183,9 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         <div class="grow"><b>${esc(bizName(b))}</b>
           <div class="small mut">Lv. ${b.lvl} · ${esc(CITY[b.city].n)} · ${T[b.type].cat}</div></div>
         ${bizStatus(b, deps.hour())}
-        <b class="num nw ${st.rev - st.cost < 0 ? 'rd' : 'gn'}">${rps(st.rev - st.cost)}</b></div>`;
+        <b class="num nw ${st.rev - st.cost < 0 ? 'rd' : 'gn'}" data-biznet="${b.id}">${rps(st.rev - st.cost)}</b></div>`;
     }).join('')
-      + '<p class="note">Klik baris untuk fokus kamera + panel bangunan. Kolom kanan laba hari ini (ekonomi jam-nyara menyusul fase 5).</p>';
+      + '<p class="note">Klik baris untuk fokus kamera + panel bangunan. Kolom kanan laba hari ini — berjalan nyata per jam (ekonomi v3, rumus legacy simHour) dan mengikuti tokoh di panel tiap ½ detik.</p>';
   }
 
   function sectionProduksi(): string {
@@ -193,8 +195,8 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         <div class="grow"><b>${esc(bizName(b))}</b>
           <div class="small mut">Lv. ${b.lvl} · ${b.type === 'pabrik' ? 'Resep: ' + RECIPE_N[b.recipe] : 'Panen daging'} · buka ${hourLabel(b)}</div></div>
         ${bizStatus(b, deps.hour())}</div>`).join('')
-      + `<div class="kpin">${kpi('Daging di gudang', fmt(state.inv.daging) + ' kg')}${kpi('Bumbu di gudang', fmt(state.inv.bumbu) + ' kg')}${kpi('Ayam goreng siap kirim', fmt(state.inv.ag) + ' porsi')}</div>`
-      + '<p class="note">Laju produksi per jam & alur penuh (rumus ekonomi legacy) menyusul fase 5.</p>';
+      + `<div class="kpin">${kpiLive('Daging di gudang', 'prod-daging', fmt(state.inv.daging) + ' kg')}${kpiLive('Bumbu di gudang', 'prod-bumbu', fmt(state.inv.bumbu) + ' kg')}${kpiLive('Ayam goreng siap kirim', 'prod-ag', fmt(state.inv.ag) + ' porsi')}</div>`
+      + '<p class="note">Panen & olahan berjalan nyata per jam (rumus legacy prodRate × efisiensi tim); angka gudang hidup mengikuti tiap jam dunia. Laju per jam per unit & alur penuh menyusul bersama logistik nyata.</p>';
   }
 
   function sectionLogistik(): string {
@@ -206,9 +208,10 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       + state.assets.filter(a => a.type === 'freezer').length * 6000 || 3000;
     const used = gudangUsed(state);
     return fleet
-      + `<div class="kpin">${kpi('Kapasitas gudang', fmt(cap) + ' kg')}${kpi('Terpakai', fmt(used) + ' kg')}${kpi('Sisa', fmt(Math.max(0, cap - used)) + ' kg')}</div>`
+      + `<div class="kpin">${kpi('Kapasitas gudang', fmt(cap) + ' kg')}${kpiLive('Terpakai', 'log-used', fmt(used) + ' kg')}${kpiLive('Sisa', 'log-free', fmt(Math.max(0, cap - used)) + ' kg')}</div>`
       + `<div class="row"><span class="grow">Kiriman kurir diterima (sesi dunia hidup)</span><b id="live-deliv" class="nw">—</b></div>`
-      + '<p class="note">Kurir dunia hidup mengantar ke gudang & bisnis kota ini (fase 3). Servis/beli armada menyusul fase 5.</p>';
+      + `<div class="row"><span class="grow">Terkirim truk hari ini (simHour)</span><b class="nw" id="log-moved">${fmt(todayOf(state).moved)} kg</b></div>`
+      + '<p class="note">Truk mengirim dari gudang tiap jam 07:00–20:00 (logistik simHour legacy, armada kondisi ≥20); kurir dunia hidup fase 3 tetap tampil. Servis/beli armada menyusul bersama logistik nyata.</p>';
   }
 
   function sectionSdm(): string {
@@ -226,14 +229,14 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     const rows = days.map(d => `<div class="row"><span class="mut small nw">Hari ${d.day}</span>
       <span class="grow small">${rps(d.inc)}</span><span class="small nw">${rps(d.exp)}</span>
       <b class="small nw ${d.inc - d.exp < 0 ? 'rd' : 'gn'}">${rps(d.inc - d.exp)}</b></div>`).join('') || '<div class="empty">Belum ada riwayat.</div>';
-    return `<div class="kpin">${kpi('Kas', rp(state.cash), state.cash < 0 ? 'rd' : 'gn')}${kpi('Utang', rps(state.debt), state.debt ? 'rd' : '')}${kpi('Kekayaan bersih', rps(worth(state)))}</div>`
+    return `<div class="kpin">${kpiLive('Kas', 'fin-cash', rp(state.cash), state.cash < 0 ? 'rd' : 'gn')}${kpi('Utang', rps(state.debt), state.debt ? 'rd' : '')}${kpi('Kekayaan bersih', rps(worth(state)))}</div>`
       + `<h4>Hari ini</h4>
-      <div class="row"><span class="grow">Pendapatan</span><b class="gn nw">${rps(t.inc)}</b></div>
-      <div class="row"><span class="grow">Pengeluaran</span><b class="rd nw">${rps(t.exp)}</b></div>
-      <div class="row"><span class="grow">Laba bersih</span><b class="nw ${t.inc - t.exp < 0 ? 'rd' : 'gn'}">${rps(t.inc - t.exp)}</b></div>`
+      <div class="row"><span class="grow">Pendapatan</span><b class="gn nw" id="fin-inc">${rps(t.inc)}</b></div>
+      <div class="row"><span class="grow">Pengeluaran</span><b class="rd nw" id="fin-exp">${rps(t.exp)}</b></div>
+      <div class="row"><span class="grow">Laba bersih</span><b class="nw ${t.inc - t.exp < 0 ? 'rd' : 'gn'}" id="fin-net">${rps(t.inc - t.exp)}</b></div>`
       + (y ? `<h4>Kemarin (hari ${y.day})</h4><div class="row"><span class="grow">Laba bersih</span><b class="nw ${y.inc - y.exp < 0 ? 'rd' : 'gn'}">${rps(y.inc - y.exp)}</b></div>` : '')
       + `<h4>7 hari terakhir</h4>${rows}`
-      + '<p class="note">Kolom hari: pendapatan · pengeluaran · laba. Arus kas jam-nyata menyusul fase 5.</p>';
+      + '<p class="note">Kolom hari: pendapatan · pengeluaran · laba. Angka hari ini BERJALAN nyata per jam dunia (ekonomi v3 fase 5, rumus legacy simHour) dan diisi ulang tiap ½ detik; tutup buku tengah malam (endDay) memindahkannya ke riwayat.</p>';
   }
 
   function sectionRiset(): string {
@@ -453,7 +456,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         + `<div class="acts2"><button class="btn" data-act="target" data-arg="-50">Target −50</button><button class="btn" data-act="target" data-arg="50">Target +50</button></div>
         <div class="row click" data-act="autobuy" tabindex="0"><span class="grow">Beli dari supplier otomatis bila stok di bawah 30%</span><span class="pill ${x.auto ? '' : 'gr'}">${x.auto ? 'Aktif' : 'Mati'}</span></div>
         <div class="acts2"><button class="btn pri full" data-act="buyporsi">Beli ${PORSI_PER_BUY} porsi supplier · ${rps(PORSI_PER_BUY * porsiPrice(state))}</button></div>
-        <p class="note">Target dikunci ${TARGET_MIN}–${TARGET_MAX} porsi (aturan legacy). Truk dari gudang tiap jam 07:00–20:00 (logistik penuh) menyusul fase 5.</p>`;
+        <p class="note">Target dikunci ${TARGET_MIN}–${TARGET_MAX} porsi (aturan legacy). Truk dari gudang mengirim tiap jam 07:00–20:00 (logistik simHour legacy — armada kondisi ≥20); beli otomatis supplier menyala bila stok &lt; 30% target.</p>`;
     }
     if (x.type === 'pabrik') {
       // Pilih resep produksi (padanan tab Menu/Resep game.js 409-410).
@@ -470,7 +473,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         + `<div class="row"><span class="grow">Bahan di gudang</span><b class="nw">${fmt(state.inv.daging)} kg · ${fmt(state.inv.bumbu)} kg</b></div>
         <p class="note">1 porsi ayam goreng = 0,12 kg daging + 0,035 kg bumbu; 1 nugget = 0,05 kg + 0,01 kg (resep legacy).</p>`;
     }
-    if (x.type === 'ternak') return '<p class="note">Hasil panen: daging ayam (kg). Penjualan surplus menyusul fase 5.</p>';
+    if (x.type === 'ternak') return '<p class="note">Hasil panen: daging ayam (kg). Surplus di atas cadangan gudang terjual ke pasar otomatis jam 21:00 (aturan legacy simHour, selama pengaturan jual-surplus aktif).</p>';
     if (T[x.type].kind === 'shop') {
       return `<div class="row"><span class="grow">Model pasokan</span><b>kontrak supplier otomatis</b></div>
         <p class="note">Biaya bahan ±${Math.round((T[x.type].cogs || 0) * 100)}% dari penjualan (katalog). Stok harian menyusul fase 5.</p>`;
@@ -524,8 +527,9 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     const st = (t.biz[id] || { rev: 0, cost: 0, cust: 0, made: 0 }) as { rev: number; cost: number; cust: number; made: number };
     const net = st.rev - st.cost;
     const shop = isBiz && T[bizOf(id)!.type].kind === 'shop';
-    return `<div class="kpin">${kpi('Pendapatan hari ini', rps(st.rev), 'gn')}${kpi('Pengeluaran', rps(st.cost), 'rd')}${kpi('Laba bersih', rps(net), net >= 0 ? 'gn' : 'rd')}${kpi(shop ? 'Pelanggan' : 'Output', fmt(shop ? st.cust : st.made))}</div>`
-      + `<h4>5 hari terakhir</h4>${histRows(id)}`;
+    return `<div class="kpin">${kpiLive('Pendapatan hari ini', 'bk-rev', rps(st.rev), 'gn')}${kpiLive('Pengeluaran', 'bk-cost', rps(st.cost), 'rd')}${kpiLive('Laba bersih', 'bk-net', rps(net), net >= 0 ? 'gn' : 'rd')}${kpiLive(shop ? 'Pelanggan' : 'Output', 'bk-cust', fmt(shop ? st.cust : st.made))}</div>`
+      + `<h4>5 hari terakhir</h4>${histRows(id)}`
+      + '<p class="note">Angka hari ini berjalan nyata per jam dunia (ekonomi v3); buka ulang tab untuk menyegarkan tabel 5 hari.</p>';
   }
 
   /* ---------- kerangka ---------- */
@@ -643,6 +647,44 @@ export function createPanel(deps: PanelDeps): CtxPanel {
           for (const it of cityItems(state, deps.city)) n += deliveryOps(sys, it.o.id);
           el.textContent = fmt(n) + ' kiriman';
         }
+      }
+      /* ---------- angka berjalan ekonomi per jam (fase 5 subsistem 3) ----------
+       * Node bertarget (bukan rebuild): seksi Keuangan, tab Keuangan
+       * bangunan, laba harian baris bisnis, gudang produksi/logistik.
+       * Semua dijaga querySelector — no-op bila panelnya tidak terbuka. */
+      if (mode.kind === 'section' && mode.id === 'keuangan') {
+        const t = todayOf(state);
+        const set = (sel: string, v: string) => { const el = root.querySelector(sel) as HTMLElement | null; if (el) el.textContent = v; };
+        set('#fin-cash', rp(state.cash));
+        set('#fin-inc', rps(t.inc));
+        set('#fin-exp', rps(t.exp));
+        set('#fin-net', rps(t.inc - t.exp));
+      }
+      if (mode.kind === 'building' && mode.tab === 'keuangan' && mode.id) {
+        const st = (todayOf(state).biz[mode.id] || { rev: 0, cost: 0, cust: 0, made: 0 }) as { rev: number; cost: number; cust: number; made: number };
+        const isShop = !!bizOf(mode.id) && T[bizOf(mode.id)!.type].kind === 'shop';
+        const set = (sel: string, v: string) => { const el = root.querySelector(sel) as HTMLElement | null; if (el) el.textContent = v; };
+        set('#bk-rev', rps(st.rev));
+        set('#bk-cost', rps(st.cost));
+        set('#bk-net', rps(st.rev - st.cost));
+        set('#bk-cust', fmt(isShop ? st.cust : st.made));
+      }
+      if (mode.kind === 'section' && (mode.id === 'bisnis' || mode.id === 'produksi' || mode.id === 'logistik')) {
+        for (const el of root.querySelectorAll<HTMLElement>('[data-biznet]')) {
+          const st = (todayOf(state).biz[el.dataset.biznet!] || { rev: 0, cost: 0 }) as { rev: number; cost: number };
+          el.textContent = rps(st.rev - st.cost);
+          el.classList.toggle('rd', st.rev - st.cost < 0);
+          el.classList.toggle('gn', st.rev - st.cost >= 0);
+        }
+        const set = (sel: string, v: string) => { const el = root.querySelector(sel) as HTMLElement | null; if (el) el.textContent = v; };
+        set('#prod-daging', fmt(state.inv.daging) + ' kg');
+        set('#prod-bumbu', fmt(state.inv.bumbu) + ' kg');
+        set('#prod-ag', fmt(state.inv.ag) + ' porsi');
+        set('#log-used', fmt(gudangUsed(state)) + ' kg');
+        set('#log-moved', fmt(todayOf(state).moved) + ' kg');
+        const cap = state.assets.filter(a => a.type === 'gudang').reduce((s, a) => s + 12000 * a.lvl, 0)
+          + state.assets.filter(a => a.type === 'freezer').length * 6000 || 3000;
+        set('#log-free', fmt(Math.max(0, cap - gudangUsed(state))) + ' kg');
       }
     },
   };

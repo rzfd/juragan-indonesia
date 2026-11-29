@@ -20,8 +20,9 @@
     "test:build": "node tests/build.test.js",
     "test:manage": "node tests/manage.test.js",
     "test:move": "node tests/move.test.js",
+    "test:economy": "node tests/economy.test.js",
     "test:world:browser": "node tests/world-browser.test.js",
-    "test": "npm run test:smoke && npm run test:balance && npm run test:save && npm run test:world && npm run test:actors && npm run test:hud && npm run test:build && npm run test:manage && npm run test:move"
+    "test": "npm run test:smoke && npm run test:balance && npm run test:save && npm run test:world && npm run test:actors && npm run test:hud && npm run test:build && npm run test:manage && npm run test:move && npm run test:economy"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

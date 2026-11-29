@@ -5,19 +5,50 @@
 // kontekstual 8 tab, ringkasan harian, notifikasi), fase 5 (mode bangun
 // konstruksi; aksi bangunan nyata: upgrade bisnis/aset, promosi, jeda
 // produksi, resep, target stok, beli porsi; pindah/rotasi/jual bangunan
-// nyata: ghost bangunan terpilih, validasi tileOk, flip, jual 50%).
-// dist-v3 di-serve lokal → semua diuji di WebGL sungguhan.
-// Jalankan: npm run test:world:browser (butuh dist-v3 hasil build:vite).
-// Tidak masuk rantai `npm test` (butuh browser terpasang) — fase 8 akan
-// memformalkan profiling Playwright.
+// nyata: ghost bangunan terpilih, validasi tileOk, flip, jual 50%;
+// EKONOMI PER JAM NYATA: simHour murni terhubung ke jam dunia — paritas
+// browser≡node atas fixture yang sama, stempel save jam-nyata
+// (KNOWN-ISSUES #29), angka berjalan HUD/panel/kartu, jeda membekukan
+// ekonomi).
+// Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
+// jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
+// window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
+// ekonomi hidup (W55). dist-v3 di-serve lokal → semua diuji di WebGL
+// sungguhan. Jalankan: npm run test:world:browser (butuh dist-v3 hasil
+// build:vite). Tidak masuk rantai `npm test` (butuh browser terpasang) —
+// fase 8 akan memformalkan profiling Playwright.
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
+const esbuild = require('esbuild');
 
 const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist-v3');
+const FIXTURE_JSON = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3.json'), 'utf8');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+
+/** Bundel in-memory src/ts/economy.ts (pola tests/manage.test.js) —
+ *  reproduksi node untuk paritas browser≡node di blok W51. */
+function buildEconomy() {
+  const b = esbuild.buildSync({
+    entryPoints: [path.join(ROOT, 'src/ts/economy.ts')],
+    bundle: true, format: 'iife', globalName: 'JECON', target: 'es2020', write: false, charset: 'utf8', logLevel: 'silent',
+  });
+  if (b.errors.length) { console.error(b.errors); process.exit(1); }
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(b.outputFiles[0].text, ctx, { filename: 'src/ts/economy.ts' });
+  return ctx.JECON;
+}
+
+/** JSON kanonik (kunci terurut) — banding bebas urutan kunci. */
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) o[k] = canon(v[k]); return o; }
+  return v;
+}
 
 let failed = 0;
 const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' — ' + name + (extra ? ' [' + extra + ']' : '')); if (!ok) failed++; };
@@ -172,6 +203,16 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   check('W12 tab Operasi memuat angka hidup ("' + selops + '")',
     /dilayani \d+ · antre \d+ · di dalam \d+/.test(selops || ''));
 
+  // Ekonomi jam-nyata (fase 5 subsistem 3) kini berjalan di atas jam dunia —
+  // beberapa jam sudah berjalan selama blok aktor hidup di atas (jam 0–6:
+  // semua bisnis tutup, hanya stamina yang bergeser). Bekukan jam dunia
+  // lalu pulihkan state ke fixture murni lewat hook injeksi (padanan
+  // window.__T.set S legacy, tests/smoke+balance) supaya blok angka-eksak
+  // di bawah tetap deterministik; ekonomi hidup diuji lengkap di W50+.
+  await page.click('#bbar [data-speed="0"]');
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.waitForTimeout(300);
+
   // W13 screenshot dunia hidup + tanpa error sejauh ini.
   const shot = path.join(ROOT, 'build', 'world-v3-living.png');
   await fs.promises.mkdir(path.dirname(shot), { recursive: true });
@@ -272,27 +313,9 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   await page.mouse.wheel(0, 700); // kembalikan zoom
   await page.waitForTimeout(250);
 
-  // W19 bar bawah — kecepatan waktu: 4x mempercepat jam, jeda membekukan,
-  // 1x kembali normal (jam dunia sungguhan, kadens legacy 1 jam/dtk @1x).
-  const h0 = await page.evaluate(() => window.__W3.clock());
-  await page.click('#bbar [data-speed="4"]');
-  await page.waitForTimeout(1200);
-  const h4x = await page.evaluate(() => window.__W3.clock());
-  const d4 = (h4x.day - h0.day) * 24 + (h4x.hour - h0.hour);
-  check('W19a 4x: jam + ' + d4 + ' dalam 1,2 dtk (harus ≥4)', d4 >= 4 && h4x.speed === 4);
-
-  await page.click('#bbar [data-speed="0"]');
-  const p1 = await page.evaluate(() => window.__W3.clock());
-  await page.waitForTimeout(900);
-  const p2 = await page.evaluate(() => window.__W3.clock());
-  check('W19b jeda: jam beku (' + p1.hour + '→' + p2.hour + ', paused=' + p2.paused + ')',
-    p1.paused === true && p2.paused === true && p1.hour === p2.hour && p1.day === p2.day);
-
-  await page.click('#bbar [data-speed="1"]');
-  await page.waitForTimeout(1200);
-  const h1x = await page.evaluate(() => window.__W3.clock());
-  const d1 = (h1x.day - p2.day) * 24 + (h1x.hour - p2.hour);
-  check('W19c 1x kembali berjalan (+' + d1 + ' jam)', h1x.paused === false && h1x.speed === 1 && d1 >= 1);
+  // (W19 — tombol kecepatan DIPINDAH ke blok ekonomi hidup W55: dengan
+  // ekonomi jam-nyata menyala, kecepatan waktu kini menggerakkan ekonomi
+  // juga; blok angka-eksak di bawah butuh jam terjeda.)
 
   // W20 ringkasan harian collapse: laba hari ini + kemarin dari save.
   await page.click('#sumtoggle');
@@ -543,7 +566,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   // reload, bangun, lalu save pemain terbarui dengan bisnis + kas baru.
   await page.evaluate(
     j => localStorage.setItem('juragan-indonesia-v3', j),
-    fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3.json'), 'utf8'));
+    FIXTURE_JSON);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => {
     const c = document.querySelector('#stage canvas');
@@ -551,6 +574,12 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     const cash = (document.getElementById('hudcash') || {}).textContent || '';
     return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
   }, null, { timeout: 15000 });
+  // Bekukan jam + pulihkan state ke fixture murni (padanan blok fase-4 di
+  // atas): boot menjalankan beberapa jam dunia (jam tertutup — stamina
+  // bergeser) sedangkan W36b–W49 mengasikan angka eksak dari titik nol.
+  await page.click('#bbar [data-speed="0"]');
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.waitForTimeout(200);
   const originLoaded = await page.evaluate(() => window.__W3.save());
   check('W36a save pemain VER 3 termuat (origin=' + originLoaded.origin + ')',
     originLoaded.origin === 'local');
@@ -1057,6 +1086,141 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
 
   check('W37 tanpa error halaman/konsol sepanjang suite fase 5 (subsistem 1+2)', errors.length === 0,
     errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 5 — subsistem 3: ekonomi per jam NYATA ---------- */
+  // Titik awal: save pemain termuat (tulisan 14, mutasi W28–W49), jam dunia
+  // DIBEKUKAN pada hari 62 jam 0 (titik pin blok W36). Muat ulang dari
+  // fixture murni supaya paritas W51 punya masukan yang diketahui persis.
+
+  // W50 boot segar dari fixture: k jam dunia berjalan selama boot (jam
+  // tertutup — hanya stamina yang bergeser) sebelum freeze; k dicatat dan
+  // dihapus dari perhitungan W51 (total selalu 48 jam).
+  await page.evaluate(j => localStorage.setItem('juragan-indonesia-v3', j), FIXTURE_JSON);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  await page.click('#bbar [data-speed="0"]');
+  const eco0 = await page.evaluate(() => ({
+    save: window.__W3.save(), clock: window.__W3.clock(), snap: window.__W3.snap(),
+  }));
+  const kBoot = eco0.clock.hour;
+  check('W50 boot fixture segar: origin=' + eco0.save.origin + ', hari ' + eco0.clock.day +
+    ', k=' + kBoot + ' jam dunia berjalan sebelum freeze (jam tertutup, kas tetap ' +
+    Math.round(eco0.snap.cash / 1e6) + ' jt)',
+    eco0.save.origin === 'local' && eco0.save.writes === 0 && eco0.clock.day === 62
+    && kBoot >= 0 && kBoot < 24 && (kBoot >= 7 || Math.abs(eco0.snap.cash - 658351012.92) < 1));
+
+  // W51 PARITAS browser ≡ node: jalankan (48−k) jam via hook simHours
+  // (rollover menulis save persis seperti wiring ticker) → total selalu
+  // 48 jam dari fixture, berakhir TEPAT di rollover kedua sehingga
+  // localStorage memuat state akhir. Node menjalankan modul yang sama
+  // (bundel esbuild src/ts/economy.ts) 48 jam dari fixture — harus
+  // identik. Stempel aplikasi (saved/localAt/lastTs) dikecualikan:
+  // itu lapisan persist, bukan simulasi.
+  const sim = await page.evaluate(n => window.__W3.debug.simHours(n), 48 - kBoot);
+  const Eco = buildEconomy();
+  const expected = JSON.parse(FIXTURE_JSON);
+  for (let i = 0; i < 48; i++) Eco.simHour(expected);
+  const actualRaw = await page.evaluate(() => localStorage.getItem('juragan-indonesia-v3'));
+  const actual = JSON.parse(actualRaw || 'null');
+  for (const s of [actual, expected]) if (s) { delete s.saved; delete s.localAt; delete s.lastTs; }
+  const same = !!actual && JSON.stringify(canon(actual)) === JSON.stringify(canon(expected));
+  check('W51 paritas browser≡node: fixture+48 jam identik (hari 64 jam 0, rollover ' +
+    sim.rollovers + ', kas ' + (actual && Math.round(actual.cash / 1e6)) + ' jt)',
+    same && sim.day === 64 && sim.hour === 0 && sim.rollovers === 2,
+    same ? '' : 'node kas ' + Math.round(expected.cash / 1e6) + ' jt vs browser ' + (actual ? Math.round(actual.cash / 1e6) : 'null') + ' jt');
+
+  // W52 stempel save = JAM DUNIA SUNGGUHAN (KNOWN-ISSUES #29 selesai):
+  // saved {d,h} ≡ clock — bukan lagi nilai state beku.
+  const stamp = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    return { saved: s.saved, clock: window.__W3.clock(), stats: window.__W3.save() };
+  });
+  check('W52 stempel save jam-nyata: saved {d:' + stamp.saved.d + ', h:' + stamp.saved.h +
+    '} ≡ clock hari ' + stamp.clock.day + ' ' + String(stamp.clock.hour).padStart(2, '0') + ':00 (tulisan save ' + stamp.stats.writes + ')',
+    stamp.saved.d === stamp.clock.day && stamp.saved.h === stamp.clock.hour
+    && stamp.saved.d === 64 && stamp.saved.h === 0 && stamp.stats.writes === 2);
+
+  // W53 ekonomi hidup lewat jam dunia: pin ke jam buka (hari 64 jam 12),
+  // buka panel Keuangan + kartu ringkasan, jalankan 1x — jam berganti
+  // membawa pendapatan NYATA; HUD kas, panel Keuangan, kartu ringkasan
+  // semuanya bergerak (angka berjalan, bukan nilai save beku).
+  await page.evaluate(() => { window.__W3.debug.setDay(64); window.__W3.debug.setHour(12); });
+  await page.click('#rail [data-rail="keuangan"]');
+  await page.waitForTimeout(300);
+  await page.click('#sumtoggle');
+  await page.waitForTimeout(200);
+  const ecoBefore = await page.evaluate(() => ({
+    snap: window.__W3.snap(), clock: window.__W3.clock(),
+    hudCash: document.getElementById('hudcash').textContent,
+    finInc: (document.getElementById('fin-inc') || {}).textContent,
+    finNet: (document.getElementById('fin-net') || {}).textContent,
+    sumNet: (document.getElementById('sumnet') || {}).textContent,
+    sumBody: (document.getElementById('sumbody') || {}).textContent,
+  }));
+  await page.click('#bbar [data-speed="1"]');
+  await page.waitForTimeout(2600);            // ≥2 jam dunia pada 1x
+  const ecoAfter = await page.evaluate(() => ({
+    snap: window.__W3.snap(), clock: window.__W3.clock(),
+    hudCash: document.getElementById('hudcash').textContent,
+    finInc: (document.getElementById('fin-inc') || {}).textContent,
+    finNet: (document.getElementById('fin-net') || {}).textContent,
+    sumNet: (document.getElementById('sumnet') || {}).textContent,
+    sumBody: (document.getElementById('sumbody') || {}).textContent,
+  }));
+  const dEco = (ecoAfter.clock.day - ecoBefore.clock.day) * 24 + (ecoAfter.clock.hour - ecoBefore.clock.hour);
+  check('W53a jam dunia menggerakkan ekonomi: +' + dEco + ' jam → today.inc ' +
+    Math.round(ecoBefore.snap.todayInc) + ' → ' + Math.round(ecoAfter.snap.todayInc) +
+    ' (kas ' + Math.round(ecoBefore.snap.cash / 1e6) + ' → ' + Math.round(ecoAfter.snap.cash / 1e6) + ' jt)',
+    dEco >= 2 && ecoAfter.snap.todayInc > 0 && ecoAfter.snap.cash !== ecoBefore.snap.cash);
+  check('W53b angka berjalan HUD/panel: kas ' + ecoBefore.hudCash + ' → ' + ecoAfter.hudCash +
+    ' · pendapatan "' + ecoBefore.finInc + '" → "' + ecoAfter.finInc + '"',
+    ecoAfter.hudCash !== ecoBefore.hudCash
+    && ecoAfter.finInc !== ecoBefore.finInc && ecoAfter.finNet !== ecoBefore.finNet);
+  check('W53c kartu ringkasan hidup: laba kepala "' + ecoBefore.sumNet + '" → "' + ecoAfter.sumNet +
+    '" + isi mengikuti',
+    ecoAfter.sumNet !== ecoBefore.sumNet && ecoAfter.sumBody !== ecoBefore.sumBody
+    && ecoAfter.sumBody.includes('Rp'));
+
+  // W54 jeda membekukan ekonomi (semantik fase 4 diperluas: jeda = aktor,
+  // jam, DAN ekonomi diam bersama).
+  await page.click('#bbar [data-speed="0"]');
+  const frz1 = await page.evaluate(() => window.__W3.snap());
+  await page.waitForTimeout(1500);
+  const frz2 = await page.evaluate(() => window.__W3.snap());
+  check('W54 jeda membekukan ekonomi: kas/inc/jam beku (' + Math.round(frz1.cash / 1e6) +
+    ' jt, inc ' + Math.round(frz1.todayInc) + ' → ' + Math.round(frz2.todayInc) + ')',
+    frz1.cash === frz2.cash && frz1.todayInc === frz2.todayInc && frz1.hour === frz2.hour);
+
+  // W55 tombol kecepatan (was W19, dipindah: kecepatan kini menggerakkan
+  // EKONOMI juga — diuji di atas ekonomi hidup, jam dipin jauh dari
+  // tengah malam supaya bebas dari flake timing cold-start).
+  const h0 = await page.evaluate(() => window.__W3.clock());
+  await page.click('#bbar [data-speed="4"]');
+  await page.waitForTimeout(1200);
+  const h4x = await page.evaluate(() => ({ clock: window.__W3.clock(), snap: window.__W3.snap() }));
+  const d4 = (h4x.clock.day - h0.day) * 24 + (h4x.clock.hour - h0.hour);
+  check('W55a 4x: jam +' + d4 + ' dalam 1,2 dtk (≥4) — ekonomi ikut 4x (today.inc ' +
+    Math.round(h4x.snap.todayInc / 1e6) + ' jt)',
+    d4 >= 4 && h4x.clock.speed === 4);
+  await page.click('#bbar [data-speed="0"]');
+  const p1 = await page.evaluate(() => window.__W3.clock());
+  await page.waitForTimeout(900);
+  const p2 = await page.evaluate(() => window.__W3.clock());
+  check('W55b jeda: jam beku (' + p1.hour + '→' + p2.hour + ', paused=' + p2.paused + ')',
+    p1.paused === true && p2.paused === true && p1.hour === p2.hour && p1.day === p2.day);
+  await page.click('#bbar [data-speed="1"]');
+  await page.waitForTimeout(1200);
+  const h1x = await page.evaluate(() => window.__W3.clock());
+  const d1 = (h1x.day - p2.day) * 24 + (h1x.hour - p2.hour);
+  check('W55c 1x kembali berjalan (+' + d1 + ' jam)', h1x.paused === false && h1x.speed === 1 && d1 >= 1);
+
+  check('W56 tanpa error halaman/konsol sepanjang suite (termasuk ekonomi hidup)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();
   server.close();
