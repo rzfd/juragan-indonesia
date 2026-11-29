@@ -17,7 +17,7 @@ Pembaruan terakhir: 2026-11-29 (Fase 0 selesai). Dokumen ini adalah titik resume
 | 8 | Profiling/adaptive quality/mobile | ⬜ BELUM |
 | 9 | Tes akhir/screenshot/balancing/dokumentasi | ⬜ BELUM |
 
-Fase berikut belum selesai semua → jangan tulis `ALL_DONE`.
+Fase 1–9 belum selesai → penanda penyelesaian penuh (`ALL_DONE`) **belum** ditulis di file ini.
 
 ## Fase 0 — hasil audit (selesai)
 
