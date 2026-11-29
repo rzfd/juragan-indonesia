@@ -2,6 +2,9 @@
 // display list. SATU sumber kebenaran dengan renderer SVG legacy:
 // posisi/depth/lebar sprite dari model, tekstur dari atlas hasil
 // tools/build_atlas.py (sprite yang sama dengan pack legacy).
+// Fase 3 — lapisan sprite & overlay diekspos untuk aktor hidup + ambience
+// (src/app/world/actorLayer.ts, ambience.ts) yang berbagi depth-sort yang
+// sama; tint bisa digambar ulang saat jam berubah (fajar→malam gradual).
 // Jalur legacy dist/index.html TIDAK disentuh.
 import { Container, FillGradient, Graphics, Sprite, type Spritesheet } from 'pixi.js';
 import { SCENERY, TH, TW, cliffPolygons, tpos, type CitySceneModel } from '../../ts/world';
@@ -25,10 +28,20 @@ function dashedLine(g: Graphics, ax: number, ay: number, bx: number, by: number,
   }
 }
 
+/** Pohon untuk ayunan halus (ambience fase 3) — fase dari posisi, deterministik. */
+export interface TreeRef { sp: Sprite; ph: number }
+
 export interface CityStage {
   root: Container;
   /** Gambar/angkat outline petak terpilih (padanan polygon sel legacy, #f08c00). */
   select(tile: { i: number; j: number } | null): void;
+  /** Lapisan sprite ter-sort — aktor hidup masuk ke sini (depth-sort i+j sama). */
+  spriteLayer: Container;
+  trees: TreeRef[];
+  /** Overlay tint malam — digambar ulang saat jam berubah (gradual). */
+  setTint(opacity: number, color: string): void;
+  /** Lapisan atas (zIndex 10): hujan/kawan animasi dari ambience.ts. */
+  overlay: Container;
 }
 
 /** Bangun stage kota dari model scene + atlas tekstur. */
@@ -36,22 +49,35 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   const root = new Container();
   root.sortableChildren = true;
   const selection = createSelectionLayer();
+  const sprites = createSpriteLayer(scene, sheet);
+  const tint = createTintLayer(scene);
+  const overlay = new Container();
+  overlay.zIndex = 10;
+  overlay.eventMode = 'none';
   root.addChild(
     createBackdrop(),
     createGround(scene),
     selection,
-    createSpriteLayer(scene, sheet),
-    createOverlay(scene),
+    sprites.layer,
+    tint,
+    overlay,
   );
 
   return {
     root,
+    spriteLayer: sprites.layer,
+    trees: sprites.trees,
+    overlay,
     select(tile) {
       selection.clear();
       if (tile) {
         const [x, y] = tpos(tile.i, tile.j);
         selection.poly(diamond(x, y)).stroke({ width: 3, color: '#f08c00' });
       }
+    },
+    setTint(opacity, color) {
+      tint.clear();
+      if (opacity > 0) tint.rect(0, 0, WORLD_W, WORLD_H).fill({ color, alpha: opacity });
     },
   };
 }
@@ -107,10 +133,11 @@ function createSelectionLayer(): Graphics {
 }
 
 /* ---------- sprite entitas & dekorasi, depth-sort i+j ---------- */
-function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): Container {
+function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): { layer: Container; trees: TreeRef[] } {
   const layer = new Container();
   layer.sortableChildren = true;
   layer.zIndex = 0;
+  const trees: TreeRef[] = [];
   for (const s of scene.sprites) {
     const tex = sheet.textures[s.key];
     if (!tex) throw new Error('Atlas tidak punya frame "' + s.key + '" — jalankan tools/build_atlas.py');
@@ -123,25 +150,18 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): Container
     if (s.flip) sp.scale.x *= -1;
     if (s.kind === 'biz') sp.cursor = 'pointer';
     layer.addChild(sp);
+    if (s.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
   }
-  return layer;
+  return { layer, trees };
 }
 
-/* ---------- overlay pencahayaan & hujan ---------- */
-function createOverlay(scene: CitySceneModel): Container {
+/* ---------- overlay pencahayaan (tint redrawable; hujan = ambience.ts) ---------- */
+function createTintLayer(scene: CitySceneModel): Graphics {
   const g = new Graphics();
+  g.zIndex = 5;
+  g.eventMode = 'none';
   if (scene.tint.opacity > 0) {
     g.rect(0, 0, WORLD_W, WORLD_H).fill({ color: scene.tint.color, alpha: scene.tint.opacity });
   }
-  if (scene.rain) {
-    // Placeholder statis (pola hujan legacy: garis miring 18°, alpha .55).
-    // Dianimasikan di fase 3 bersama sistem cuaca hidup.
-    const tilt = Math.tan((18 * Math.PI) / 180);
-    for (let x = -40; x < WORLD_W + 40; x += 24) {
-      g.moveTo(x, -10).lineTo(x + 10 * tilt, 10 + 10 * tilt);
-    }
-    g.stroke({ width: 1.6, color: '#9fb8d6', alpha: 0.55 });
-  }
-  g.zIndex = 10;
   return g;
 }

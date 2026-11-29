@@ -1,6 +1,6 @@
 # IMPLEMENTATION STATUS — feat/living-world-v3
 
-Pembaruan terakhir: 2026-11-29 (Fase 2 selesai). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
+Pembaruan terakhir: 2026-11-29 (Fase 3 selesai). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
 
 ## Ringkasan fase
 
@@ -9,7 +9,7 @@ Pembaruan terakhir: 2026-11-29 (Fase 2 selesai). Dokumen ini adalah titik resume
 | 0 | Audit baseline: build/test, bug, feature checklist | ✅ SELESAI (471abd0) |
 | 1 | Fondasi TypeScript/Vite/fullscreen/save compatibility | ✅ SELESAI (560fd34) |
 | 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (9a3a057) |
-| 3 | Living world (traffic, pejalan, cuaca, operasi) | ⬜ BELUM |
+| 3 | Living world (traffic, pejalan, cuaca, operasi) | ✅ SELESAI (lihat git log terbaru) |
 | 4 | HUD/navigasi/minimap/panel kontekstual | ⬜ BELUM |
 | 5 | Konstruksi/ekonomi/produksi/logistik/idle | ⬜ BELUM |
 | 6 | Auth/profil/cloud/migrasi | ⬜ BELUM |
@@ -17,7 +17,7 @@ Pembaruan terakhir: 2026-11-29 (Fase 2 selesai). Dokumen ini adalah titik resume
 | 8 | Profiling/adaptive quality/mobile | ⬜ BELUM |
 | 9 | Tes akhir/screenshot/balancing/dokumentasi | ⬜ BELUM |
 
-Fase 3–9 belum selesai → penanda penyelesaian penuh (`ALL_DONE`) **belum** ditulis di file ini.
+Fase 4–9 belum selesai → penanda penyelesaian penuh (`ALL_DONE`) **belum** ditulis di file ini.
 
 ## Fase 0 — hasil audit (selesai)
 
@@ -53,6 +53,18 @@ Commit `9a3a057` (terpush). Dikerjakan (satu tugas sesuai rencana fase 2 di ROAD
 - **Jalur legacy terbukti tak tersentuh**: `src/game.js`/`src/v2.js`/`src/ts/index.ts`/`src/ts/data.ts` nol diff; build legacy dari sumber reproduksi `dist/index.html` **byte-identik** (0 file berubah di `dist/`) pasca fase 2. `src/ts/types.ts` hanya dapat komentar tipe `Asset.tile` (type-only, terhapus saat build).
 - Dependensi baru: `pixi.js` 8.23.0, `pixi-viewport` 7.0.3 (runtime), `playwright` 1.65.1 (devDep; browser chromium sudah ada di cache mesin).
 
+## Fase 3 — living world (selesai)
+
+Dikerjakan (satu tugas sesuai rencana fase 3 di ROADMAP): sistem aktor terpisah di atas `src/ts/world.ts` + renderer Pixi — traffic dengan graf jalan & lane terpisah, pejalan/pelanggan antre-masuk-keluar digerakkan kurva permintaan katalog asli, kurir bongkar muat (logistik mulai terhubung), cuaca/jam menggerakkan densitas, hujan ANIMASI menggantikan placeholder statis, awan berarak, pohon berayun — semuanya dari SATU jam animasi delta-time. Sumber kebenaran tetap `CitySceneModel`; aktor SVG legacy tetap hidup berdampingan (tetap dekoratif sampai paritas — lihat KNOWN-ISSUES #9 yang dipersempit).
+
+- **`src/ts/actors.ts` (murni, tanpa DOM/Pixi, strict TS)**: graf jalan dari silang legacy (15 petak) — 4 lane offset persis aktor legacy (2.82/3.18/3.82/4.18), 8 rute (4 lurus + 4 belok lewat persimpangan, sudut dipotong diagonal), portal spawn/despawn ±0,9 petak dengan fade 8% ala legacy; trotoar 2.64/3.36/3.64/4.36. Kecepatan = durasi rute legacy (truck 24 dtk/8,8 petak dst). `doorOf()` menempatkan pintu/antrean bisnis di tepi jalan digeser 2 petak dari fasad baris depan (pemain tetap melihat pelanggan; "masuk" = melangkah ke belakang fasad); `slotPos()` antrean spacing 0,3 petak menjauhi arah datang. `stepActorSys(dt, env)` deterministik: RNG seeded HANYA saat kejadian (spawn/belanja/despawn) → langkah dt terpecah identik dengan dt besar (diuji B3, epsilon FP). Car-follow per lane (gap ≥ 16 px), yield persimpangan (H menunggu V, semua menunggu kendaraan belok; kendaraan di dalam kotak tak pernah berhenti → bebas kebuntu), kurir berhenti bongkar muat 3 dtk di depan target.
+- **Non-dekoratif (jawaban KNOWN-ISSUES #9 untuk jalur v3)**: pelanggan spawn dari `CURVE[T[b.type].cat][jam]` × jam buka `T.hours` (jam 0 = 0 pelanggan, jujur); kapasitas dalam = ¼ `T.cap` katalog (resto 14→4, kopi 10→3); `served/queue/inside` per bisnis + `delivered` per target (gudang+bisnis) terekam di `sys.ops` dan tampil di panel seleksi + hook uji.
+- **Cuaca/jam menggerakkan dunia**: hujan (rumus `raining` asli — hari 62 window 10–13) → pejalan menukar sprite `payung` (orang berpayung, aset pack aktor — siluet diverifikasi programatik) & menipis ×0,35; kurir ×1,35 lambat; malam traffic ×0,35 & pejalan ×0,3; jam sibuk (7–9/17–19) ×1,6.
+- **Renderer (`src/app/world/actorLayer.ts`, `ambience.ts`, `cityStage.ts` diedit)**: sprite aktor di-pool per id, `zIndex` = kaki i+j SKALA SAMA dengan bangunan → aktor tenggelam di belakang fasad baris depan & muncul benar di depannya (perbaikan atas legacy yang selalu menggambar aktor paling atas). Hujan animasi: pola garis 18° digeser 130 px/dtk wrap mulus (menggantikan placeholder statis fase 2 — KNOWN-ISSUES #16 selesai); awan 3 elips berarak + wrap; pohon berayun ±0,025 rad. Tint kini redrawable `stage.setTint()` (mekanisme fajar→malam gradual; jam digeser via hook uji, jam game sungguhan menyusul fase 5).
+- **`tests/actors.test.js` (masuk `npm test`, 20 cek PASS)**: (A) lane/trotoar = offset legacy, 8 rute selalu di petak jalan (sampling 200/rute), belok benar lane/arah, portal di luar grid, pintu fixture (x1/x2 S−, x23 S+, kos bukan target), antrean spacing; (B) pra-isi kota hidup, gerak, dt terpecah ≡ dt besar, spawn/despawn 120 dtk, car-follow gap ≥ 15,5, yield persimpangan (truk menunggu angkot lalu lanjut), kurir sampai SEMUA target, pelanggan served 18/19 per bisnis ≤ kapasitas, SEMUA aktor hanya di jalan/trotoar (tidak menembus gedung), malam 0 pelanggan + spawn < ½ siang, hujan menyalakan payung + menipiskan pejalan, determinisme penuh dua dunia seed sama.
+- **`tests/world-browser.test.js` diperluas (13 cek PASS, chromium nyata)**: W8 aktor bergerak real-time (8/8 bergerak 600 ms), W9 spawn/despawn portal (7 hilang, 5 baru setelah `advance(45)`), W10 hujan ANIMASI via `setHour(12)` — jalur rumus cuaca asli, offset pola bergerak, W11 pelanggan dilayani 6 + gudang menerima kiriman (non-dekoratif di browser), W12 panel seleksi menampilkan "Pelanggan dilayani 6 · antre 2 · di dalam 1", W13 screenshot dunia hidup + tetap 0 error. Screenshot `build/world-v3-living.png` diverifikasi piksel: 2.911 warna sampel, piksel hujan `#9fb8d6` ada, area kota kaya.
+- **Jalur legacy terbukti tak tersentuh**: `src/game.js`/`src/v2.js`/`src/ts/world.ts`/`src/ts/index.ts`/`src/ts/data.ts` nol diff; rebuild legacy dari sumber reproduksi `dist/index.html` **byte-identik** (0 file berubah di `dist/`). `src/ts/actors.ts` TIDAK diimpor `ts-bundle.js` legacy (diimpor Vite/test terpisah).
+
 ## Blocker aktif
 
 1. `docs/design/references/master-gameplay.png` tidak ada di repo → perbandingan visual QA (spec §Performance) tidak punya referensi yang disetujui. Aset terdekat: `assets/raw/pack/references/master_visual_02.png` (atlas visual master, bukan gameplay). Didokumentasikan, lanjut bekerja.
@@ -63,12 +75,12 @@ Commit `9a3a057` (terpush). Dikerjakan (satu tugas sesuai rencana fase 2 di ROAD
 
 ## Build/test terakhir
 
-- Build legacy: `dist/index.html` **656 KB byte-identik dengan commit sebelumnya** (di-rebuild & di-diff; jalur legacy tak berubah).
-- Pipeline v3: `npm run typecheck` PASS (strict); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame; `npm run build:vite` → `dist-v3/` hijau (2.3 MB, termasuk atlas 1.5 MB + chunk Pixi).
-- `npm test` (smoke + balance + save + world): PASS semua, ±30 detik. `node tests/world-browser.test.js`: PASS 7/7 di chromium headless.
+- Build legacy: `dist/index.html` **656 KB byte-identik dengan commit sebelumnya** (di-rebuild & di-diff pasca fase 3; jalur legacy tak berubah).
+- Pipeline v3: `npm run typecheck` PASS (strict); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame (tidak berubah — `payung` sudah ada dari fase 2); `vite build` → `dist-v3/` hijau (2,3 MB, termasuk atlas 1,5 MB + chunk Pixi).
+- `npm test` (smoke + balance + save + world + **actors**): PASS semua, ±35 detik; `node tests/actors.test.js` 20/20. `node tests/world-browser.test.js`: PASS 13/13 di chromium headless (7 cek fase 2 + 6 cek fase 3).
 - Angka balance identik dengan fase 0/1 — lihat `docs/TEST-RESULTS.md`.
-- Commit fase 2: `9a3a057` "Phase 2: PixiJS v8 world renderer, atlas, camera, depth-sort, selection" (terpush ke origin/feat/living-world-v3).
+- Commit fase 3: "Phase 3: living world actors, queues, couriers, animated weather" (terpush ke origin/feat/living-world-v3).
 
 ## Aksi berikutnya (satu tugas)
 
-**Fase 3 — living world**: sistem aktor terpisah di atas `src/ts/world.ts` + renderer Pixi: traffic road graph (jalur jalan 15 petak silang, lane terpisah, spawn/despawn offscreen), pejalan (trotoar, antrean), cuaca → permintaan & trafik, operasi bisnis terlihat (bukan dekoratif — lihat KNOWN-ISSUES #9). Sumber kebenaran tetap `CitySceneModel`; aktor Pixi hidup berdampingan, aktor SVG legacy tetap jalan sampai paritas. Uji: `npm test` hijau + world test diperluas (road graph valid, lane/arah benar, aktor sinkron satu jam animasi delta-time) + browser test (aktor bergerak, despawn offscreen, hujan animasi menggantikan placeholder statis).
+**Fase 4 — HUD/navigasi/minimap/panel kontekstual**: HUD resmi palet v3 (avatar/nama/level/XP/kas/energi/jam/cuaca/suhu/notifikasi — sudah ada sebagian di HUD kecil), rail kiri collapse (world/bisnis/produksi/logistik/SDM/keuangan/riset/misi/event), bar bawah build/upgrade/manage/move/logistics/reports + pause/1x/2x/4x/audio/fullscreen, minimap yang bisa diklik (bounds kamera + bangunan milik), panel kanan kontekstual (overview/operations/karyawan/inventaris/harga/pemasaran/perawatan/keuangan), ringkasan pendapatan harian collapse. Keputusan nasib tombol `Lanjutkan Hari` (KNOWN-ISSUES #4) dan bersih-bersih dasbor legacy mati `p01`–`p16` (KNOWN-ISSUES #5) — hanya SETELAH HUD v3 punya jalur pengganti. Uji: `npm test` tetap hijau (smoke mengikuti UI baru), browser test diperluas (navigasi HUD + minimap).

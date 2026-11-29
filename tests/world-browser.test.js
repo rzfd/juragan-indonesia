@@ -1,7 +1,10 @@
-// Uji browser NYATA (Playwright + chromium headless) untuk dunia fase 2:
+// Uji browser NYATA (Playwright + chromium headless) untuk dunia fase 2+3:
 // dist-v3 di-serve lokal → renderer PixiJS harus hidup di WebGL sungguhan:
 // canvas ada, sprite ter-render, klik petak memilih bangunan, kamera zoom
-// bergerak, toggle paritas SVG menggambar scene yang sama.
+// bergerak, toggle paritas SVG menggambar scene yang sama. Fase 3: aktor
+// bergerak real-time (satu jam delta-time), spawn/despawn, hujan ANIMASI
+// (menggantikan placeholder statis), pelanggan antre-masuk & kurir bongkar
+// muat terlihat + tercatat (ops non-dekoratif).
 // Jalankan: npm run test:world:browser (butuh dist-v3 hasil build:vite).
 // Tidak masuk rantai `npm test` (butuh browser terpasang) — fase 8 akan
 // memformalkan profiling Playwright.
@@ -103,6 +106,79 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   await fs.promises.mkdir(path.dirname(shot), { recursive: true });
   await page.screenshot({ path: shot });
   console.log('screenshot:', path.relative(ROOT, shot));
+
+  /* ---------- fase 3 — dunia hidup ---------- */
+
+  // W8 aktor bergerak real-time: snapshot model dua kali 600 ms — posisi
+  // berubah sesuai jam animasi delta-time (bukan dekorasi).
+  const snap = () => page.evaluate(() => window.__W3.actors()
+    .map(a => ({ id: a.id, x: a.x, y: a.y, key: a.key })));
+  const s1 = await snap();
+  await page.waitForTimeout(600);
+  const s2 = await snap();
+  const moved = s1.filter(a => {
+    const b = s2.find(v => v.id === a.id);
+    return b && (Math.abs(b.x - a.x) > 2 || Math.abs(b.y - a.y) > 2);
+  }).length;
+  check('W8 aktor bergerak real-time (' + moved + ' bergerak dari ' + s1.length + ' aktor)',
+    s1.length >= 4 && moved >= 2);
+
+  // W9 spawn/despawn: majukan model 45 dtk — ada aktor yang pulang ke portal
+  // (hilang) dan aktor baru keluar dari portal.
+  const ids1 = (await page.evaluate(() => window.__W3.actors().map(a => a.id)));
+  await page.evaluate(() => window.__W3.debug.advance(45));
+  await page.waitForTimeout(300); // satu blok render 500 ms
+  const ids2 = await page.evaluate(() => window.__W3.actors().map(a => a.id));
+  const gone = ids1.filter(id => !ids2.includes(id)).length;
+  const added = ids2.filter(id => !ids1.includes(id)).length;
+  check('W9 spawn/despawn portal (' + gone + ' hilang, ' + added + ' baru setelah 45 dtk model)',
+    gone >= 1 && added >= 1);
+
+  // W10 hujan ANIMASI: jam 12 hari 62 = dalam window hujan asli (rumus
+  // weatherOf/raining, bukan paksa-paksa) → overlay hujan hidup & offset
+  // pola bergerak (menggantikan placeholder statis fase 2).
+  await page.evaluate(() => window.__W3.debug.setHour(12));
+  await page.waitForTimeout(400);
+  const rain1 = await page.evaluate(() => ({
+    raining: window.__W3.debug.raining(),
+    off: window.__W3.debug.rainOffset(),
+  }));
+  await page.waitForTimeout(350);
+  const rain2 = await page.evaluate(() => window.__W3.debug.rainOffset());
+  check('W10 hujan animasi (raining=' + rain1.raining + ', offset ' +
+    rain1.off.toFixed(1) + '→' + rain2.toFixed(1) + ')',
+    rain1.raining === true && rain1.off !== rain2 && Math.abs(rain2 - rain1.off) > 0.5);
+
+  // W11 operasi bisnis non-dekoratif: 2 menit model di jam 12 (permintaan
+  // aktif) → pelanggan dilayani & kiriman kurir TERCATAT di semua target.
+  await page.evaluate(() => window.__W3.debug.advance(120));
+  await page.waitForTimeout(300);
+  const ops = await page.evaluate(() => window.__W3.ops('x1'));
+  const ops2 = await page.evaluate(() => window.__W3.ops('x23'));
+  check('W11 pelanggan & kurir nyata (resto x1: served ' + ops.served + ', antre ' + ops.queue +
+    ' · gudang x23: kiriman ' + ops2.delivered + ')',
+    (ops.served >= 1 || ops.queue >= 1) && ops2.delivered >= 1);
+
+  // W12 panel seleksi menampilkan operasi hidup (klik resto x1).
+  const pt2 = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(400, 325); // tengah petak (3,4)
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(pt2.x, pt2.y);
+  await page.waitForTimeout(650); // blok HUD 500 ms memuat baris ops
+  const selops = await page.evaluate(() => document.getElementById('selops').textContent);
+  check('W12 panel seleksi memuat operasi ("' + selops + '")', /Pelanggan/.test(selops));
+
+  // W13 screenshot dunia hidup + tetap tanpa error sepanjang fase 3.
+  const shot2 = path.join(ROOT, 'build', 'world-v3-living.png');
+  await page.screenshot({ path: shot2 });
+  const buf = await fs.promises.readFile(shot2);
+  const iw = buf.readUInt32BE(16), ih = buf.readUInt32BE(20);
+  console.log('screenshot:', path.relative(ROOT, shot2));
+  check('W13 screenshot dunia hidup ' + iw + '×' + ih + ' (' + Math.round(buf.length / 1024) + ' KB), tanpa error',
+    iw === 1280 && ih === 720 && buf.length > 50 * 1024 && errors.length === 0,
+    errors.slice(0, 2).join('; '));
 
   await browser.close();
   server.close();

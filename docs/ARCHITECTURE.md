@@ -46,13 +46,6 @@ Ilustrasi vektor cadangan bila `PACK` tidak memuat aset bitmap (UI tetap hidup t
 - **Jalur Vite**: `npm run dev` / `npm run build:vite` (root `src/app` → output `dist-v3/`, terpisah dari `dist/`). Entry `src/app/main.ts` memuat katalog yang sama dan menjalankan `validateCatalog()` — masih fondasi pembuktian pipeline, bukan game (fase 2+).
 - **Regresi kompatibilitas**: `tests/fixtures/save-v3.json` + `catalog-v3.json` disnapshot dari build pra-migrasi (commit `471abd0`, 40 hari skenario mid); `tests/save.test.js` memastikan save lama termuat byte-per-byte, katalog identik, `migrate()` menormalkan field lama, dan `save()` round-trip lewat `localStorage` key `juragan-indonesia-v3`.
 
-## Fondasi v3 (fase 1) — dua jalur, satu sumber data
-
-- `src/ts/` — modul TypeScript strict (`tsconfig.json`, `npm run typecheck`): `types.ts` (konstanta `SAVE_VERSION`/`SAVE_KEY_BASE` + tipe state `S`/`SaveState`/`SaveStateOnDisk` & entitas Biz/Staff/Vehicle/Asset/DayLog), `data.ts` (T/CURVE/MENU/REG/CITY), `index.ts` (re-ekspor + `validateCatalog()` invarian katalog).
-- **Jalur legacy**: `npm run build` → `node tools/build_ts.mjs` → `build/ts-bundle.js` → disisipkan `tools/build.py` di `/*@@DATA@@*/`. `dist/index.html` tetap satu file mandiri; smoke/balance/save test tetap memuatnya via jsdom.
-- **Jalur Vite**: `npm run dev` / `npm run build:vite` (root `src/app` → output `dist-v3/`, terpisah dari `dist/`). Entry `src/app/main.ts` memuat katalog yang sama dan menjalankan `validateCatalog()` — masih fondasi pembuktian pipeline, bukan game (fase 2+).
-- **Regresi kompatibilitas**: `tests/fixtures/save-v3.json` + `catalog-v3.json` disnapshot dari build pra-migrasi (commit `471abd0`, 40 hari skenario mid); `tests/save.test.js` memastikan save lama termuat byte-per-byte, katalog identik, `migrate()` menormalkan field lama, dan `save()` round-trip lewat `localStorage` key `juragan-indonesia-v3`.
-
 ## Dunia v3 (fase 2) — model murni + renderer Pixi berdampingan
 
 ```
@@ -68,6 +61,20 @@ tools/build_atlas.py → build/atlas-v3/{atlas.png,atlas.json} → Vite publicDi
 - **`src/app/main.ts`**: boot app (scene Sukamaju dari fixture), HUD, panel seleksi, toggle Paritas Pixi↔SVG, hook uji `window.__W3` (padanan `window.__T`), fallback jujur tanpa WebGL.
 - **Aturan fase ini**: jalur legacy (`dist/index.html`) TIDAK diganti; renderer Pixi hanya hidup di `dist-v3/` sampai paritas penuh (fase 5+). Konstanta pendukung (`RECIPE`, `A`, `V`, dll.) masih di `game.js`.
 
-## Target arsitektur (spec, fase 3+)
+## Dunia hidup v3 (fase 3) — aktor terpisah di atas model dunia
+
+```
+src/ts/actors.ts (murni) ──┬─→ src/app/world/actorLayer.ts (sprite pool, depth-sort kaki i+j)
+  graf jalan/lane/trotoar/  │    + ambience.ts (hujan animasi, awan, ayunan pohon)
+  rute belok/pintu/antrean/ ├─→ src/app/main.ts (SATU jam animasi delta-time: model+ambience+HUD)
+  langkah deterministik dt  └─→ tests/actors.test.js (20 cek murni, masuk npm test)
+```
+
+- **`src/ts/actors.ts`**: lane 4 arah offset legacy (2.82/3.18/3.82/4.18) + trotoar (2.64/3.36/3.64/4.36) di atas silang jalan `world.ts`; 8 rute (lurus + belok persimpangan dengan sudut diagonal), portal ±0,9 petak fade 8%. `stepActorSys(sys, dt, env)` murni-deterministik: RNG seeded (LCG `S.seed`) hanya dikonsumsi pada kejadian → langkah dt terpecah identik dt besar (test B3). Interaksi: car-follow per lane (gap ≥ 16 px), yield persimpangan (H menunggu V, semua menunggu belokan; kendaraan dalam kotak tak berhenti → bebas kebuntu), kurir berhenti `load` 3 dtk di titik kiriman.
+- **Non-dekoratif**: `actorEnv()` menghitung permintaan dari `CURVE[T.type].cat][jam]` × jam buka; pelanggan (state `walk→queue→toenter→inside→leave`) antre spacing 0,3 petak di `slotPos()`, kapasitas dalam ¼ `T.cap`; `sys.ops` merekam `served/inside/queue/delivered` — dibaca panel seleksi & hook uji. Pintu `doorOf()` digeser 2 petak dari fasad baris depan supaya antrean terlihat; "masuk" = pelanggan melangkah ke belakang fasad lalu tak dirender.
+- **Renderer**: `actorLayer.ts` pool sprite per id (spawn/despawn tanpa alokasi per frame, tekstur tukar payung tanpa buang sprite), `zIndex` kaki = i+j skala sama dengan bangunan (`z×1000`) → oklusi fasad benar (perbaikan atas legacy yang menggambar aktor selalu paling atas). `ambience.ts`: hujan animasi 130 px/dtk wrap 24 px (menggantikan placeholder statis), awan berarak + wrap, pohon berayun. `cityStage.ts` mengekspos `spriteLayer/trees/overlay/setTint` — tint redrawable untuk pencahayaan gradual saat jam berubah.
+- **Jalur legacy tetap terpisah**: `actors.ts` tidak diimpor `ts-bundle.js`; aktor SVG legacy tetap dekoratif sampai paritas (KNOWN-ISSUES #9 sisa).
+
+## Target arsitektur (spec, fase 4+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

@@ -15,7 +15,7 @@ Audit fase 0. Urutkan berdasar dampak. Setiap item dicatat jujur; tidak ada yang
 6. **Leaderboard pemain dihitung klien, tidak divalidasi server** (README sudah jujur). Sesuai spec: label provisional atau nonaktifkan sampai verifikasi server (fase 6).
 7. **Franchise terkunci total di Lv 30** tanpa jalur gameplay mitra; spec meminta evaluasi pacing (backlog v0.2 juga menandai ini). Fase 7/9.
 8. **Bianglala Rp 200 jt vs kas awal Rp 120 jt** — jarak besar; backlog v0.2 meminta konfirmasi niat desain ("cheaper first attraction vs inflate cash"), bukan perubahan buta. Fase balancing.
-9. **Aktor kota murni dekoratif** (jalur tetap, tidak terhubung ke logistik/pelanggan sungguhan). Spec fase 3 menuntut sistem terpisah yang benar-benar berinteraksi — masih pekerjaan, bukan regresi, tapi jangan diklaim "living world selesai".
+9. **Aktor kota murni dekoratif** (jalur tetap, tidak terhubung ke logistik/pelanggan sungguhan). **Fase 3 mempersempit untuk jalur v3**: aktor Pixi v3 kini non-dekoratif — pelanggan antre/masuk/belanja mengikuti kurva permintaan katalog asli (`CURVE` × jam buka `T.hours`), kurir bongkar muat tercatat per target (gudang+bisnis), cuaca/jam menggerakkan densitas (diuji `tests/actors.test.js` + browser test). **Sisa masalah**: aktor SVG **legacy** (`src/v2.js` `veh(...)`) tetap dekoratif — dipertahankan sengaja sampai paritas penuh (fase 5+); jangan diklaim "legacy living" sebelum itu.
 
 ## Sudah diperbaiki di fase 0
 
@@ -32,10 +32,17 @@ Audit fase 0. Urutkan berdasar dampak. Setiap item dicatat jujur; tidak ada yang
 
 ## Fase 2 — pengamatan dunia v3 (bukan kegagalan invariant, dilacak ke fase berikutnya)
 
-16. **Hujan renderer v3 masih overlay statis** (`src/app/world/cityStage.ts`): garis miring tetap, padanan pola hujan legacy tanpa animasi. Animasi + efek cuaca hidup = fase 3. Aktor kota v3 (traffic/pejalan) juga menyusul fase 3; untuk sekarang dunia v3 menampilkan bangunan/dekorasi statis + seleksi.
+16. ~~**Hujan renderer v3 masih overlay statis**~~ **SELESAI di fase 3** — `src/app/world/ambience.ts` menganimasikan pola hujan (geser 130 px/dtk, wrap mulus, digerakkan jam delta-time yang sama dengan aktor); teruji di browser (offset pola bergerak) dan diverifikasi piksel di screenshot dunia hidup.
 17. **Seleksi berbasis petak (semantik legacy)**: klik bagian atas bangunan tinggi bisa jatuh ke petak di belakangnya (`tileFromPoint` memetakan titik ke petak, sama seperti `tileFromEvent` legacy). Dipertahankan sengaja untuk paritas fase 2; picking presisi-sprite dievaluasi fase 5 bersama mode bangun v3.
 18. **`dist-v3` perlu disajikan lewat http** (`npm run dev` atau server statis): `fetch('atlas.json')` gagal dari `file://` (kebijakan browser, bukan bug). Jalur legacy `dist/index.html` tetap mandiri file://.
 19. **Flake timing `tests/save.test.js` (pra-existing)**: sekali selama sesi fase 2, boot parsal gagal (`Cannot read properties of undefined (reading 'bandung')`) saat `npm test` berjalan di bawah beban — timer 500 ms jsdom terlalu cepat; 5/5 run terisolasi + seluruh run berikutnya hijau. Kandidat penguatan (timeout 500→1500 ms) saat menyentuh infra test lagi; tidak dibutuh-biarkan sekarang agar diff fase 2 tetap fokus.
+
+## Fase 3 — pengamatan living world (bukan kegagalan invariant, dilacak)
+
+20. **Sprite `pickup`/`mobil` tidak ada di pack/atlas** → traffic v3 memakai 4 sprite kendaraan yang tersedia (motor, kurir, angkot, truck — spec menyebut 6 jenis). Fallback terdokumentasi, bukan regresi; tambah sprite butuh potongan aset baru dari atlas master (evaluasi fase 8/9 bersama pemeriksaan aset).
+21. **Rem/akselerasi instant (v0)**: `stepVeh` menyetel kecepatan target langsung (bukan easing berjenjang) supaya langkah dt terpecah identik dengan dt besar (test B3) dan determinisme penuh terjaga. "Collision avoidance / wait / turn" terpenuhi; akselerasi halus menyusul di polish fase 8 dengan integrasi yang tetap deterministik. Tumbukan antar pejalan juga belum disimulasikan (v0, jarang terlihat di skala miniatur).
+22. **Portal spawn/despawn = semantik legacy (fade di tepi peta, ±0,9 petak)**: pada zoom penuh keluar, titik portal masih di dalam kanvas 900×640 — aktor tak terlihat karena fade 8% di kedua ujung, dan benar-benar keluar layar saat zoom ≥ ±1,5×. Spek "offscreen" terpenuhi penuh hanya saat zoom in; dicatat jujur, bukan diklaim penuh.
+23. **Rotasi bianglala & asap pabrik belum animasi**: butuh aset multi-frame (atlas kini satu frame per sprite). Kota fixture Sukamaju tidak punya bianglala/pabrik — kebutuhan aset dievaluasi fase 8/9; jangan klaim animasi ride sebelum ada frame-nya.
 
 ## Higien
 

@@ -11,8 +11,8 @@ Audit fase 0; diperbarui fase 2 (atlas Pixi). Inventaris aset nyata di repo + ca
 | Grup | Sumber | Kunci PACK | Pemakaian |
 |---|---|---|---|
 | Sprite bangunan (potongan `master_visual_02.png`, RGBA) | `assets/sprites/` | `resto`, `mini`, `karaoke`, `sapi`, `pabrik`, `gudang`, `kos`, `lahan`, `gerobak`, `bianglala`, `kios` | dunia kota, katalog bangun, ikon UI |
-| Sprite alam & prop | `assets/sprites/` | `pohon1/2/3`, `kelapa`, `lampu`, `payung` | dekorasi kota seeded |
-| Kendaraan & orang | `assets/sprites/` | `truck`, `angkot`, `motor`, `koki`, `bos`, `staf`, `opbiru`, `ophijau`, `petani`, `kurir` | aktor kota, avatar SDM, bar bawah |
+| Sprite alam & prop | `assets/sprites/` | `pohon1/2/3`, `kelapa`, `lampu`, `payung` | dekorasi kota seeded; **`payung` dipakai fase 3 sebagai sprite pejalan saat hujan** (siluet orang berpayung diverifikasi programatik: kubah atas + badan bawah) |
+| Kendaraan & orang | `assets/sprites/` | `truck`, `angkot`, `motor`, `koki`, `bos`, `staf`, `opbiru`, `ophijau`, `petani`, `kurir` | **aktor kota fase 3 (traffic, pejalan, pelanggan, kurir bongkar muat)**, avatar SDM, bar bawah. Spec menyebut juga `pickup`/`mobil` — **tidak ada di pack** → traffic v3 memakai 4 sprite kendaraan yang tersedia (fallback terdokumentasi, KNOWN-ISSUES #20) |
 | Render HD peternakan | `assets/raw/patch_v02/buildings/peternakan_ayam_hd.png` | `ternak` (420 px) | bisnis peternakan |
 | Render HD warung | `assets/raw/pack/individual_hd/warung_varian_{01,02}_original.png` | `kopi`, `warung` (420 px) | warung kopi & warung nasi |
 | Avatar patch v0.2 (persegi, 90q) | `assets/raw/patch_v02/avatars/` | `av_bos`, `av_koki`, `av_kurir_motor`, `av_operator_biru`, `av_operator_hijau`, `av_petani`, `av_staf` | wajah karyawan/kandidat |

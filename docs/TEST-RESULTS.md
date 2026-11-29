@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-29 (Fase 2 — dunia PixiJS + paritas). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-29 (Fase 3 — living world). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-29 (Fase 2 — dunia PixiJS + paritas). Semua hasil 
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10.9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (656 KB, mandiri). **Fase 2: rebuild dari sumber reproduksi `dist/index.html` byte-identik (0 diff) — jalur legacy tak tersentuh.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau (2,3 MB total termasuk atlas).
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + **`test:world`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + **`test:actors`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:smoke — PASS (exit 0, `errors []`)
 
@@ -83,7 +83,28 @@ Catatan: butuh `url:'http://localhost/'` di JSDOM karena `localStorage` jsdom ti
 - Overlay tint legacy == model (fill #253653, opacity .36).
 - Klik termodifikasi: `tpos(3,4)` → `tileFromPoint` → `pickAt` memilih resto x1.
 
-## test:world:browser — PASS (baru, fase 2: browser nyata WebGL; 7 cek)
+## test:actors — PASS (baru, fase 3: living world model murni; 20 cek)
+
+`tests/actors.test.js` membundel `src/ts/actors.ts` via esbuild in-memory (tanpa menyentuh build legacy), env dikontrol langsung (`hour/rain/demand`), semua langkah dt tetap → deterministik penuh, tanpa flake timing.
+
+**A. Graf jalan & pintu** — 7 cek PASS:
+- Lane/trotoar = offset legacy persis (2.82/3.18/3.82/4.18 · trotoar 2.64/3.36/3.64/4.36); env fixture: jam 12 hujan + permintaan 1,1 (resto+kopi buka), jam 0 permintaan 0.
+- 8 rute (4 lurus + 4 belok) selalu di petak jalan (sampling 200 titik/rute); belok masuk di lane asal & keluar di lane tujuan dengan arah benar; portal rute di luar grid.
+- Pintu fixture: resto x1 & kopi x2 di trotoar selatan (door 5,0/4,8 · lane kurir H−), gudang x23 di utara (lane H+), kos x24 bukan target logistik, tile jauh dari jalan → null.
+- Antrean: slot spacing 0,3 petak menjauhi arah datang.
+
+**B. Simulasi deterministik** — 13 cek PASS (angka run nyata):
+- Pra-isi kota hidup (4 kendaraan; pelanggan antre/dalam saat buka; malam 0 pelanggan); gerak maju 0,5 dtk; **dt terpecah (20×0,05) ≡ dt besar (4×0,25)** — epsilon FP 1e-6.
+- Spawn/despawn 120 dtk model: 9 aktor pulang, 17 baru, MAX_VEH 9 terjaga.
+- Car-follow: dua truk berjarak 30 px → gap minimum 30,0 px (tidak pernah < 15,5).
+- Persimpangan: truk H berhenti (i 3,493) selama angkot V melintas kotak, tidak pernah masuk kotak saat V di dalam, lalu lanjut.
+- Kurir 240 dtk: kiriman tercatat ke SEMUA target (x23:1, x1:2, x2:2) — logistik mulai terhubung.
+- Pelanggan 240 dtk: served x1=18, x2=19; di dalam ≤ kapasitas katalog (¼ T.cap: resto 4, kopi 3); antrean gabungan pernah 6.
+- Invariant posisi 240 dtk (sampling tiap 2 dtk): SEMUA kaki aktor di petak jalan (tidak menembus gedung), pejalan di strip trotoar (offset ≥ 0,3 dari tengah jalan, bukan di lane kendaraan).
+- Malam 60 dtk: 0 pelanggan baru, spawn total 9 < ½ siang 23. Hujan: 12 sprite payung nyala (cerah 0), pejalan 2 < 3.
+- Determinisme penuh: dua dunia dari seed sama + jadwal sama → snapshot identik.
+
+## test:world:browser — PASS (fase 2: 7 cek + fase 3: 6 cek = 13)
 
 `tests/world-browser.test.js` — chromium headless Playwright melayani `dist-v3/` via http lokal:
 
@@ -96,10 +117,19 @@ Catatan: butuh `url:'http://localhost/'` di JSDOM karena `localStorage` jsdom ti
 - W7 tidak ada error halaman/konsol.
 - Screenshot `build/world-v3-sukamaju.png` (1280×720, 25.702 warna berbeda) diverifikasi piksel via PIL: warna rumput/jalan/marka ADA tepat setelah dikompensasi tint malam 36% (mis. rumput #bcd2a2 → rgb 134,154,134 dengan 3.463 hit sampel; marka #fffaf0 → 177,179,183).
 
+Cek fase 3 (ditambahkan setelah W7, semua PASS):
+
+- W8 aktor bergerak real-time: 8/8 aktor berpindah dalam 600 ms (gerbang delta-time ticker).
+- W9 spawn/despawn portal: setelah `advance(45)` dtk model — 7 aktor hilang, 5 baru.
+- W10 hujan ANIMASI: `setHour(12)` (hari 62, window hujan asli 10–13 dari rumus `raining`) → overlay hujan hidup, offset pola 6,1 → 16,6 (bergeser, bukan statis).
+- W11 operasi non-dekoratif di browser nyata: resto x1 served 6 · antre 2; gudang x23 menerima 1 kiriman.
+- W12 panel seleksi menampilkan operasi: "Pelanggan dilayani 6 · antre 2 · di dalam 1".
+- W13 screenshot dunia hidup `build/world-v3-living.png` 1280×720 (212 KB), diverifikasi piksel: 2.911 warna sampel, piksel hujan `#9fb8d6` ADA (239 sampel ±toleransi), area kota 1.957 warna — bukan halaman kosong; 0 error konsol sepanjang fase 3.
+
 ## Yang belum teruji (jujur, bukan lulus)
 
 - Login/register Supabase online (tanpa kredensial — lihat `docs/AUTH-SETUP.md`).
 - Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
-- FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 2 baru membuktikan boot/klik/zoom bersih di satu resolusi 1280×720).
-- Hujan pada renderer v3 masih overlay statis (dianimasikan fase 3 bersama sistem cuaca hidup); aktor kota v3 (traffic/pejalan) menyusul fase 3 — aktor SVG legacy tetap hidup.
+- FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
+- Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
 - Mode bangun Kota (`kota` view) belum masuk smoke test — kandidat fase 5.

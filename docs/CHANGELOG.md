@@ -2,6 +2,15 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-11-29 — Fase 3: living world (traffic, pejalan, antrean pelanggan, kurir, cuaca hidup) (branch feat/living-world-v3)
+
+- `src/ts/actors.ts` baru (murni, tanpa DOM/Pixi): graf jalan lane-terpisah offset persis aktor legacy (2.82/3.18/3.82/4.18) + 8 rute (lurus & belok persimpangan) + portal fade; `doorOf`/`slotPos` menempatkan pintu & antrean bisnis di tepi jalan (digeser dari fasad baris depan); langkah `stepActorSys(dt)` deterministik — RNG seeded hanya saat kejadian sehingga dt terpecah ≡ dt besar; car-follow, yield persimpangan, kurir bongkar muat.
+- **Aktor non-dekoratif** (KNOWN-ISSUES #9 dipersempit): pelanggan antre→masuk→belanja→pulang mengikuti kurva permintaan katalog asli (`CURVE` × jam buka; jam 0 = 0 pelanggan), kapasitas dalam ¼ `T.cap`; `served/queue/inside/delivered` terekam & tampil di panel seleksi. Cuaca/jam menggerakkan densitas: hujan → payung + pejalan menipis + kurir lambat; malam menipiskan traffic; jam sibuk menaikkan.
+- Renderer fase 3: `src/app/world/actorLayer.ts` (pool sprite, depth-sort kaki i+j sama dengan bangunan → oklusi fasad benar), `ambience.ts` (hujan ANIMASI 130 px/dtk — menggantikan placeholder statis fase 2, awan berarak, pohon berayun), `cityStage.ts` diekspos `spriteLayer/trees/overlay/setTint` (mekanisme pencahayaan gradual), `main.ts` SATU jam animasi delta-time untuk model + ambience + HUD hemat-DOM; hook uji `__W3` diperluas (`actors()`, `ops()`, `debug.setHour/advance/rainOffset`).
+- `tests/actors.test.js` baru masuk `npm test` (20 cek PASS): geometri legacy, rute selalu di jalan, pintu/antrean, dt terpecah ≡ dt besar, spawn/despawn, car-follow, yield persimpangan, kurir semua target, pelanggan ≤ kapasitas katalog, aktor tak pernah menembus gedung, malam/hujan menipiskan, determinisme penuh.
+- `tests/world-browser.test.js` 7→13 cek (PASS): aktor bergerak real-time, spawn/despawn portal, hujan animasi via `setHour(12)` (rumus cuaca asli hari 62), pelanggan dilayani + gudang menerima kiriman di browser nyata, panel seleksi memuat operasi; screenshot `build/world-v3-living.png` diverifikasi piksel (hujan `#9fb8d6` ada).
+- Jalur legacy tak tersentuh: `dist/index.html` rebuild byte-identik (0 diff), smoke/balance/save/world tetap hijau, angka balance tidak berubah. Keterbatasan tercatat jujur di KNOWN-ISSUES #20–23 (sprite pickup/mobil belum ada, rem instant v0, portal = fade legacy, rotasi ride butuh aset multi-frame).
+
 ## 2026-11-29 — Fase 2: renderer dunia PixiJS v8 + atlas + uji paritas (branch feat/living-world-v3)
 
 Commit `9a3a057` (terpush).
