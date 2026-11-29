@@ -67,30 +67,65 @@ function cityScene(c,o={}){
  for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++){const[x,y]=tpos(i,j),r=isRoad(i,j);const pts=P_([[x,y-TH/2],[x+TW/2,y],[x,y+TH/2],[x-TW/2,y]]);
   g+=`<polygon points="${pts}" fill="${r?'#d8d1c4':(i+j)%2?'#c2d6a8':'#bcd2a2'}" stroke="${r?'#cfc6b6':'#b2c897'}" stroke-width="1" data-t="${i},${j}"/>`;
   if(r&&!(i===4&&j===3)){g+=j===3?`<line x1="${x-18}" y1="${y-9}" x2="${x+18}" y2="${y+9}" stroke="#fffaf0" stroke-width="3" stroke-dasharray="9 7"/>`:`<line x1="${x+18}" y1="${y-9}" x2="${x-18}" y2="${y+9}" stroke="#fffaf0" stroke-width="3" stroke-dasharray="9 7"/>`}}
+ g+='<g data-build-highlight pointer-events="none">';
  if(o.hl)g+=`<polygon points="${P_((()=>{const[x,y]=tpos(o.hl.i,o.hl.j);return[[x,y-TH/2],[x+TW/2,y],[x,y+TH/2],[x-TW/2,y]]})())}" fill="${o.hl.ok?'#4caf50':'#e0393e'}" opacity=".45" stroke="#fff" stroke-width="2"/>`;
+ g+='</g>';
  if(o.sel){const[x,y]=tpos(o.sel.i,o.sel.j);g+=`<polygon points="${P_([[x,y-TH/2],[x+TW/2,y],[x,y+TH/2],[x-TW/2,y]])}" fill="none" stroke="#f08c00" stroke-width="3"/>`}
  const draw=[];
  for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++){const k=i+','+j,[x,y]=tpos(i,j);
   if(occ[k]){const it=occ[k],w=(SPRW[it.t]||122),fl=it.o.flip;draw.push({z:i+j+.5,s:`<g${fl?` transform="translate(${2*x} 0) scale(-1 1)"`:''}>${sprImg(BIMG[it.t]||it.t,x,y+TH/2+6,w)}</g>`})}
-  else if(!isRoad(i,j)&&!(o.ghost&&o.ghost.i===i&&o.ghost.j===j)&&hsh(i*31+j,c.length*97)%100<30){const tk=['pohon1','pohon2','pohon3','kelapa'][hsh(i,j+c.length)%4];draw.push({z:i+j+.2,s:sprImg(tk,x+(hsh(j,i)%20-10),y+12,52)})}
+  else if(!isRoad(i,j)&&hsh(i*31+j,c.length*97)%100<30){const tk=['pohon1','pohon2','pohon3','kelapa'][hsh(i,j+c.length)%4];draw.push({z:i+j+.2,s:sprImg(tk,x+(hsh(j,i)%20-10),y+12,52)})}
   else if(!isRoad(i,j)&&(isRoad(i+1,j)||isRoad(i,j+1))&&hsh(i,j*7)%100<20)draw.push({z:i+j+.1,s:sprImg('lampu',x+30,y+10,18)})}
- if(o.ghost){const[x,y]=tpos(o.ghost.i,o.ghost.j);draw.push({z:o.ghost.i+o.ghost.j+.6,s:`<g opacity=".6">${sprImg(BIMG[o.ghost.t]||o.ghost.t,x,y+TH/2+6,SPRW[o.ghost.t]||122)}</g>`})}
+
  draw.sort((a,b)=>a.z-b.z);g+=draw.map(d=>d.s).join('');
+ g+='<g data-build-ghost pointer-events="none">';
+ if(o.ghost){const[x,y]=tpos(o.ghost.i,o.ghost.j);g+=sprImg(BIMG[o.ghost.t]||o.ghost.t,x,y+TH/2+6,SPRW[o.ghost.t]||122,'opacity=".6"')}
+ g+='</g>';
  if(o.anim&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){
-  const a=tpos(-1,3),b=tpos(GRID,3),cA=tpos(4,-1),cB=tpos(4,GRID);
-  const veh=(k,w,p1,p2,dur,begin,flip)=>{const d=IMG[k];if(!d)return'';const h=w*d[2]/d[1];return`<g><g transform="translate(${-w/2} ${-h+8})${flip?` translate(${w} 0) scale(-1 1)`:''}"><image href="${d[0]}" width="${w}" height="${h.toFixed(1)}"/></g><animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" path="M${p1[0]} ${p1[1]}L${p2[0]} ${p2[1]}"/></g>`};
-  g+=veh('truck',56,a,b,16,0,0)+veh('kurir',34,b,a,12,-5,1)+veh('angkot',54,cA,cB,18,-8,1)+veh('staf',16,[a[0]+20,a[1]-14],[b[0]+20,b[1]-14],40,-10,0);
+  // Visual traffic has its own clock. Separate lanes and fade at both ends
+  // so respawning is invisible; negative offsets start the city already alive.
+  const p=(i,j)=>tpos(i,j).map(n=>n.toFixed(1)).join(' ');
+  const line=(a,b)=>'M'+p(...a)+' L'+p(...b);
+  const veh=(k,w,path,dur,offset,flip=false,walk=false)=>{
+   const d=IMG[k];if(!d)return'';const h=w*d[2]/d[1],begin=-offset;
+   return `<g class="city-actor" opacity="0" pointer-events="none"><g class="city-${walk?'walker':'vehicle'}" style="--motion-offset:${-offset}s"><g transform="translate(${-w/2} ${-h+5})${flip?` translate(${w} 0) scale(-1 1)`:''}"><image href="${d[0]}" width="${w}" height="${h.toFixed(1)}"/></g></g><animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" calcMode="paced" path="${path}"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.09;.91;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/></g>`
+  };
+  g+=veh('truck',48,line([-.9,2.82],[7.9,2.82]),24,5)
+    +veh('kurir',29,line([7.9,3.18],[-.9,3.18]),19,12,true)
+    +veh('angkot',46,line([4.18,-.9],[4.18,7.9]),27,17,true)
+    +veh('motor',28,line([3.82,7.9],[3.82,-.9]),21,7)
+    +veh('staf',15,line([-.7,2.64],[7.7,2.64]),55,13,false,true)
+    +veh('bos',15,line([7.7,3.36],[-.7,3.36]),61,34,true,true);
  }
- const night=S.hour<5||S.hour>=19?.36:S.hour>=17?.14:S.hour<7?.18:0;
- g+=`<rect class="tint" x="0" y="0" width="900" height="640" fill="${S.hour>=17&&S.hour<19?'#f0a050':'#1d2a4a'}" opacity="${night}" pointer-events="none"/><rect class="rain" x="0" y="0" width="900" height="640" fill="url(#rainp)" opacity="${raining()?.55:0}" pointer-events="none"/>`;
+ const night=cityLight(S.hour).opacity;
+ g+=`<rect class="tint" x="0" y="0" width="900" height="640" fill="${cityLight(S.hour).color}" opacity="${night}" pointer-events="none"/><rect class="rain" x="0" y="0" width="900" height="640" fill="url(#rainp)" opacity="${raining()?.55:0}" pointer-events="none"/>`;
  return`<svg class="city" viewBox="40 60 820 520" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Peta kota ${esc(CITY[c].n)}">${g}</svg>`;
+}
+// Interpolate the lighting curve over the existing game clock.
+function cityLight(h){
+ const opacity=h<5?.36:h<7?.36*(7-h)/2:h<17?0:h<19?.14*(h-17)/2:h<21?.14+.22*(h-19)/2:.36;
+ const mix=Math.max(0,Math.min(1,(h-19)/2));
+ const color=h>=17&&h<21?'rgb('+[230,173,121].map((n,i)=>Math.round(n+([37,54,83][i]-n)*mix)).join(',')+')':'#253653';
+ return {opacity,color};
 }
 let TOWN={key:'',node:null};
 function homeHub(){const cnt={};for(const b of S.biz)cnt[b.city]=(cnt[b.city]||0)+1;return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'sukamaju'}
 function townNode(){const c=homeHub(),key=c+'|'+cityItems(c).map(x=>x.t+(x.o.tile?x.o.tile.i+'.'+x.o.tile.j:'')+(x.o.flip?'f':'')).join(',');
  if(TOWN.key!==key||!TOWN.node){const d=document.createElement('div');d.className='townbox';d.innerHTML=cityScene(c,{anim:true});TOWN={key,node:d}}
- const sv=TOWN.node.querySelector('svg'),t=sv.querySelector('.tint'),r=sv.querySelector('.rain');const night=S.hour<5||S.hour>=19?.36:S.hour>=17?.14:S.hour<7?.18:0;t.setAttribute('opacity',night);t.setAttribute('fill',S.hour>=17&&S.hour<19?'#f0a050':'#1d2a4a');r.setAttribute('opacity',raining()?.55:0);return TOWN.node}
-document.addEventListener('visibilitychange',()=>{const sv=TOWN.node&&TOWN.node.querySelector('svg');if(sv&&sv.pauseAnimations){document.hidden?sv.pauseAnimations():sv.unpauseAnimations()}});
+ updateCityWeather(TOWN.node.querySelector('svg'));return TOWN.node}
+function updateCityWeather(sv){
+ if(!sv)return;const t=sv.querySelector('.tint'),r=sv.querySelector('.rain'),light=cityLight(S.hour);
+ if(t){t.style.opacity=light.opacity;t.style.fill=light.color}
+ if(r)r.style.opacity=raining()?.55:0;
+}
+function syncCityMotion(){
+ const paused=document.hidden||!S.run;
+ for(const sv of document.querySelectorAll('.city')){
+  sv.classList.toggle('motion-paused',paused);
+  if(sv.pauseAnimations&&sv.unpauseAnimations){if(paused)sv.pauseAnimations();else sv.unpauseAnimations()}
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(S)syncCityMotion()});
 
 /* ---- build mode (Kota) ---- */
 const BUILDABLE=['gerobak','kios','warung','kopi','resto','mini','karaoke','bianglala','ternak','sapi','pabrik'];
@@ -107,14 +142,35 @@ function vKota(){
  else if(m==='sell')side=`<h3>Jual bangunan</h3><p class="mut">Ketuk bisnis yang mau dijual. Kamu menerima 50% dari total investasinya.</p>`;
  else side=`<h3>${esc(CITY[c].n)}</h3><p class="mut">${cityItems(c).length} bangunan di kota ini. Pilih alat di bawah peta untuk membangun, memindah, merotasi atau menjual.</p>${weatherCard()}`;
  return`<div class="g"><section class="card s8">${ph(17,'Kota: Mode Bangun')}<div class="hd"><select id="kc" data-c="kcity" aria-label="Pilih kota">${kotaCities().map(k=>`<option value="${k}" ${k===c?'selected':''}>${esc(CITY[k].n)} (${cityItems(k).length})</option>`).join('')}</select><div class="chips" style="margin:0">${[['build','Bangun'],['move','Pindah'],['rotate','Rotasi'],['sell','Jual'],['view','Lihat']].map(([v,l])=>`<button class="chip ${m===v?'on':''}" data-a="kmode" data-v="${v}">${l}</button>`).join('')}</div></div>
- <div class="kmap" id="kmap">${cityScene(c,{ghost,hl,sel:sel&&sel.o.tile})}</div><p class="small mut">${m==='build'?(U.kt?'Arahkan atau ketuk petak kosong. Hijau berarti bisa dibangun.':'Pilih bangunan di panel kanan dulu.'):'Petak abu-abu adalah jalan dan tidak bisa dibangun.'}</p></section>
+ <div class="kmap" id="kmap">${cityScene(c,{ghost,hl,sel:sel&&sel.o.tile,anim:m==='view'})}</div><p class="small mut">${m==='build'?(U.kt?'Arahkan atau ketuk petak kosong. Hijau berarti bisa dibangun.':'Pilih bangunan di panel kanan dulu.'):'Petak abu-abu adalah jalan dan tidak bisa dibangun.'}</p></section>
  <section class="card s4">${side}</section></div>`;
 }
 function tileOk(c,i,j){return i>=0&&j>=0&&i<GRID&&j<GRID&&!isRoad(i,j)&&!occAt(c,i,j)}
 function canAfford(t,c){return t&&S.cash>=openCost(t,c)&&S.energy>=20}
 function tileFromEvent(e){const sv=$('#kmap svg');if(!sv)return null;const pt=sv.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(sv.getScreenCTM().inverse());const u=(q.x-OX)/(TW/2),v=(q.y-OY)/(TH/2);const i=Math.round((u+v)/2),j=Math.round((v-u)/2);return i>=0&&j>=0&&i<GRID&&j<GRID?{i,j}:null}
 function kotaRender(){if(U.view==='kota')renderMain()}
-document.addEventListener('pointermove',e=>{if(U.view!=='kota'||!(U.km==='build'&&U.kt||U.km==='move'&&U.ksel)||U.kpend)return;if(!e.target.closest('#kmap'))return;const t=tileFromEvent(e);if(t&&(!U.khov||t.i!==U.khov.i||t.j!==U.khov.j)){U.khov=t;kotaRender()}});
+// Only update the preview layers on hover, without rebuilding the map.
+function updateBuildPreview(t){
+ const sv=$('#kmap svg');if(!sv)return;
+ const hi=sv.querySelector('[data-build-highlight]'),gh=sv.querySelector('[data-build-ghost]');if(!hi||!gh)return;
+ hi.replaceChildren();gh.replaceChildren();if(!t)return;
+ const [x,y]=tpos(t.i,t.j),ok=tileOk(U.kc,t.i,t.j)&&(U.km!=='build'||canAfford(U.kt,U.kc));
+ const poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+ poly.setAttribute('points',[[x,y-TH/2],[x+TW/2,y],[x,y+TH/2],[x-TW/2,y]].map(p=>p.join(',')).join(' '));
+ poly.setAttribute('fill',ok?'#4caf50':'#e0393e');poly.setAttribute('opacity','.45');poly.setAttribute('stroke','#fff');poly.setAttribute('stroke-width','2');hi.appendChild(poly);
+ if(U.km==='build'&&U.kt)gh.innerHTML=sprImg(BIMG[U.kt]||U.kt,x,y+TH/2+6,SPRW[U.kt]||122,'opacity=".6"');
+}
+let previewFrame=0;
+function isPreviewing(){return U.view==='kota'&&!U.kpend&&(U.km==='build'&&U.kt||U.km==='move'&&U.ksel)}
+document.addEventListener('pointermove',e=>{
+ if(!isPreviewing()||!e.target.closest('#kmap'))return;
+ const t=tileFromEvent(e);if((!t&&!U.khov)||(t&&U.khov&&t.i===U.khov.i&&t.j===U.khov.j))return;
+ U.khov=t;if(!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=0;if(isPreviewing())updateBuildPreview(U.khov)});
+});
+document.addEventListener('pointerout',e=>{
+ if(!isPreviewing()||!e.target.closest?.('#kmap')||e.relatedTarget?.closest?.('#kmap'))return;
+ U.khov=null;updateBuildPreview(null);
+});
 document.addEventListener('click',e=>{if(U.view!=='kota'||!e.target.closest('#kmap'))return;const t=tileFromEvent(e);if(!t)return;const c=U.kc,m=U.km,it=occAt(c,t.i,t.j);
  if(m==='build'){if(!U.kt)return toast('Pilih bangunan dulu di panel kanan','or');if(!tileOk(c,t.i,t.j))return toast('Petak ini tidak bisa dibangun','bad');U.khov=t;U.kpend={t:U.kt,i:t.i,j:t.j};kotaRender()}
  else if(m==='move'){if(!U.ksel){if(it){U.ksel=it.o.id;kotaRender()}return}const s=cityItems(c).find(x=>x.o.id===U.ksel);if(it&&it.o===s.o){U.ksel=null;kotaRender();return}if(!tileOk(c,t.i,t.j))return toast('Petak tujuan harus kosong dan bukan jalan','bad');s.o.tile={i:t.i,j:t.j};U.ksel=null;U.khov=null;toast('Bangunan dipindah','good');save();kotaRender()}

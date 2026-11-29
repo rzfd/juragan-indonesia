@@ -10,7 +10,7 @@ setTimeout(()=>{
  console.log(d.querySelector('#main').textContent.slice(0,200));
  const views=['home','bisnis','produksi','supply','sdm','keuangan','aset','riset','peta','event','misi','franchise','leaderboard','laporan','pengaturan'];
  for(const v of views){click(`[data-a=nav][data-v=${v}]`);console.log(v,d.querySelector('#main').textContent.length)}
- click('[data-a=nav][data-v=home]');click('[data-a=skipday]');console.log('modal:',d.querySelector('#modal').textContent.slice(0,150));click('[data-a=close]');
+ click('[data-a=nav][data-v=home]');const town=d.querySelector('#townslot svg');click('[data-a=skipday]');if(!town||town!==d.querySelector('#townslot svg')){process.exitCode=1;throw Error('Town SVG was replaced during dashboard refresh')};console.log('modal:',d.querySelector('#modal').textContent.slice(0,150));click('[data-a=close]');
  click('[data-a=nav][data-v=bisnis]');
  for(const t of ['op','up','menu','harga','lap']){click(`[data-a=tab][data-v=${t}]`);}
  click('[data-a=staffmodal]');click('[data-a=close]');click('[data-a=stockmodal]');click('[data-a=close]');click('[data-a=promo]');click('[data-a=hoursmodal]');click('[data-a=close]');

@@ -785,7 +785,30 @@ function postRender(){
  if(RO)RO.disconnect();RO=new ResizeObserver(()=>{document.querySelectorAll('.fig[data-chart]').forEach(f=>{if(f.dataset.chart==='cash')drawCash(f)});drawTree()});
  document.querySelectorAll('.fig[data-chart]').forEach(f=>RO.observe(f));document.querySelectorAll('.tree').forEach(t=>RO.observe(t));
 }
-function renderMain(){const m=$('#main');m.innerHTML=VIEWS[U.view]();postRender();const ts=$('#townslot');if(ts)ts.appendChild(townNode())}
+// Refresh only changed branches while keeping the live town connected.
+function patchKeepingTown(root,fresh){
+ const oldSlot=root.querySelector('#townslot'),newSlot=fresh.querySelector('#townslot');
+ if(!oldSlot||!newSlot)return false;
+ const pairs=[];let a=oldSlot,b=newSlot;
+ while(a!==root&&b!==fresh){
+  const pa=a.parentNode,pb=b.parentNode,aa=Array.from(pa.children),bb=Array.from(pb.children),i=aa.indexOf(a);
+  if(i<0||aa.length!==bb.length||bb.indexOf(b)!==i||aa.some((el,k)=>el.tagName!==bb[k].tagName))return false;
+  pairs.push([aa,bb,i]);a=pa;b=pb;
+ }
+ if(a!==root||b!==fresh)return false;
+ for(const[aa,bb,i]of pairs)for(let k=0;k<aa.length;k++)if(k!==i&&!aa[k].isEqualNode(bb[k]))aa[k].replaceWith(bb[k]);
+ return true;
+}
+function renderMain(){
+ const m=$('#main'),html=VIEWS[U.view]();
+ if(U.view==='home'&&m.querySelector('#townslot')){
+  const fresh=document.createElement('template');fresh.innerHTML=html;
+  if(!patchKeepingTown(m,fresh.content))m.innerHTML=html;
+ }else m.innerHTML=html;
+ postRender();const ts=$('#townslot');
+ if(ts){const node=townNode();if(node.parentNode!==ts)ts.replaceChildren(node)}
+ syncCityMotion();
+}
 function render(){renderTop();renderMain();renderModal()}
 
 /* ---------- modals ---------- */
@@ -801,7 +824,7 @@ function skipDay(){tut('afk');const d=S.day;let n=0;while(S.day===d&&n<30){simHo
 const A_ACT={
  nav:el=>go(el.dataset.v,{b:el.dataset.b,r:el.dataset.r}),
  tab:el=>{U[el.dataset.k]=el.dataset.v;renderMain()},
- run:()=>{S.run=!S.run;renderTop()},
+ run:()=>{S.run=!S.run;renderTop();syncCityMotion()},
  speed:()=>{S.speed=S.speed===1?2:S.speed===2?4:1;renderTop();loop()},
  setspeed:el=>{S.speed=+el.dataset.v;S.run=true;render();loop()},
  skipday:()=>skipDay(),
@@ -892,7 +915,7 @@ document.addEventListener('input',e=>{if(e.target.dataset.vol){S.set.vol[e.targe
 document.addEventListener('pointerdown',()=>{pDown=true;if(!S.set.mute)auInit()});document.addEventListener('pointerup',()=>{pDown=false});
 function busy(){const a=document.activeElement;return pDown||(a&&a.closest&&a.closest('main')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))}
 let timer=null;
-function loop(){clearTimeout(timer);timer=setTimeout(()=>{if(S.run&&!U.modal){simHour();S.lastTs=Date.now();renderTop();if(!busy()&&U.view!=='kota')renderMain()}else S.lastTs=Date.now();loop()},1000/S.speed)}
+function loop(){clearTimeout(timer);timer=setTimeout(()=>{if(S.run&&!U.modal){simHour();S.lastTs=Date.now();renderTop();if(!busy()&&U.view!=='kota')renderMain();else if(U.view==='kota')updateCityWeather($('#kmap svg'))}else S.lastTs=Date.now();loop()},1000/S.speed)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 
 /*@@V2@@*/
