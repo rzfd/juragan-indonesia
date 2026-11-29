@@ -94,12 +94,13 @@ export interface Asset {
   id: string; type: 'kos' | 'gudang' | 'lahan' | 'goreng' | 'inkubator' | 'freezer';
   lvl: number; city: CityId; inv: number; occ?: number; ha?: number;
   tile?: BizTile | null;  // petak kota isometrik (diisi ensureTiles() untuk kos/gudang/lahan)
+  flip?: boolean;         // arah hadap (mode rotasi v2.js 215 — opsional, muncul setelah rotasi)
 }
 export interface ActiveResearch { id: string; left: number; tot: number }
 export interface EconState { daging: number; bumbu: number; beli: number; infl: number }
 export interface EconHistoryEntry { d: number; daging: number; bumbu: number; beli: number; infl: number }
 export interface FxEntry { k: string; n: string; left: number }
-export interface NewsItem { d: number; h: number; t: string; k?: 'good' | 'bad' | 'or'; r?: number }
+export interface NewsItem { d: number; h: number; t: string; k?: 'good' | 'bad' | 'or' | ''; r?: number }
 export interface DayStats {
   rev: number; cost: number; cust: number; lost: number; cap: number;
   made: number; out: number; sup: number; ag?: number; ng?: number;

@@ -156,12 +156,38 @@ export function entitySprite(
 }
 
 /**
+ * Dekorasi ter-seed untuk satu petak KOSONG (pohon/lampu) — aturan PERSIS
+ * blok else-if buildCityScene (v2.js baris 77-78). Dipakai ulang oleh mode
+ * pindah/jual fase 5: dekorasi petak yang dikosongkan tumbuh kembali
+ * deterministik, tanpa rebuild scene penuh.
+ */
+export function decorAt(
+  state: Pick<SaveState, 'biz' | 'assets'>, c: CityId, i: number, j: number,
+): SceneSprite | null {
+  const [x, y] = tpos(i, j);
+  if (occAt(state, c, i, j)) return null;
+  if (!isRoad(i, j) && hsh(i * 31 + j, c.length * 97) % 100 < 30) {
+    return {
+      kind: 'pohon',
+      key: ['pohon1', 'pohon2', 'pohon3', 'kelapa'][hsh(i, j + c.length) % 4],
+      x: x + (hsh(j, i) % 20 - 10), y: y + 12, w: 52, z: i + j + .2,
+      tile: { i, j },
+    };
+  }
+  if (!isRoad(i, j) && (isRoad(i + 1, j) || isRoad(i, j + 1)) && hsh(i, j * 7) % 100 < 20) {
+    return { kind: 'lampu', key: 'lampu', x: x + 30, y: y + 10, w: 18, z: i + j + .1, tile: { i, j } };
+  }
+  return null;
+}
+
+/**
  * Susun scene kota dari state (rule identik cityScene v2.js baris 58-80):
  * entitas di petak okupansi (z=i+j+.5), pohon seeded di petak kosong
  * (z=i+j+.2), lampu jalan di petak kosong sebelah jalan (z=i+j+.1),
  * lalu semua diurut menaik = urutan gambar depth-sort i+j.
  * Pohon/lampu membawa petak asalnya (field `tile`) sejak fase 5 — dipakai
  * untuk membuang dekorasi saat petak dibangun, tanpa rebuild penuh.
+ * Aturan dekorasi = decorAt() (satu sumber dengan regrow mode pindah/jual).
  */
 export function buildCityScene(state: Pick<SaveState, 'biz' | 'assets' | 'hour' | 'day' | 'wseed'>, c: CityId, hour = state.hour): CitySceneModel {
   const tiles: { i: number; j: number; road: boolean }[] = [];
@@ -169,19 +195,12 @@ export function buildCityScene(state: Pick<SaveState, 'biz' | 'assets' | 'hour' 
 
   const sprites: SceneSprite[] = [];
   for (const s of tiles) {
-    const [x, y] = tpos(s.i, s.j);
     const it = occAt(state, c, s.i, s.j);
     if (it) {
       sprites.push(entitySprite(it.kind, it.t, it.o.id, s, (it.o as { flip?: boolean }).flip === true));
-    } else if (!s.road && hsh(s.i * 31 + s.j, c.length * 97) % 100 < 30) {
-      sprites.push({
-        kind: 'pohon',
-        key: ['pohon1', 'pohon2', 'pohon3', 'kelapa'][hsh(s.i, s.j + c.length) % 4],
-        x: x + (hsh(s.j, s.i) % 20 - 10), y: y + 12, w: 52, z: s.i + s.j + .2,
-        tile: { i: s.i, j: s.j },
-      });
-    } else if (!s.road && (isRoad(s.i + 1, s.j) || isRoad(s.i, s.j + 1)) && hsh(s.i, s.j * 7) % 100 < 20) {
-      sprites.push({ kind: 'lampu', key: 'lampu', x: x + 30, y: y + 10, w: 18, z: s.i + s.j + .1, tile: { i: s.i, j: s.j } });
+    } else {
+      const dec = decorAt(state, c, s.i, s.j);
+      if (dec) sprites.push(dec);
     }
   }
   sprites.sort((a, b) => a.z - b.z);

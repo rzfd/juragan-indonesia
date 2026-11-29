@@ -28,8 +28,9 @@ import {
   MAX_ASSET_LVL, PORSI_PER_BUY, PROMO_ENERGY, TARGET_MAX, TARGET_MIN,
   UPGRADE_ENERGY, assetUpCost, porsiPrice, promoCost,
 } from '../../ts/manage';
+import type { CityTool, MoveUIState, PickedInfo } from '../moveMode';
 
-export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun';
+export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun' | 'pindah';
 export type BuildingTab = 'ringkas' | 'operasi' | 'karyawan' | 'inventaris' | 'harga' | 'pemasaran' | 'perawatan' | 'keuangan';
 
 export const BUILDING_TABS: [BuildingTab, string][] = [
@@ -88,6 +89,18 @@ export interface PanelDeps {
   /** Aksi bangunan fase 5 (subsistem 2) — rumus murni src/ts/manage.ts.
    *  Kembalikan hasil untuk umpan balik panel (sukses hijau/gagal merah). */
   onBizAction(action: string, id: string, arg?: string): { ok: boolean; msg: string };
+  /** Mode pindah/rotasi/jual fase 5: status mesin (null = mode tak aktif). */
+  moveUI(): MoveUIState | null;
+  /** Info item terpilih mode pindah (nama untuk instruksi panel). */
+  movePicked(): PickedInfo | null;
+  /** Bisnis yang menunggu konfirmasi jual (kartu: nama + harga terima). */
+  movePending(): { id: string; name: string; price: string } | null;
+  /** Ganti sub-mode (chip Pindah/Rotasi/Jual). */
+  onMoveTool(tool: CityTool): void;
+  /** Batal kartu jual / keluar mode — gratis. */
+  onMoveCancel(): void;
+  /** Konfirmasi jual (validasi ulang atomik oleh mesin). */
+  onMoveConfirmSell(): void;
 }
 
 interface PanelMode {
@@ -295,6 +308,46 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       + '<p class="note">Harga = katalog × pengali sewa kota ini (rumus legacy openCost) · 20 energi per bangunan. Mode tetap aktif setelah membangun — bangun lagi atau batalkan.</p>';
   }
 
+  /** Mode pindah/rotasi/jual (bar bawah) — fase 5 subsistem 2 lanjutan.
+   *  Chip sub-mode = padanan chip kmode vKota (v2.js 182) tanpa 'view';
+   *  teks instruksi salinan EKSA panel sisi legacy (v2.js 178-181); kartu
+   *  konfirmasi jual = confirmM sellbiz (game.js 664). */
+  function sectionPindah(): string {
+    const ui = deps.moveUI();
+    if (!ui) return '';
+    const chips: [CityTool, string][] = [['pindah', 'Pindah'], ['rotasi', 'Rotasi'], ['jual', 'Jual']];
+    const head = `<div class="mtools">`
+      + chips.map(([v, l]) => `<button class="${ui.tool === v ? 'on' : ''}" data-mtool="${v}">${l}</button>`).join('')
+      + `</div>`;
+    if (ui.pendingSell) {
+      const p = deps.movePending();
+      if (p) {
+        return head + `<h4>Jual ${esc(p.name)}?</h4>
+          <p class="note">Kamu menerima ${p.price}. Karyawannya akan jadi belum ditugaskan.</p>
+          <div class="acts2">
+            <button class="btn" id="sellcancel">Batal</button>
+            <button class="btn pri" id="sellconfirm">Jual bisnis</button>
+          </div>
+          <p class="note">Harga jual = 50% total investasi (aturan legacy sellbiz). Konfirmasi dulu, membatalkan bebas biaya.</p>`;
+      }
+    }
+    const msg = ui.msg ? `<p class="note ${ui.msgOk === false ? 'rd' : 'gn'}">${esc(ui.msg)}</p>` : '';
+    if (ui.tool === 'pindah') {
+      const p = deps.movePicked();
+      const hint = p
+        ? `<div class="bhint">${thumb(deps, spriteKeyOf(p.type), 44)}<b>${esc(p.name)}</b> dipilih. Ketuk petak kosong untuk memindahkannya.</div>`
+        : '<p class="note">Ketuk bangunan yang mau dipindah.</p>';
+      return head + hint + msg
+        + '<p class="note">Pindah GRATIS tanpa biaya/energi — aturan legacy: petak tujuan harus kosong dan bukan jalan. Klik bangunan yang sama untuk membatalkan pilihan.</p>';
+    }
+    if (ui.tool === 'rotasi') {
+      return head + '<p class="note">Ketuk bangunan untuk membalik arah hadapnya.</p>' + msg
+        + '<p class="note">Rotasi GRATIS dan langsung tersimpan (aturan legacy flip). Berlaku untuk bisnis dan aset properti.</p>';
+    }
+    return head + '<p class="note">Ketuk bisnis yang mau dijual. Kamu menerima 50% dari total investasinya.</p>' + msg
+      + '<p class="note">Aset properti tidak bisa dijual dari sini (aturan legacy). Karyawan bisnis yang dijual jadi belum ditugaskan.</p>';
+  }
+
   const SECTIONS: Record<SectionId, { label: string; render: () => string }> = {
     bisnis: { label: 'Bisnis', render: sectionBisnis },
     produksi: { label: 'Produksi', render: sectionProduksi },
@@ -305,6 +358,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     misi: { label: 'Misi', render: sectionMisi },
     event: { label: 'Event', render: sectionEvent },
     bangun: { label: 'Bangun', render: sectionBangun },
+    pindah: { label: 'Pindah', render: sectionPindah },
   };
 
   /* ---------- bangunan terpilih (8 tab) ---------- */
@@ -326,7 +380,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         : '';
       return `<div class="row"><span class="grow">Tipe</span><b>${A[a.type].n}</b></div>
         <div class="row"><span class="grow">Level</span><b>Lv. ${a.lvl}</b></div>${extra}${actsA}
-        <p class="note">${esc(A[a.type].d)}${upA ? ' · biaya upgrade = harga aset × 0,6 × level (rumus legacy upasset).' : ' · tipe aset ini tidak punya jalur upgrade di aturan legacy.'} Jual/pindah aset menyusul bersama subsistem berikutnya.</p>`;
+        <p class="note">${esc(A[a.type].d)}${upA ? ' · biaya upgrade = harga aset × 0,6 × level (rumus legacy upasset).' : ' · tipe aset ini tidak punya jalur upgrade di aturan legacy.'} Pindah/rotasi lewat tombol Pindah di bar bawah (aset tidak bisa dijual — aturan legacy).</p>`;
     }
     const x = o as Biz;
     const maxUp = x.lvl >= 10, cUp = upCost(x);
@@ -340,7 +394,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       <div class="row"><span class="grow">Jam buka</span><b>${hourLabel(x)}</b></div>
       <div class="row"><span class="grow">Status</span>${bizStatus(x, deps.hour())}</div>
       <div class="acts2"><button class="btn pri full" data-act="upgrade" ${maxUp ? 'disabled' : ''}>${maxUp ? 'Level maksimal' : 'Upgrade ke Lv ' + (x.lvl + 1) + ' · ' + rps(cUp) + ' · ' + UPGRADE_ENERGY + ' energi'}</button></div>
-      <p class="note">Upgrade memotong kas + ${UPGRADE_ENERGY} energi dan menambah investasi (rumus legacy upCost · daya tarik naik Lv^0,85). Total investasi ${rps(x.inv)}; jual bisnis menyusul bersama alur pindah/jual.</p>`;
+      <p class="note">Upgrade memotong kas + ${UPGRADE_ENERGY} energi dan menambah investasi (rumus legacy upCost · daya tarik naik Lv^0,85). Total investasi ${rps(x.inv)} — jual/pindah/rotasi lewat tombol Pindah di bar bawah (jual = 50% investasi, aturan legacy).</p>`;
   }
 
   function tabOperasi(o: Biz | Asset, isBiz: boolean): string {
@@ -499,6 +553,13 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     if (cancel) (cancel as HTMLElement).addEventListener('click', () => deps.onBuildCancel());
     const confirmBtn = body.querySelector('#buildconfirm');
     if (confirmBtn) (confirmBtn as HTMLElement).addEventListener('click', () => deps.onBuildConfirm());
+    // mode pindah/rotasi/jual (fase 5): chip sub-mode + kartu konfirmasi jual.
+    body.querySelectorAll<HTMLElement>('[data-mtool]').forEach(el =>
+      el.addEventListener('click', () => deps.onMoveTool(el.dataset.mtool as CityTool)));
+    const sellCancel = body.querySelector('#sellcancel');
+    if (sellCancel) (sellCancel as HTMLElement).addEventListener('click', () => deps.onMoveCancel());
+    const sellConfirm = body.querySelector('#sellconfirm');
+    if (sellConfirm) (sellConfirm as HTMLElement).addEventListener('click', () => deps.onMoveConfirmSell());
     // aksi bangunan (fase 5 subsistem 2): mesin murni src/ts/manage.ts
     // via main.ts; hasil ditampilkan sebagai umpan balik panel + re-render
     // HANYA saat event klik (tanpa rebuild dunia).

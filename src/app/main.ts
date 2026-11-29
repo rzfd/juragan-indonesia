@@ -9,6 +9,10 @@
 // upgrade bisnis/aset, promosi, jeda produksi, resep, target stok,
 // beli otomatis, beli porsi (src/ts/manage.ts, salinan EKSA legacy);
 // tombol bawah Upgrade/Kelola mendarat di tombol aksi itu.
+// Fase 5 (subsistem 2 lanjutan): mode pindah/rotasi/jual nyata —
+// ghost bangunan terpilih, validasi petak tujuan tileOk, flip arah
+// hadap, jual 50% investasi + konfirmasi (src/ts/move.ts salinan EKSA
+// v2.js 214-216 + game.js 664); tombol Pindah bar bawah kini aktif.
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -38,6 +42,7 @@ import { createAmbience, type Ambience } from './world/ambience';
 import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
 import { createBuildLayer, type BuildLayer } from './world/buildLayer';
 import { createBuildMode, type BuildMode } from './buildMode';
+import { createMoveMode, type CityTool, type MoveMode, type PickedInfo } from './moveMode';
 import { loadSave, makePersister } from './persist';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
@@ -94,11 +99,18 @@ async function main(): Promise<void> {
   let pixiApp: Application | null = null;
   let buildLayer: BuildLayer | null = null;
   let bm: BuildMode | null = null;
+  let mm: MoveMode | null = null;
 
   /** Segarkan panel Bangun bila sedang terbuka (no-op untuk seksi lain). */
   function refreshBuildPanel(): void {
     const m = panel.mode();
     if (m.kind === 'section' && m.id === 'bangun') panel.openSection('bangun');
+  }
+
+  /** Segarkan panel Pindah bila sedang terbuka (no-op untuk seksi lain). */
+  function refreshMovePanel(): void {
+    const m = panel.mode();
+    if (m.kind === 'section' && m.id === 'pindah') panel.openSection('pindah');
   }
 
   /* ---------- pilih entitas (klik petak / minimap / baris panel) ---------- */
@@ -175,6 +187,16 @@ async function main(): Promise<void> {
     },
     onBuildConfirm() { bm?.confirm(); },
     onBizAction(action, id, arg) { return bizAction(action, id, arg); },
+    moveUI: () => mm ? mm.ui : null,
+    movePicked: () => mm ? mm.pickedInfo() : null,
+    movePending: () => mm ? mm.pendingInfo() : null,
+    onMoveTool(tool) { mm?.setTool(tool as CityTool); },
+    onMoveCancel() {
+      if (!mm) return;
+      if (mm.snapshot().pendingSell) mm.cancel();
+      else mm.exit();
+    },
+    onMoveConfirmSell() { mm?.confirmSell(); },
   });
 
   /* ---------- minimap ---------- */
@@ -187,7 +209,8 @@ async function main(): Promise<void> {
   const countEl = mmhead.querySelector('#count') as HTMLElement;
   minimap.onClickWorld((x, y, tile) => {
     if (camera) camera.viewport.animate({ time: 250, position: { x, y } });
-    if (bm?.active) bm.exit();      // memilih via minimap meninggalkan mode bangun
+    if (bm?.active) bm.exit();      // memilih via minimap meninggalkan mode kota
+    if (mm?.active) mm.exit();
     select(miniPick(scene, tile));
   });
 
@@ -223,19 +246,29 @@ async function main(): Promise<void> {
     },
     onRail(id) {
       shell.setRailActive(id);
-      if (bm?.active) bm.exit();   // pindah seksi rail meninggalkan mode bangun
+      if (bm?.active) bm.exit();   // pindah seksi rail meninggalkan mode kota
+      if (mm?.active) mm.exit();
       if (id === 'dunia') { panel.clear(); return; }
       panel.openSection(id as SectionId);
     },
     onBottom(action) {
       const sel = selected && selected.id ? selected.id : null;
       if (action === 'build') {
+        mm?.exit();                   // satu mode kota pada satu waktu
         shell.setRailActive(null);
         panel.openSection('bangun');
         bm?.enter();               // grid bantuan menyala (mode bangun fase 5)
         return;
       }
-      bm?.exit();                  // aksi lain meninggalkan mode bangun
+      if (action === 'move') {
+        bm?.exit();                   // satu mode kota pada satu waktu
+        shell.setRailActive(null);
+        panel.openSection('pindah');
+        mm?.enter('pindah');          // grid bantuan menyala (mode pindah fase 5)
+        return;
+      }
+      bm?.exit();                  // aksi lain meninggalkan mode kota
+      mm?.exit();
       if (action === 'manage') { if (sel) panel.openBuilding(sel, 'operasi'); else { shell.setRailActive('bisnis'); panel.openSection('bisnis'); } return; }
       if (action === 'upgrade') { if (sel) panel.openBuilding(sel, 'ringkas'); else { shell.setRailActive('bisnis'); panel.openSection('bisnis'); } return; }
       if (action === 'logistics') { shell.setRailActive('logistik'); panel.openSection('logistik'); return; }
@@ -281,11 +314,18 @@ async function main(): Promise<void> {
     if (!t.closest('#bell') && !t.closest('#notes')) shell.openNotes(false);
     if (!t.closest('#gear') && !t.closest('#gearpop')) shell.openGear(false);
   });
-  // Escape: batalkan konfirmasi bangun (gratis), lalu keluar mode bangun.
+  // Escape: batalkan konfirmasi (gratis), lalu keluar mode kota aktif.
   document.addEventListener('keydown', ev => {
-    if (ev.key !== 'Escape' || !bm || !bm.active) return;
-    if (bm.snapshot().pending) bm.cancel();
-    else bm.exit();
+    if (ev.key !== 'Escape') return;
+    if (bm && bm.active) {
+      if (bm.snapshot().pending) bm.cancel();
+      else bm.exit();
+      return;
+    }
+    if (mm && mm.active) {
+      if (mm.snapshot().pendingSell) mm.cancel();
+      else mm.exit();
+    }
   });
 
   /* ---------- 2 Hz: HUD + angka hidup panel (hemat DOM) ---------- */
@@ -360,6 +400,38 @@ async function main(): Promise<void> {
     };
     bm = createBuildMode({ state, city: CITY_ID, scene, stage: stg, build: bld, refreshPanel: refreshBuildPanel, onPlaced: placed });
 
+    // Mode pindah/rotasi/jual fase 5: ghost bangunan terpilih + validasi
+    // tileOk + flip + jual 50% (src/ts/move.ts), scene/stage diperbarui
+    // tanpa rebuild penuh (geser/balik/buang sprite + regrow dekorasi).
+    const syncCounts = (): void => {
+      countEl.textContent = `${scene.entities.length} / ${scene.sprites.length - scene.entities.length}`;
+    };
+    const movedCb = (info: PickedInfo, sp: SceneSprite): void => {
+      minimap.moveOwned(sp);
+      syncCounts();
+      // ring seleksi mengikuti bila bangunan terpilih sedang dipindah.
+      if (selected && selected.id === sp.id) {
+        stage?.select(sp.tile ?? null);
+        minimap.setSelection(sp.tile ?? null);
+      }
+      const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
+      if (origin === 'fixture' && !wrote) console.info('Pindah tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    };
+    const rotatedCb = (_info: PickedInfo, _sp: SceneSprite): void => {
+      const wrote = persister.save(state);   // legacy rotate langsung save (v2.js 215)
+      if (origin === 'fixture' && !wrote) console.info('Rotasi tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+    };
+    const soldCb = (id: string, _sp: SceneSprite): void => {
+      minimap.removeOwned(id);
+      syncCounts();
+      if (selected && selected.id === id) select(null);   // bangunan terpilih sudah tak ada
+      const wrote = persister.save(state);
+      if (origin === 'fixture' && !wrote) console.info('Jual tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    };
+    mm = createMoveMode({ state, city: CITY_ID, scene, stage: stg, build: bld, refreshPanel: refreshMovePanel, onMoved: movedCb, onRotated: rotatedCb, onSold: soldCb });
+
     // Dunia hidup fase 3 — sistem aktor di atas model scene yang sama.
     const world = createActorSys(state, CITY_ID, envHour);
     sys = world;
@@ -370,14 +442,22 @@ async function main(): Promise<void> {
     ambience = amb;
     stg.overlay.addChild(amb.overlay);
 
-    // klik petak: mode bangun mengonsumsi klik (konfirmasi), seleksi bila tidak.
+    // klik petak: mode kota mengonsumsi klik (bangun/pindah/rotasi/jual),
+    // seleksi bila tidak ada mode aktif.
     cam.onTileClick(tile => {
-      if (bm?.active) { if (tile) bm.clickTile(tile); return; }
-      select(tile ? pickAt(scene, tile.i, tile.j) : null);
+      if (!tile) {
+        if (bm?.active) return;              // klik luar grid: abaikan di mode
+        if (mm?.active) return;
+        select(null);
+        return;
+      }
+      if (bm?.active) { bm.clickTile(tile); return; }
+      if (mm?.active) { mm.clickTile(tile); return; }
+      select(pickAt(scene, tile.i, tile.j));
     });
     // hover ghost mengikuti pointer (event, bukan per frame di DOM).
-    cam.onTileHover(tile => bm?.hoverTile(tile));
-    $('stage').addEventListener('pointerleave', () => bm?.hoverTile(null));
+    cam.onTileHover(tile => { bm?.hoverTile(tile); mm?.hoverTile(tile); });
+    $('stage').addEventListener('pointerleave', () => { bm?.hoverTile(null); mm?.hoverTile(null); });
 
     // minimap: persegi kamera mengikuti viewport (event, bukan per frame).
     const updateCam = (): void => {
@@ -403,6 +483,19 @@ async function main(): Promise<void> {
       clock: () => ({ day: clock.day, hour: clock.hour, speed: clock.speed, paused: clock.paused }),
       panel: () => ({ ...panel.mode() }),
       build: () => bm ? bm.snapshot() : null,
+      move: () => mm ? mm.snapshot() : null,
+      /** Hook uji — sprite Pixi entitas (posisi/scale/flip nyata di stage). */
+      sprite: (id: string) => {
+        const sp = stg.spriteOf(id);
+        return sp ? { x: Math.round(sp.x * 10) / 10, y: Math.round(sp.y * 10) / 10, zIndex: sp.zIndex, scaleX: Math.round(sp.scale.x * 1000) / 1000, alpha: sp.alpha } : null;
+      },
+      /** Hook uji — paritas model: scene hidup vs buildCityScene segar. */
+      sceneCheck: () => {
+        const fresh = buildCityScene(state, CITY_ID, clock.hour);
+        const norm = (arr: SceneSprite[]) => JSON.stringify(arr.map(s =>
+          [s.kind, s.key, Math.round(s.x * 10) / 10, Math.round(s.y * 10) / 10, s.w, s.z, s.flip === true, s.id ?? null, s.tile ? s.tile.i + ',' + s.tile.j : null].join('|')));
+        return { equal: norm(scene.sprites) === norm(fresh.sprites), live: scene.entities.length, fresh: fresh.entities.length };
+      },
       save: () => persister.stats(),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,

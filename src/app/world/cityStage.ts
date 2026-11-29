@@ -48,6 +48,19 @@ export interface CityStage {
    * (aturan sama createSpriteLayer) + mulai animasi konstruksi.
    */
   placeEntity(s: SceneSprite): void;
+  /**
+   * Fase 5 (pindah) — pindahkan sprite entitas ke petak barunya TANPA
+   * rebuild: buang dekorasi di petak tujuan, geser posisi + zIndex sprite,
+   * lalu tumbuhkan kembali dekorasi ter-seed di petak lama (decorAt) bila
+   * ada — padanan redraw penuh legacy yang menghitung ulang semua dekorasi.
+   */
+  moveEntity(s: SceneSprite, decor: SceneSprite | null): void;
+  /** Fase 5 (rotasi) — balik arah hadap sprite entitas (scale.x negatif). */
+  flipEntity(s: SceneSprite): void;
+  /** Fase 5 (jual) — buang sprite entitas; dekorasi petaknya tumbuh kembali. */
+  removeEntity(s: SceneSprite, decor: SceneSprite | null): void;
+  /** Hook uji — sprite Pixi entitas ber-id (null bila tak ada). */
+  spriteOf(id: string): Sprite | null;
   /** Majukan animasi konstruksi dari SATU ticker animasi (dt detik). */
   stepSpawn(dt: number): void;
   /** Animasi konstruksi sedang berjalan? (hook uji). */
@@ -79,6 +92,15 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   interface SpawnAnim { sp: Sprite; targetScaleY: number; t: number }
   const spawnAnims: SpawnAnim[] = [];
 
+  // dekorasi tumbuh kembali (fase 5 pindah/jual): aturan sprite sama
+  // makeSprite + registrasi peta dekorasi/ayunan pohon.
+  function addDecor(d: SceneSprite): void {
+    const sp = makeSprite(d, sheet);
+    sprites.layer.addChild(sp);
+    if (d.kind === 'pohon') sprites.trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
+    if (d.tile) sprites.decorByTile.set(d.tile.i + ',' + d.tile.j, sp);
+  }
+
   return {
     root,
     spriteLayer: sprites.layer,
@@ -109,11 +131,43 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       }
       const sp = makeSprite(s, sheet);
       sprites.layer.addChild(sp);
+      if (s.id) sprites.entityById.set(s.id, sp);
       // animasi konstruksi: naik dari tanah + fade-in (jangkar bawah tetap).
       sp.alpha = 0.3;
       sp.scale.y *= 0.55;
       spawnAnims.push({ sp, targetScaleY: sp.scale.y / 0.55, t: 0 });
     },
+    moveEntity(s, decor) {
+      // petak tujuan tidak lagi menumbuhkan dekorasi (padanan redraw legacy).
+      const key = s.tile!.i + ',' + s.tile!.j;
+      const old = sprites.decorByTile.get(key);
+      if (old) {
+        sprites.layer.removeChild(old);
+        old.destroy();
+        sprites.trees = sprites.trees.filter(t => t.sp !== old);
+        sprites.decorByTile.delete(key);
+      }
+      const sp = s.id ? sprites.entityById.get(s.id) : undefined;
+      if (sp) {
+        sp.position.set(s.x, s.y);
+        sp.zIndex = Math.round(s.z * 1000);
+      }
+      if (decor) addDecor(decor);
+    },
+    flipEntity(s) {
+      const sp = s.id ? sprites.entityById.get(s.id) : undefined;
+      if (sp) sp.scale.x = Math.abs(sp.scale.x) * (s.flip ? -1 : 1);
+    },
+    removeEntity(s, decor) {
+      const sp = s.id ? sprites.entityById.get(s.id) : undefined;
+      if (sp) {
+        sprites.layer.removeChild(sp);
+        sp.destroy();
+        sprites.entityById.delete(s.id!);
+      }
+      if (decor) addDecor(decor);
+    },
+    spriteOf(id) { return sprites.entityById.get(id) || null; },
     stepSpawn(dt) {
       for (let k = spawnAnims.length - 1; k >= 0; k--) {
         const a = spawnAnims[k];
@@ -202,8 +256,10 @@ function makeSprite(s: SceneSprite, sheet: Spritesheet): Sprite {
 interface SpriteLayer {
   layer: Container;
   trees: TreeRef[];
-  /** Dekorasi per petak (fase 5) — dibuang saat petak dibangun. */
+  /** Dekorasi per petak (fase 5) — dibuang saat petak dibangun/dipakai. */
   decorByTile: Map<string, Sprite>;
+  /** Sprite entitas per id (fase 5 pindah/rotasi/jual — tanpa rebuild). */
+  entityById: Map<string, Sprite>;
 }
 
 function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLayer {
@@ -212,14 +268,17 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
   layer.zIndex = 0;
   const trees: TreeRef[] = [];
   const decorByTile = new Map<string, Sprite>();
+  const entityById = new Map<string, Sprite>();
   for (const s of scene.sprites) {
     const sp = makeSprite(s, sheet);
     layer.addChild(sp);
     if (s.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
     if ((s.kind === 'pohon' || s.kind === 'lampu') && s.tile)
       decorByTile.set(s.tile.i + ',' + s.tile.j, sp);
+    if ((s.kind === 'biz' || s.kind === 'aset') && s.id)
+      entityById.set(s.id, sp);
   }
-  return { layer, trees, decorByTile };
+  return { layer, trees, decorByTile, entityById };
 }
 
 /* ---------- overlay pencahayaan (tint redrawable; hujan = ambience.ts) ---------- */

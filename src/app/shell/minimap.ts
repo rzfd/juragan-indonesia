@@ -16,6 +16,10 @@ export interface MiniMap {
   onClickWorld(cb: (x: number, y: number, tile: { i: number; j: number } | null) => void): void;
   /** Fase 5 — titik milik baru hasil konstruksi (tanpa rebuild penuh). */
   addOwned(e: SceneSprite): void;
+  /** Fase 5 (pindah) — geser titik milik ke petak barunya (tanpa redraw). */
+  moveOwned(e: SceneSprite): void;
+  /** Fase 5 (jual) — buang titik milik entitas yang terjual (tanpa redraw). */
+  removeOwned(id: string): void;
 }
 
 /** Poligon berlian petak (rumus sama dengan cityStage.ts). */
@@ -98,6 +102,18 @@ export function createMiniMap(scene: CitySceneModel): MiniMap {
       if (!e.tile) return;
       const [x, y] = tpos(e.tile.i, e.tile.j);
       dotsG.insertAdjacentHTML('beforeend', dotMarkup(e, x, y));
+    },
+    moveOwned(e) {
+      if (!e.tile) return;
+      const dot = dotsG.querySelector(`[data-id="${e.id}"]`) as SVGCircleElement | null;
+      if (!dot) return;
+      const [x, y] = tpos(e.tile.i, e.tile.j);
+      dot.setAttribute('cx', String(x));
+      dot.setAttribute('cy', String(y));
+    },
+    removeOwned(id) {
+      const dot = dotsG.querySelector(`[data-id="${id}"]`);
+      if (dot) dot.remove();
     },
   };
 }

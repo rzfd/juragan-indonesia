@@ -4,7 +4,8 @@
 // resmi, rail kiri, bar bawah jeda/1x/2x/4x, minimap klik, panel
 // kontekstual 8 tab, ringkasan harian, notifikasi), fase 5 (mode bangun
 // konstruksi; aksi bangunan nyata: upgrade bisnis/aset, promosi, jeda
-// produksi, resep, target stok, beli porsi).
+// produksi, resep, target stok, beli porsi; pindah/rotasi/jual bangunan
+// nyata: ghost bangunan terpilih, validasi tileOk, flip, jual 50%).
 // dist-v3 di-serve lokal → semua diuji di WebGL sungguhan.
 // Jalankan: npm run test:world:browser (butuh dist-v3 hasil build:vite).
 // Tidak masuk rantai `npm test` (butuh browser terpasang) — fase 8 akan
@@ -352,12 +353,13 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   check('W23b Kelola: seleksi tetap + langsung ke tab Operasi (sel=' + selId + ', tab=' + mg.tab + ')',
     mg.tab === 'operasi' && selId === 'x1');
 
-  // W24 tombol Pindah tampil tapi jujur nonaktif (fase 5).
+  // W24 tombol Pindah kini NYATA (fase 5 subsistem pindah/rotasi/jual).
   const moveBtn = await page.evaluate(() => {
     const b = document.querySelector('#bbar [data-bb="move"]');
     return { exists: !!b, disabled: b ? b.disabled : null, title: b ? b.title : '' };
   });
-  check('W24 Pindah nonaktif jujur (fase 5)', moveBtn.exists && moveBtn.disabled === true && /fase 5/.test(moveBtn.title));
+  check('W24 Pindah aktif jujur (subsistem pindah/rotasi/jual fase 5)',
+    moveBtn.exists && moveBtn.disabled === false && /pindah/i.test(moveBtn.title));
 
   // W25 audio & fullscreen tanpa error (mesin suara datang fase 7 —
   // tombol tetap mengelola preferensi mute).
@@ -783,6 +785,275 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     && Math.abs(fin.totalExp - (1014354343.3092344 + 4102200)) < 1
     && fin.stats.writes === 10,
     'tulisan save=' + fin.stats.writes);
+
+  /* ---------- fase 5 — subsistem 2 lanjutan: pindah/rotasi/jual ---------- */
+  // Titik awal: save pemain termuat (tulisan 10), kas 369.248.812,92,
+  // gudang x23 lv3 di petak (3,2) & TERPILIH (W42), resto x1 lv5 inv
+  // 396 jt di (3,4) (3 karyawan), warung di (0,0), kopi x2 di (2,4).
+
+  // kamera ke posisi deterministik dulu (padanan blok sebelumnya).
+  await page.click('#reset');
+  await page.waitForTimeout(400);
+
+  // W44 tombol Pindah bar bawah → mode aktif: grid + chip 3 sub-mode.
+  await page.click('#bbar [data-bb="move"]');
+  await page.waitForTimeout(250);
+  const mv0 = await page.evaluate(() => ({
+    m: window.__W3.move(),
+    title: document.getElementById('ctxtitle').textContent,
+    chips: document.querySelectorAll('#ctxbody [data-mtool]').length,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W44 Pindah → mode aktif (grid nyala, chip ' + mv0.chips + ' sub-mode, teks instruksi legacy)',
+    mv0.m.active === true && mv0.m.grid === true && mv0.m.tool === 'pindah' && mv0.m.picked === null
+    && mv0.title === 'Pindah' && mv0.chips === 3
+    && mv0.text.includes('Ketuk bangunan yang mau dipindah.')
+    && mv0.text.includes('Pindah') && mv0.text.includes('Rotasi') && mv0.text.includes('Jual'));
+
+  // W45 pilih gudang → ghost BANGUNAN TERPILIH (bukan tipe katalog).
+  const ptGud = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(500, 275); // tengah petak (3,2) gudang x23
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(ptGud.x, ptGud.y);
+  await page.waitForTimeout(250);
+  const mvPick = await page.evaluate(() => ({
+    m: window.__W3.move(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W45a klik gudang → terpilih: "Gudang Distribusi" + instruksi pindah legacy',
+    mvPick.m.picked === 'x23' && mvPick.text.includes('Gudang Distribusi')
+    && mvPick.text.includes('Ketuk petak kosong untuk memindahkannya.'));
+  const t55mv = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(450, 400); // tengah petak (5,5) kosong
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.move(t55mv.x, t55mv.y);
+  await page.waitForTimeout(200);
+  const mvHover = await page.evaluate(() => window.__W3.move());
+  check('W45b hover (5,5) → hijau (tileOk), ghost gudang mengikuti',
+    mvHover.hover && mvHover.hover.i === 5 && mvHover.hover.j === 5 && mvHover.hoverOk === true,
+    JSON.stringify(mvHover.hover) + ' ok=' + mvHover.hoverOk);
+  const roadMv = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(650, 250); // petak jalan (4,0)
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.move(roadMv.x, roadMv.y);
+  await page.waitForTimeout(200);
+  const mvRoad = await page.evaluate(() => window.__W3.move());
+  check('W45c hover petak jalan → merah (validasi jalan, padanan highlight legacy)',
+    mvRoad.hover && mvRoad.hover.i === 4 && mvRoad.hover.j === 0 && mvRoad.hoverOk === false);
+
+  // screenshot mode pindah: ghost + highlight kembali ke petak tujuan.
+  await page.mouse.move(t55mv.x, t55mv.y);
+  await page.waitForTimeout(250);
+  const shotMv = path.join(ROOT, 'build', 'world-v3-move.png');
+  await page.screenshot({ path: shotMv });
+  const bufMv = await fs.promises.readFile(shotMv);
+  console.log('screenshot:', path.relative(ROOT, shotMv));
+  check('W45d screenshot mode pindah ' + bufMv.readUInt32BE(16) + '×' + bufMv.readUInt32BE(20) +
+    ' (' + Math.round(bufMv.length / 1024) + ' KB), tanpa error',
+    bufMv.readUInt32BE(16) === 1280 && bufMv.readUInt32BE(20) === 720 && bufMv.length > 50 * 1024 && errors.length === 0,
+    errors.slice(0, 2).join('; '));
+
+  // W46 klik petak terisi (kopi x2) saat memilih → ditolak sebagai petak
+  // tujuan (PERILAKU LEGACY v2.js 214: bukan pilih ulang), tanpa biaya.
+  const ptKopi = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(350, 300); // tengah petak (2,4) kopi x2
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(ptKopi.x, ptKopi.y);
+  await page.waitForTimeout(250);
+  const mvBad = await page.evaluate(() => ({
+    m: window.__W3.move(), snap: window.__W3.snap(), save: window.__W3.save(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W46a klik petak terisi → tolakan legacy "Petak tujuan harus kosong dan bukan jalan.", gratis',
+    mvBad.m.picked === 'x23' && mvBad.m.moved === 0
+    && mvBad.text.includes('Petak tujuan harus kosong dan bukan jalan.')
+    && mvBad.save.writes === 10,
+    'picks=' + mvBad.m.picked + ' tulisan=' + mvBad.save.writes);
+
+  // W46b klik petak (5,5) → pindah NYATA tanpa rebuild scene.
+  const beforeMove = await page.evaluate(() => window.__W3.snap());
+  await page.mouse.click(t55mv.x, t55mv.y);
+  await page.waitForTimeout(300);
+  const mvDone = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    const dot = document.querySelector('#mmap [data-id="x23"]');
+    return {
+      m: window.__W3.move(),
+      snap: window.__W3.snap(),
+      save: window.__W3.save(),
+      gudTile: s.assets.find(a => a.id === 'x23').tile,
+      at55: (window.__W3.scene.entities.find(e => e.tile && e.tile.i === 5 && e.tile.j === 5) || {}).id,
+      sprite: window.__W3.sprite('x23'),
+      dot: dot ? { cx: dot.getAttribute('cx'), cy: dot.getAttribute('cy') } : null,
+      parity: window.__W3.sceneCheck(),
+      sel: (window.__W3.selected() || {}),
+      text: document.getElementById('ctxbody').textContent,
+    };
+  });
+  check('W46b pindah gudang (3,2)→(5,5) NYATA: state+scene+sprite+minimap, tanpa biaya, mode tetap',
+    mvDone.m.active === true && mvDone.m.picked === null && mvDone.m.moved === 1
+    && JSON.stringify(mvDone.gudTile) === JSON.stringify({ i: 5, j: 5 })
+    && mvDone.at55 === 'x23'
+    && mvDone.sprite && mvDone.sprite.x === 450 && mvDone.sprite.y === 431
+    && mvDone.dot && mvDone.dot.cx === '450' && mvDone.dot.cy === '400'
+    && mvDone.parity.equal === true && mvDone.parity.live === 5
+    && mvDone.snap.cash === beforeMove.cash && mvDone.snap.energy === beforeMove.energy
+    && mvDone.sel.id === 'x23' && mvDone.sel.tile.i === 5 && mvDone.sel.tile.j === 5
+    && mvDone.text.includes('Bangunan dipindah.') && mvDone.save.writes === 11,
+    'sprite=' + JSON.stringify(mvDone.sprite) + ' parity=' + JSON.stringify(mvDone.parity));
+
+  // W47 rotasi: klik resto → flip; sprite terbalik; klik lagi → kembali.
+  await page.click('#ctxbody [data-mtool="rotasi"]');
+  await page.waitForTimeout(250);
+  const rot0 = await page.evaluate(() => ({
+    m: window.__W3.move(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W47a chip Rotasi → sub-mode aktif, teks legacy',
+    rot0.m.tool === 'rotasi' && rot0.m.picked === null
+    && rot0.text.includes('Ketuk bangunan untuk membalik arah hadapnya.'));
+  const ptResto2 = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(400, 325); // tengah petak (3,4) resto x1
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(ptResto2.x, ptResto2.y);
+  await page.waitForTimeout(250);
+  const rot1 = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    return {
+      flip: s.biz.find(b => b.id === 'x1').flip,
+      sp: window.__W3.sprite('x1'),
+      parity: window.__W3.sceneCheck(),
+      save: window.__W3.save(),
+      cash: window.__W3.snap().cash,
+    };
+  });
+  check('W47b rotasi resto: flip=true tersimpan, sprite scale.x negatif, paritas model utuh',
+    rot1.flip === true && rot1.sp && rot1.sp.scaleX < 0 && rot1.parity.equal === true
+    && rot1.save.writes === 12,
+    'scaleX=' + (rot1.sp && rot1.sp.scaleX));
+  await page.mouse.click(ptResto2.x, ptResto2.y);
+  await page.waitForTimeout(250);
+  const rot2 = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    return {
+      flip: s.biz.find(b => b.id === 'x1').flip,
+      sp: window.__W3.sprite('x1'),
+      parity: window.__W3.sceneCheck(),
+      save: window.__W3.save(),
+    };
+  });
+  check('W47c rotasi kedua → flip=false kembali (toggle murni), tetap gratis',
+    rot2.flip === false && rot2.sp && rot2.sp.scaleX > 0 && rot2.parity.equal === true
+    && rot2.save.writes === 13);
+
+  // W48 jual: aset ditolak jujur; bisnis → kartu konfirmasi → jual nyata.
+  await page.click('#ctxbody [data-mtool="jual"]');
+  await page.waitForTimeout(250);
+  const jual0 = await page.evaluate(() => ({
+    m: window.__W3.move(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W48a chip Jual → teks legacy "Kamu menerima 50% dari total investasinya."',
+    jual0.m.tool === 'jual' && jual0.text.includes('Ketuk bisnis yang mau dijual.')
+    && jual0.text.includes('Kamu menerima 50% dari total investasinya.'));
+  await page.mouse.click(t55mv.x, t55mv.y);   // gudang kini di (5,5)
+  await page.waitForTimeout(250);
+  const jualAset = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    save: window.__W3.save(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W48b klik gudang di mode Jual → ditolak jujur (aset, v2.js 216), tanpa biaya',
+    jualAset.text.includes('Aset properti tidak bisa dijual dari sini.')
+    && jualAset.save.writes === 13 && jualAset.snap.biz === 7);
+  await page.mouse.click(ptResto2.x, ptResto2.y);
+  await page.waitForTimeout(250);
+  const card = await page.evaluate(() => ({
+    m: window.__W3.move(),
+    text: document.getElementById('ctxbody').textContent,
+    hasCancel: !!document.getElementById('sellcancel'),
+    hasConfirm: !!document.getElementById('sellconfirm'),
+  }));
+  check('W48c klik resto → kartu konfirmasi: "Jual Resto Ayam Sukamaju?" · terima Rp 198.000.000',
+    card.m.pendingSell === 'x1'
+    && card.text.includes('Jual Resto Ayam Sukamaju?')
+    && card.text.includes('Kamu menerima Rp 198.000.000')
+    && card.text.includes('Karyawannya akan jadi belum ditugaskan.')
+    && card.hasCancel && card.hasConfirm);
+  await page.click('#sellcancel');
+  await page.waitForTimeout(250);
+  const canceled = await page.evaluate(() => ({
+    snap: window.__W3.snap(), save: window.__W3.save(),
+    m: window.__W3.move(),
+    news0: window.__W3.snap().news0,
+  }));
+  check('W48d batal jual = GRATIS: bisnis tetap 7, tulisan save tetap 13, tanpa berita',
+    canceled.m.pendingSell === null && canceled.snap.biz === 7
+    && canceled.save.writes === 13 && canceled.news0 === 'Warung Nasi baru dibangun di Kota Sukamaju!');
+  await page.mouse.click(ptResto2.x, ptResto2.y);
+  await page.waitForTimeout(250);
+  await page.click('#sellconfirm');
+  await page.waitForTimeout(300);
+  const sold = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    const st = id => s.staff.find(x => x.id === id);
+    return {
+      snap: window.__W3.snap(),
+      save: window.__W3.save(),
+      hudCash: document.getElementById('hudcash').textContent,
+      hudBadge: (document.getElementById('hudbadge') || {}).textContent,
+      biz: s.biz.length, hasX1: s.biz.some(b => b.id === 'x1'),
+      news0: s.news[0] && s.news[0].t, newsLen: s.news.length,
+      st7: st('x7').biz, st8: st('x8').biz, st9: st('x9').biz, st10: st('x10').biz,
+      dots: document.querySelectorAll('#mmap .mdot').length,
+      x1dot: !!document.querySelector('#mmap [data-id="x1"]'),
+      ents: window.__W3.scene.entities.length,
+      parity: window.__W3.sceneCheck(),
+      count: (document.getElementById('count') || {}).textContent,
+      m: window.__W3.move(),
+      text: document.getElementById('ctxbody').textContent,
+    };
+  });
+  check('W48e jual resto NYATA: kas +198 jt → ' + sold.hudCash + ', 3 karyawan lepas, bisnis 7→6',
+    Math.abs(sold.snap.cash - (369248812.919632 + 198e6)) < 1
+    && sold.hudCash === 'Rp 567.248.813'
+    && sold.biz === 6 && !sold.hasX1
+    && sold.st7 === null && sold.st8 === null && sold.st9 === null && sold.st10 === 'x2'
+    && sold.news0 === 'Resto Ayam Sukamaju telah dijual.' && sold.newsLen === 31,
+    'kas=' + Math.round(sold.snap.cash) + ' berita=' + sold.news0);
+  check('W48f dunia tanpa rebuild: entitas 5→4, minimap 4 titik tanpa x1, paritas model, mode tetap',
+    sold.ents === 4 && sold.dots === 4 && !sold.x1dot
+    && /^4 \/ \d+$/.test(sold.count)
+    && sold.parity.equal === true && sold.parity.live === 4
+    && sold.m.active === true && sold.m.pendingSell === null
+    && sold.m.sold === 1 && sold.text.includes('Resto Ayam Sukamaju telah dijual.')
+    && sold.save.writes === 14,
+    'entitas=' + sold.ents + ' titik=' + sold.dots + ' parity=' + JSON.stringify(sold.parity));
+
+  // W49 Escape keluar mode (gratis) — tidak ada mode kota yang tersisa.
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  const exited = await page.evaluate(() => ({
+    m: window.__W3.move(),
+    save: window.__W3.save(),
+    gudTile: JSON.parse(localStorage.getItem('juragan-indonesia-v3')).assets.find(a => a.id === 'x23').tile,
+    x1flip: JSON.parse(localStorage.getItem('juragan-indonesia-v3')).biz.find(b => b.id === 'x1'),
+  }));
+  check('W49 Escape keluar mode pindah; localStorage final: gudang (5,5), resto hilang, tulisan save 14',
+    exited.m.active === false
+    && JSON.stringify(exited.gudTile) === JSON.stringify({ i: 5, j: 5 })
+    && exited.x1flip === undefined
+    && exited.save.writes === 14);
 
   check('W37 tanpa error halaman/konsol sepanjang suite fase 5 (subsistem 1+2)', errors.length === 0,
     errors.slice(0, 3).join('; '));
