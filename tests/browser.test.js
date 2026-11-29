@@ -322,11 +322,23 @@ async function desktop(page) {
 async function checkWarung(page, warung) {
   await openWorld(page);
   await page.clickPoint(await tilePoint(page, warung.tile));
+  await page.click('[data-w3-manage]');
+  await page.click('[data-a="staffmodal"]');
+  const clerk = (await page.state()).staff.find(person => person.role === 'Kasir');
+  assert.ok(clerk, 'fixture includes a cashier');
+  await page.click('[data-a="massign"][data-v="' + clerk.id + '"]');
+  assert.equal((await page.state()).staff.find(person => person.id === clerk.id).biz, warung.id);
+  await page.click('#modal [data-a="close"]');
+  await page.click('[data-a="nav"][data-v="home"]');
+
+  await openWorld(page);
+  await page.clickPoint(await tilePoint(page, warung.tile));
   await page.click('[data-w3-enter]');
   assert.match(await page.evaluate('document.querySelector("[data-w3-stock]").textContent'), /Stok cadangan/);
   await page.screenshot('warung-interior');
   await page.click('[data-w3-cashier]');
-  assert.match(await page.evaluate('document.querySelector("[data-w3-shopstatus]").textContent'), /Kasir/);
+  const clerkStatus = await page.evaluate('document.querySelector("[data-w3-shopstatus]").textContent');
+  assert.ok(clerkStatus.includes(clerk.name + ' · Kasir'));
 
   const before = await page.state();
   const initial = before.biz.find(b => b.id === warung.id);
@@ -355,6 +367,7 @@ async function checkWarung(page, warung) {
   assert.ok(after.biz.find(b => b.id === warung.id).stock < upgradedShop.stock);
   assert.ok(after.today.biz[warung.id].rev > 0);
   await page.screenshot('warung-cashier');
+  assert.equal(page.messages.some(message => message.text.startsWith('Model 3D ')), false, 'GLB parse errors');
   await page.click('[data-w3-exit]');
   assert.equal(await page.element('.w3warung'), null);
   await page.click(mode('close'));
