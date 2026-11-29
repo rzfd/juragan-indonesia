@@ -1,0 +1,60 @@
+﻿file,width_px,height_px,notes
+atlas_crops/buildings/gerobak_tahu_bulat.png,152,166,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/kios_kecil.png,126,143,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/warung.png,165,201,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/restoran.png,191,208,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/bianglala.png,183,261,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/rumah_hantu_arcade.png,366,235,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/peternakan.png,204,175,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/pertanian.png,222,168,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/pabrik.png,187,195,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/gudang.png,205,176,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/minimarket.png,166,180,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/buildings/hotel.png,185,188,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/bos.png,102,182,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/staf.png,93,176,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/operator_biru.png,73,155,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/operator_hijau.png,71,158,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/petani.png,107,179,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/kurir_motor.png,130,186,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/characters/koki.png,102,181,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/pohon_01.png,95,122,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/pohon_02.png,76,121,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/pohon_03.png,92,120,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/pohon_kelapa.png,90,119,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/bangku_taman.png,109,115,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/lampu_jalan.png,49,121,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/pagar.png,77,62,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/taman_pohon.png,125,119,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/rambu_jalan.png,71,112,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/taman_bunga.png,82,60,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/environment/kios_payung.png,102,115,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/vehicles/angkot.png,181,110,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/vehicles/truk_box.png,148,131,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/vehicles/motor.png,98,99,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/vehicles/gerobak_motor.png,141,117,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/logo.png,277,163,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/hud_cash.png,235,71,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/hud_gem.png,149,69,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/hud_energy.png,174,69,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/hud_level.png,165,71,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/navigation.png,444,87,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/profile_card.png,375,227,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/finance_chart.png,386,224,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/event_card.png,357,226,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/placement_preview.png,378,228,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/upgrade_promosi_maintenance.png,287,115,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/riset_pinjaman_franchise.png,290,115,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/notifications.png,352,124,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/speed_controls.png,195,117,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/weather.png,181,117,atlas crop; original resolution; background/nearby details may remain
+atlas_crops/ui_components/minimap.png,173,117,atlas crop; original resolution; background/nearby details may remain
+individual_hd/warung_varian_01_original.png,1536,1024,"independent render, alpha channel; 2D image"
+individual_hd/warung_varian_01_2048_upscaled.png,2048,2048,"upscaled from 1536x1024, transparent canvas; not native 2048 render"
+individual_hd/warung_varian_02_original.png,1536,1024,"independent render, alpha channel; 2D image"
+individual_hd/warung_varian_02_2048_upscaled.png,2048,2048,"upscaled from 1536x1024, transparent canvas; not native 2048 render"
+references/master_visual_02.png,1536,1024,visual reference
+references/ui_16_halaman_soft.png,1672,941,visual reference
+references/ui_beranda.png,1672,941,visual reference
+references/ui_detail_bisnis.png,1672,941,visual reference
+references/ui_peta_dan_operasional.png,1672,941,visual reference

@@ -1,0 +1,28 @@
+path,type,status,width,height
+IMPLEMENTATION_BACKLOG.md,md,documentation,,
+README.md,md,documentation,,
+avatars/bos.png,png,existing atlas crop,76,78
+avatars/koki.png,png,existing atlas crop,68,73
+avatars/kurir_motor.png,png,existing atlas crop,73,72
+avatars/operator_biru.png,png,existing atlas crop,57,62
+avatars/operator_hijau.png,png,existing atlas crop,58,61
+avatars/petani.png,png,existing atlas crop,78,75
+avatars/staf.png,png,existing atlas crop,77,76
+branding/logo_mark.svg,svg,new vector artwork (not 3D render),,
+buildings/peternakan_ayam_hd.png,png,new individual render,1536,1024
+events/ramadan_banner.svg,svg,new vector artwork (not 3D render),,
+icons/bahan_ayam.svg,svg,new vector artwork (not 3D render),,
+icons/bahan_beras.svg,svg,new vector artwork (not 3D render),,
+icons/bahan_minyak.svg,svg,new vector artwork (not 3D render),,
+icons/bahan_pakan.svg,svg,new vector artwork (not 3D render),,
+icons/bahan_telur.svg,svg,new vector artwork (not 3D render),,
+icons/bahan_tepung.svg,svg,new vector artwork (not 3D render),,
+icons/medal_bronze.svg,svg,new vector artwork (not 3D render),,
+icons/medal_gold.svg,svg,new vector artwork (not 3D render),,
+icons/medal_silver.svg,svg,new vector artwork (not 3D render),,
+icons/trophy.svg,svg,new vector artwork (not 3D render),,
+maps/peta_rute_base.svg,svg,new vector artwork (not 3D render),,
+maps/peta_rute_overlay_contoh.svg,svg,new vector artwork (not 3D render),,
+maps/peta_wilayah.svg,svg,new vector artwork (not 3D render),,
+references/review_board_01.png,png,reference only,1536,1024
+references/review_board_02.png,png,reference only,1672,941
