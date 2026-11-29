@@ -154,9 +154,12 @@ class Chromium {
 
   async click(selector) {
     const point = await waitFor(async () => {
-      await this.evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({block:"nearest"})`);
+      await this.evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({block:"center"})`);
       return this.element(selector);
     }, selector);
+    const uncovered = await this.evaluate(`document.querySelector(${JSON.stringify(selector)})
+      .contains(document.elementFromPoint(${point.x}, ${point.y}))`);
+    assert.ok(uncovered, 'Element is covered at the click point: ' + selector);
     await this.clickPoint(point);
   }
 
