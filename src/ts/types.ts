@@ -93,6 +93,7 @@ export interface Vehicle { id: string; type: 'motor' | 'pickup' | 'truk'; cond: 
 export interface Asset {
   id: string; type: 'kos' | 'gudang' | 'lahan' | 'goreng' | 'inkubator' | 'freezer';
   lvl: number; city: CityId; inv: number; occ?: number; ha?: number;
+  tile?: BizTile | null;  // petak kota isometrik (diisi ensureTiles() untuk kos/gudang/lahan)
 }
 export interface ActiveResearch { id: string; left: number; tot: number }
 export interface EconState { daging: number; bumbu: number; beli: number; infl: number }

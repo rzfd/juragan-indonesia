@@ -30,6 +30,13 @@ Audit fase 0. Urutkan berdasar dampak. Setiap item dicatat jujur; tidak ada yang
 11. **Strategi `utang`** menyisakan kas minimum Rp 2–12 jt (hampir nol, tidak pernah negatif) pada seed 12345 dan tetap pulih — agresif by design; pantau di fase 7/9 dengan seed lain.
 12. **Strategi `pasif` 180 hari → Lv 47, kekayaan Rp 3 triliun** tanpa interaksi; spec meminta "easy to play difficult to master" dan "no arbitrary balancing" — ukur ulang saat tuning progression (fase 7/9) dengan data, jangan asal potong.
 
+## Fase 2 — pengamatan dunia v3 (bukan kegagalan invariant, dilacak ke fase berikutnya)
+
+16. **Hujan renderer v3 masih overlay statis** (`src/app/world/cityStage.ts`): garis miring tetap, padanan pola hujan legacy tanpa animasi. Animasi + efek cuaca hidup = fase 3. Aktor kota v3 (traffic/pejalan) juga menyusul fase 3; untuk sekarang dunia v3 menampilkan bangunan/dekorasi statis + seleksi.
+17. **Seleksi berbasis petak (semantik legacy)**: klik bagian atas bangunan tinggi bisa jatuh ke petak di belakangnya (`tileFromPoint` memetakan titik ke petak, sama seperti `tileFromEvent` legacy). Dipertahankan sengaja untuk paritas fase 2; picking presisi-sprite dievaluasi fase 5 bersama mode bangun v3.
+18. **`dist-v3` perlu disajikan lewat http** (`npm run dev` atau server statis): `fetch('atlas.json')` gagal dari `file://` (kebijakan browser, bukan bug). Jalur legacy `dist/index.html` tetap mandiri file://.
+19. **Flake timing `tests/save.test.js` (pra-existing)**: sekali selama sesi fase 2, boot parsal gagal (`Cannot read properties of undefined (reading 'bandung')`) saat `npm test` berjalan di bawah beban — timer 500 ms jsdom terlalu cepat; 5/5 run terisolasi + seluruh run berikutnya hijau. Kandidat penguatan (timeout 500→1500 ms) saat menyentuh infra test lagi; tidak dibutuh-biarkan sekarang agar diff fase 2 tetap fokus.
+
 ## Higien
 
 13. `bandingan.log`, `agent.log` = file log sesi agent, tidak dikomit (dibiarkan untracked).

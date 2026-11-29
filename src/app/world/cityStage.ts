@@ -1,0 +1,147 @@
+// Fase 2 — adapter PixiJS v8: ubah CitySceneModel (src/ts/world.ts) jadi
+// display list. SATU sumber kebenaran dengan renderer SVG legacy:
+// posisi/depth/lebar sprite dari model, tekstur dari atlas hasil
+// tools/build_atlas.py (sprite yang sama dengan pack legacy).
+// Jalur legacy dist/index.html TIDAK disentuh.
+import { Container, FillGradient, Graphics, Sprite, type Spritesheet } from 'pixi.js';
+import { SCENERY, TH, TW, cliffPolygons, tpos, type CitySceneModel } from '../../ts/world';
+
+/** Bidang dunia — sama dengan viewBox SVG legacy (900×640). */
+export const WORLD_W = 900;
+export const WORLD_H = 640;
+
+/** Poligon berlian petak (v2.js baris 67). */
+const diamond = (x: number, y: number): number[] =>
+  [x, y - TH / 2, x + TW / 2, y, x, y + TH / 2, x - TW / 2, y];
+
+/** Garis putus-putus sepanjang segmen (padanan stroke-dasharray 9 7). */
+function dashedLine(g: Graphics, ax: number, ay: number, bx: number, by: number, on: number, off: number): void {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  if (len <= 0) return;
+  const ux = dx / len, uy = dy / len;
+  for (let d = 0; d < len; d += on + off) {
+    const end = Math.min(d + on, len);
+    g.moveTo(ax + ux * d, ay + uy * d).lineTo(ax + ux * end, ay + uy * end);
+  }
+}
+
+export interface CityStage {
+  root: Container;
+  /** Gambar/angkat outline petak terpilih (padanan polygon sel legacy, #f08c00). */
+  select(tile: { i: number; j: number } | null): void;
+}
+
+/** Bangun stage kota dari model scene + atlas tekstur. */
+export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): CityStage {
+  const root = new Container();
+  root.sortableChildren = true;
+  const selection = createSelectionLayer();
+  root.addChild(
+    createBackdrop(),
+    createGround(scene),
+    selection,
+    createSpriteLayer(scene, sheet),
+    createOverlay(scene),
+  );
+
+  return {
+    root,
+    select(tile) {
+      selection.clear();
+      if (tile) {
+        const [x, y] = tpos(tile.i, tile.j);
+        selection.poly(diamond(x, y)).stroke({ width: 3, color: '#f08c00' });
+      }
+    },
+  };
+}
+
+/* ---------- latar: langit gradien, gundukan rumput, tebing pulau ---------- */
+function createBackdrop(): Container {
+  const g = new Graphics();
+  const sky = new FillGradient({
+    type: 'linear',
+    start: { x: 0, y: 0 },
+    end: { x: 0, y: 1 },
+    colorStops: [
+      { offset: 0, color: SCENERY.skyTop },
+      { offset: 1, color: SCENERY.skyBottom },
+    ],
+  });
+  g.rect(0, 0, WORLD_W, WORLD_H).fill(sky);
+  g.ellipse(SCENERY.mound1.cx, SCENERY.mound1.cy, SCENERY.mound1.rx, SCENERY.mound1.ry).fill(SCENERY.mound1.fill);
+  g.ellipse(SCENERY.mound2.cx, SCENERY.mound2.cy, SCENERY.mound2.rx, SCENERY.mound2.ry).fill(SCENERY.mound2.fill);
+  const cliff = cliffPolygons();
+  g.poly(cliff.left.flat()).fill(SCENERY.cliffLeft);
+  g.poly(cliff.bottom.flat()).fill(SCENERY.cliffBottom);
+  g.zIndex = -30;
+  return g;
+}
+
+/* ---------- tanah: 64 petak berlian + marka jalan ---------- */
+function createGround(scene: CitySceneModel): Container {
+  const g = new Graphics();
+  for (const t of scene.tiles) {
+    const [x, y] = tpos(t.i, t.j);
+    g.poly(diamond(x, y))
+      .fill(t.road ? '#d8d1c4' : (t.i + t.j) % 2 ? '#c2d6a8' : '#bcd2a2')
+      .stroke({ width: 1, color: t.road ? '#cfc6b6' : '#b2c897' });
+  }
+  // marka putus-putus (kecuali persimpangan tengah i=4,j=3 — v2.js baris 69)
+  for (const t of scene.tiles) {
+    if (!t.road || (t.i === 4 && t.j === 3)) continue;
+    const [x, y] = tpos(t.i, t.j);
+    if (t.j === 3) dashedLine(g, x - 18, y - 9, x + 18, y + 9, 9, 7);
+    else dashedLine(g, x + 18, y - 9, x - 18, y + 9, 9, 7);
+  }
+  g.stroke({ width: 3, color: '#fffaf0' });
+  g.zIndex = -20;
+  return g;
+}
+
+/* ---------- lapisan outline seleksi (di atas tanah, di bawah sprite) ---------- */
+function createSelectionLayer(): Graphics {
+  const g = new Graphics();
+  g.zIndex = -10;
+  return g;
+}
+
+/* ---------- sprite entitas & dekorasi, depth-sort i+j ---------- */
+function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): Container {
+  const layer = new Container();
+  layer.sortableChildren = true;
+  layer.zIndex = 0;
+  for (const s of scene.sprites) {
+    const tex = sheet.textures[s.key];
+    if (!tex) throw new Error('Atlas tidak punya frame "' + s.key + '" — jalankan tools/build_atlas.py');
+    const sp = new Sprite(tex);
+    sp.anchor.set(0.5, 1);
+    sp.width = s.w;
+    sp.height = s.w * (tex.height / tex.width);
+    sp.position.set(s.x, s.y);
+    sp.zIndex = Math.round(s.z * 1000); // z langkah 0.1 → zIndex 100
+    if (s.flip) sp.scale.x *= -1;
+    if (s.kind === 'biz') sp.cursor = 'pointer';
+    layer.addChild(sp);
+  }
+  return layer;
+}
+
+/* ---------- overlay pencahayaan & hujan ---------- */
+function createOverlay(scene: CitySceneModel): Container {
+  const g = new Graphics();
+  if (scene.tint.opacity > 0) {
+    g.rect(0, 0, WORLD_W, WORLD_H).fill({ color: scene.tint.color, alpha: scene.tint.opacity });
+  }
+  if (scene.rain) {
+    // Placeholder statis (pola hujan legacy: garis miring 18°, alpha .55).
+    // Dianimasikan di fase 3 bersama sistem cuaca hidup.
+    const tilt = Math.tan((18 * Math.PI) / 180);
+    for (let x = -40; x < WORLD_W + 40; x += 24) {
+      g.moveTo(x, -10).lineTo(x + 10 * tilt, 10 + 10 * tilt);
+    }
+    g.stroke({ width: 1.6, color: '#9fb8d6', alpha: 0.55 });
+  }
+  g.zIndex = 10;
+  return g;
+}

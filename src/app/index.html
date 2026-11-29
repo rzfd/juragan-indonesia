@@ -2,28 +2,58 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Juragan Indonesia 3.0 — Fondasi</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Juragan Indonesia 3.0 — Dunia (PixiJS)</title>
   <style>
-    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F7F4EE;color:#343A36;
-      font-family:'Plus Jakarta Sans',system-ui,sans-serif}
-    .card{max-width:560px;padding:28px 32px;background:#FDFBF7;border:1px solid #e5dece;border-radius:16px}
-    h1{margin:0 0 4px;font-size:20px}
-    .sub{margin:0 0 18px;color:#7d8579;font-size:13px}
-    .row{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px dashed #e5dece;font-size:13px}
-    .row b{font-weight:700}
-    .ok{color:#4c7a4c;font-weight:700}
-    .bad{color:#b3403a;font-weight:700}
-    .note{margin:16px 0 0;font-size:12px;color:#8a9186}
+    :root{--cream:#F7F4EE;--surface:#FDFBF7;--sage:#8DA88A;--blue:#A6B9CC;--terra:#D49B92;--gold:#DCC397;--text:#343A36}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--cream);color:var(--text);
+      font-family:'Plus Jakarta Sans',system-ui,sans-serif;overflow:hidden}
+    #stage{position:fixed;inset:0}
+    #stage canvas{display:block}
+    #ref{position:fixed;inset:0;display:none;background:var(--cream)}
+    #ref svg{width:100%;height:100%;display:block}
+    .hud{position:fixed;top:12px;left:12px;display:flex;flex-direction:column;gap:8px;max-width:320px;pointer-events:none}
+    .card{pointer-events:auto;background:var(--surface);border:1px solid #e5dece;border-radius:12px;padding:10px 14px;
+      box-shadow:0 6px 18px rgba(52,58,54,.08);font-size:13px}
+    .card h1{margin:0;font-size:15px}
+    .sub{color:#7d8579;font-size:12px;margin:2px 0 0}
+    .krow{display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:3px 0}
+    .krow b{font-weight:700}
+    .pill{display:inline-block;background:var(--sage);color:#fff;border-radius:99px;padding:1px 8px;font-size:11px;margin-left:6px;vertical-align:1px}
+    .warn{background:var(--terra)}
+    #sel{position:fixed;top:12px;right:12px;width:264px;display:none}
+    #sel h2{margin:0 0 4px;font-size:14px}
+    #sel .mut{color:#7d8579;font-size:12px}
+    .bar{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;align-items:center}
+    button{font:inherit;cursor:pointer;background:var(--surface);border:1px solid #d8cfb8;border-radius:10px;padding:8px 14px;color:var(--text)}
+    button.pri{background:var(--sage);border-color:var(--sage);color:#fff}
+    button.on{background:var(--gold);border-color:var(--gold)}
+    small.hint{color:#7d8579;font-size:11px;background:var(--surface);border:1px solid #e5dece;border-radius:8px;padding:4px 8px}
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Juragan Indonesia 3.0 — Fondasi</h1>
-    <p class="sub">Pipeline Vite + TypeScript aktif (fase 1). Renderer dunia menyusul di fase 2.</p>
-    <div id="report">Memeriksa katalog…</div>
-    <p class="note">Modul yang sama dengan build legacy: data diambil dari <code>src/ts</code> yang dirakit
-      <code>tools/build_ts.mjs</code> ke <code>dist/index.html</code> — satu sumber, dua jalur.</p>
+  <div id="stage"></div>
+  <div id="ref" aria-hidden="true"></div>
+  <div class="hud">
+    <div class="card">
+      <h1>Juragan Indonesia 3.0 <span id="cat" class="pill"></span></h1>
+      <p class="sub">Renderer dunia PixiJS v8 (fase 2) — satu sumber data dengan legacy.</p>
+      <div class="krow"><span>Kota</span><b id="city">—</b></div>
+      <div class="krow"><span>Bangunan / dekorasi</span><b id="count">—</b></div>
+      <div class="krow"><span>Jam · cuaca</span><b id="wx">—</b></div>
+      <div class="krow"><span>Render</span><b id="fps">— fps</b></div>
+    </div>
+  </div>
+  <div id="sel" class="card">
+    <h2 id="selname">—</h2>
+    <div class="mut" id="selinfo">—</div>
+  </div>
+  <div class="bar">
+    <button id="toggle" class="pri">Paritas: SVG</button>
+    <button id="reset">Kamera reset</button>
+    <small class="hint">Geser = drag · Zoom = scroll · Pilih bangunan = klik petaknya</small>
   </div>
   <script type="module" src="./main.ts"></script>
 </body>

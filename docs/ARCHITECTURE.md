@@ -46,6 +46,28 @@ Ilustrasi vektor cadangan bila `PACK` tidak memuat aset bitmap (UI tetap hidup t
 - **Jalur Vite**: `npm run dev` / `npm run build:vite` (root `src/app` → output `dist-v3/`, terpisah dari `dist/`). Entry `src/app/main.ts` memuat katalog yang sama dan menjalankan `validateCatalog()` — masih fondasi pembuktian pipeline, bukan game (fase 2+).
 - **Regresi kompatibilitas**: `tests/fixtures/save-v3.json` + `catalog-v3.json` disnapshot dari build pra-migrasi (commit `471abd0`, 40 hari skenario mid); `tests/save.test.js` memastikan save lama termuat byte-per-byte, katalog identik, `migrate()` menormalkan field lama, dan `save()` round-trip lewat `localStorage` key `juragan-indonesia-v3`.
 
-## Target arsitektur (spec, fase 1+)
+## Fondasi v3 (fase 1) — dua jalur, satu sumber data
+
+- `src/ts/` — modul TypeScript strict (`tsconfig.json`, `npm run typecheck`): `types.ts` (konstanta `SAVE_VERSION`/`SAVE_KEY_BASE` + tipe state `S`/`SaveState`/`SaveStateOnDisk` & entitas Biz/Staff/Vehicle/Asset/DayLog), `data.ts` (T/CURVE/MENU/REG/CITY), `index.ts` (re-ekspor + `validateCatalog()` invarian katalog).
+- **Jalur legacy**: `npm run build` → `node tools/build_ts.mjs` → `build/ts-bundle.js` → disisipkan `tools/build.py` di `/*@@DATA@@*/`. `dist/index.html` tetap satu file mandiri; smoke/balance/save test tetap memuatnya via jsdom.
+- **Jalur Vite**: `npm run dev` / `npm run build:vite` (root `src/app` → output `dist-v3/`, terpisah dari `dist/`). Entry `src/app/main.ts` memuat katalog yang sama dan menjalankan `validateCatalog()` — masih fondasi pembuktian pipeline, bukan game (fase 2+).
+- **Regresi kompatibilitas**: `tests/fixtures/save-v3.json` + `catalog-v3.json` disnapshot dari build pra-migrasi (commit `471abd0`, 40 hari skenario mid); `tests/save.test.js` memastikan save lama termuat byte-per-byte, katalog identik, `migrate()` menormalkan field lama, dan `save()` round-trip lewat `localStorage` key `juragan-indonesia-v3`.
+
+## Dunia v3 (fase 2) — model murni + renderer Pixi berdampingan
+
+```
+src/ts/world.ts (murni) ──┬─→ src/app/world/cityStage.ts (PixiJS v8 display list)
+  grid/okupansi/dekorasi/  │    + camera.ts (pixi-viewport: drag, wheel-zoom, clamp 0.8–2.5×)
+  depth-sort/seleksi/      ├─→ src/app/world/svgRef.ts (SVG referensi — toggle paritas)
+  cuaca/tint               └─→ tests/world.test.js (invarian + paritas markup legacy)
+tools/build_atlas.py → build/atlas-v3/{atlas.png,atlas.json} → Vite publicDir → dist-v3/
+```
+
+- **`src/ts/world.ts`**: konstanta & rumus disalin EKSAK dari `src/v2.js` (`GRID/TW/TH/OX/OY`, `isRoad`, `tpos`, `hsh`, `SPRW`, `BIMG`, `cityLight`, `weatherOf/raining`, aturan dekorasi pohon/lampu, `z=i+j+.5/.2/.1`). `buildCityScene(state, city)` menghasilkan `CitySceneModel`: 64 petak + daftar sprite gabungan entitas/dekorasi **terurut z** (depth-sort i+j) + tint/hujan. `pickAt`/`tileFromPoint` menangani seleksi (semantik sama dengan `tileFromEvent` legacy). Modul ini TIDAK masuk `ts-bundle.js` legacy (dibundel terpisah oleh test/esbuild dan diimpor langsung Vite) → `dist/index.html` tak berubah.
+- **`src/app/world/cityStage.ts`**: adapter Pixi — latar (langit gradien `FillGradient`, gundukan, tebing), 64 petak + marka dash 9/7 (`Graphics`), sprite dari atlas (`Sprite` jangkar bawah-tengah, flip `scale.x`, `zIndex=z×1000`), overlay tint/hujan, outline seleksi `#f08c00`.
+- **`src/app/main.ts`**: boot app (scene Sukamaju dari fixture), HUD, panel seleksi, toggle Paritas Pixi↔SVG, hook uji `window.__W3` (padanan `window.__T`), fallback jujur tanpa WebGL.
+- **Aturan fase ini**: jalur legacy (`dist/index.html`) TIDAK diganti; renderer Pixi hanya hidup di `dist-v3/` sampai paritas penuh (fase 5+). Konstanta pendukung (`RECIPE`, `A`, `V`, dll.) masih di `game.js`.
+
+## Target arsitektur (spec, fase 3+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

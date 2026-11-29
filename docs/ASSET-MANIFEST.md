@@ -1,6 +1,10 @@
 # ASSET MANIFEST
 
-Audit fase 0. Inventaris aset nyata di repo + cara pemakaiannya. Tidak ada klaim "HD baru" untuk upscale; semua dimensi adalah aslinya.
+Audit fase 0; diperbarui fase 2 (atlas Pixi). Inventaris aset nyata di repo + cara pemakaiannya. Tidak ada klaim "HD baru" untuk upscale; semua dimensi adalah aslinya.
+
+## Atlas tekstur PixiJS (fase 2, `tools/build_atlas.py`)
+
+30 frame dari sprite/render yang SAMA dengan tabel di atas (peta `spr` + `ternak`/`kopi`/`warung` HD): crop bbox + lebar maks identik dengan `tools/build_assets.py` (300/140/420 px — tanpa upscale), dipack shelf-packing (padding 2 px) ke `build/atlas-v3/atlas.png` (1024×1174, RGBA) + `atlas.json` format spritesheet Pixi v8. Di-build ulang tiap `npm run dev`/`build:vite`, disalin `publicDir` Vite ke `dist-v3/`. Kunci frame = kunci PACK (resto, kopi, warung, mini, karaoke, ternak, sapi, pabrik, gudang, kos, lahan, gerobak, bianglala, kios, truck, angkot, motor, koki, bos, staf, opbiru, ophijau, petani, kurir, pohon1-3, kelapa, lampu, payung). Avatar dan SVG patch v0.2 belum masuk atlas (dipakai UI, fase 4+).
 
 ## Aset terpakai (dipakai `tools/build_assets.py` → `build/pack.js`, 51 kunci)
 
@@ -34,5 +38,5 @@ Alias runtime (`tools/build.py`): `pabrikB→pabrik`, `scTernak→ternak`, `scGu
 
 ## Catatan fase berikutnya
 
-- PixiJS (fase 2) akan butuh atlas dari sprite yang sama (`assets/sprites/*.png`, maks 300 px, potongan transparan) — jangan upscale lalu klaim HD.
-- Ikon bahan baku SVG patch cocok untuk atlas UI; ukuran asli tercatat di `build/pack.js` (data URI + width/height).
+- ~~PixiJS (fase 2) akan butuh atlas dari sprite yang sama~~ ✅ Terpenuhi fase 2: `tools/build_atlas.py`, 30 frame, sprite/lebar identik dengan pack legacy — tidak ada upscale/klaim HD.
+- Ikon bahan baku SVG patch cocok untuk atlas UI; ukuran asli tercatat di `build/pack.js` (data URI + width/height). Kandidat masuk atlas v3 saat UI fase 4.

@@ -2,6 +2,15 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-11-29 — Fase 2: renderer dunia PixiJS v8 + atlas + uji paritas (branch feat/living-world-v3)
+
+- `src/ts/world.ts` baru: model dunia murni (grid iso 8×8, okupansi, dekorasi seeded, depth-sort i+j, seleksi petak, cuaca/tint kota) — rumus disalin EKSAK dari `src/v2.js`, satu sumber untuk renderer Pixi dan test paritas.
+- `tools/build_atlas.py`: 30 sprite yang sama dengan pack legacy (crop/lebar identik, tanpa upscale) → `build/atlas-v3/atlas.png` + `atlas.json` (spritesheet Pixi v8), disalin ke `dist-v3/` via `publicDir`.
+- Renderer PixiJS 8.23 + pixi-viewport 7 (`src/app/world/cityStage.ts`, `camera.ts`, `svgRef.ts`, `main.ts`): stage kota dari model, kamera drag/wheel-zoom/clamp (batas legacy 0.8–2.5×), depth-sort `zIndex`, seleksi klik-petak, overlay malam/hujan, toggle **Paritas: PixiJS ↔ SVG** untuk perbandingan satu sumber; fallback jujur kalau WebGL absen.
+- `tests/world.test.js` masuk rantai `npm test` (20 cek PASS): invarian model + **paritas nyata** — markup SVG kota Sukamaju dari `dist/index.html` (jsdom) dibandingkan angka-per-angka dengan model TS: 16/16 sprite posisi/lebar cocok, 15 jalan, 14 marka, tint sama.
+- `tests/world-browser.test.js` (baru, chromium headless + WebGL nyata, 7 cek PASS): klik mouse memilih resto x1, zoom wheel bersih, toggle SVG paritas, screenshot diverifikasi piksel (warna rumput/jalan ADA setelah kompensasi tint malam). Skrip `npm run test:world:browser`.
+- Jalur legacy tak tersentuh: build dari sumber reproduksi `dist/index.html` byte-identik; smoke/balance/save tetap hijau, angka balance tidak berubah.
+
 ## 2026-11-29 — Fase 1: fondasi Vite + TypeScript + save kompatibel (branch feat/living-world-v3)
 
 Commit `560fd34` (terpush).
