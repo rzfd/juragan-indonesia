@@ -88,7 +88,8 @@ function cityScene(c,o={}){
   const line=(a,b)=>'M'+p(...a)+' L'+p(...b);
   const veh=(k,w,path,dur,offset,flip=false,walk=false)=>{
    const d=IMG[k];if(!d)return'';const h=w*d[2]/d[1],begin=-offset;
-   return `<g class="city-actor" opacity="0" pointer-events="none"><g class="city-${walk?'walker':'vehicle'}" style="--motion-offset:${-offset}s"><g transform="translate(${-w/2} ${-h+5})${flip?` translate(${w} 0) scale(-1 1)`:''}"><image href="${d[0]}" width="${w}" height="${h.toFixed(1)}"/></g></g><animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" calcMode="paced" path="${path}"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.09;.91;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/></g>`
+   return `<g class="city-actor" opacity="0" pointer-events="none" data-route="${path}" data-duration="${dur}" data-offset="${offset}" data-walk="${walk?1:0}"><g class="motion-body"><g transform="translate(${-w/2} ${-h+5})${flip?` translate(${w} 0) scale(-1 1)`:''}"><image href="${d[0]}" width="${w}" height="${h.toFixed(1)}"/></g></g></g>`
+
   };
   g+=veh('truck',48,line([-.9,2.82],[7.9,2.82]),24,5)
     +veh('kurir',29,line([7.9,3.18],[-.9,3.18]),19,12,true)
@@ -118,13 +119,50 @@ function updateCityWeather(sv){
  if(t){t.style.opacity=light.opacity;t.style.fill=light.color}
  if(r)r.style.opacity=raining()?.55:0;
 }
-function syncCityMotion(){
- const paused=document.hidden||!S.run;
- for(const sv of document.querySelectorAll('.city')){
-  sv.classList.toggle('motion-paused',paused);
-  if(sv.pauseAnimations&&sv.unpauseAnimations){if(paused)sv.pauseAnimations();else sv.unpauseAnimations()}
+// One refresh-rate-independent animation clock for all visible city actors.
+const CityMotion=(()=>{
+ let frame=0,last=null,elapsed=0,scene=null,actors=[];
+ const reduced=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+ function bind(svg){
+  scene=svg;actors=[];
+  if(!svg)return;
+  for(const node of svg.querySelectorAll('[data-route]')){
+   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+   path.setAttribute('d',node.dataset.route);
+   if(typeof path.getTotalLength!=='function')continue;
+   const length=path.getTotalLength();
+   actors.push({node,path,length,body:node.querySelector('.motion-body'),duration:+node.dataset.duration,offset:+node.dataset.offset,walk:node.dataset.walk==='1'});
+  }
  }
-}
+ function paint(){
+  for(const a of actors){
+   const t=((elapsed+a.offset)%a.duration)/a.duration;
+   // Ease into/out of the road; modest mid-route braking near the junction.
+   const progress=t-Math.sin(t*2*Math.PI)*.055;
+   const p=a.path.getPointAtLength(progress*a.length);
+   const alpha=smooth(t/.08)*smooth((1-t)/.08);
+   a.node.setAttribute('transform','translate('+p.x.toFixed(2)+' '+p.y.toFixed(2)+')');
+   a.node.setAttribute('opacity',alpha.toFixed(3));
+   const phase=(elapsed+a.offset)*(a.walk?11:7);
+   a.body.setAttribute('transform','translate(0 '+(-Math.abs(Math.sin(phase))*(a.walk?1.6:.28)).toFixed(2)+')');
+  }
+ }
+ function tick(now){
+  frame=0;if(!scene||!scene.isConnected||document.hidden||!S.run||reduced()){last=null;return}
+  if(last!==null)elapsed+=Math.min(.05,Math.max(0,(now-last)/1000));
+  last=now;paint();frame=requestAnimationFrame(tick);
+ }
+ function sync(){
+  const svg=document.querySelector('#townslot .city, #kmap .city');
+  if(svg!==scene){bind(svg);paint()}
+  const active=svg&&actors.length&&!document.hidden&&S.run&&!reduced();
+  if(active&&!frame){last=null;frame=requestAnimationFrame(tick)}
+  else if(!active&&frame){cancelAnimationFrame(frame);frame=0;last=null}
+ }
+ return {sync};
+})();
+function syncCityMotion(){CityMotion.sync()}
 document.addEventListener('visibilitychange',()=>{if(S)syncCityMotion()});
 
 /* ---- build mode (Kota) ---- */
