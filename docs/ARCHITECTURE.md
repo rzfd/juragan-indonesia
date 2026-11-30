@@ -501,6 +501,30 @@ src/ts/audio.ts (murni, createAudio) ──→ main.ts wiring:
 - **Bukti**: `tests/audio.test.js` 20 cek (A0a–A6 + E1/E2: paritas trace/isi noise/matriks apply/jangkar frekuensi-jenis/guard/fail-soft/resume) + browser W113a–W113f dua run berturut-turut atas WebAudio chromium headless ASLI (gain node nyata float32; autoplay sejak boot; sfx tap/ok/coin di tempatnya). Modul TIDAK masuk `ts-bundle.js` legacy (dijaga E1) → `dist/index.html` byte-identik.
 - **Penyimpangan terdokumentasi** (KNOWN-ISSUES #46): `resume()` + `calls()` tambahan; save-on-toggle/slider (kelas #42); cakupan tap = padanan kontrol cangkang v3 (legacy delegasi `[data-a]`); aksi `music` legacy (720) yatim tanpa tombol → jujur tidak dipot.
 
+## Simulasi progression v3 (fase 7, subsistem 3) — harness QA, bukan lapisan aplikasi
+
+```
+tests/progression.test.js (node, 39 cek, masuk rantai npm test):
+  newGameState() ≡ newGame(false) legacy ── dibuktikan PR0 (jsdom,
+    Math.random=0.5 → seed 1073741823/wseed 5000; mkStaff/genCands/
+    ensureTiles/freeTile modul murni, urutan RNG LCG sama)
+  4 strategi × horizon 1/7/30/90/180/365 (seed 12345, deterministik):
+    pasif ────── tanpa aksi (baseline idle)
+    ekspansi ─── buildBiz tiap 5 hari (padanan balance test)
+    utang ────── takeLoan 60 jt + resto tiap 3 hari (padanan)
+    juragan ──── tutorial 9 langkah hari 1-6 (tutEvent per tempat
+                 wiring) + klaim misi tiap MALAM (buku terisi —
+                 pemain nyata tidak klaim pagi) + riset/SDM/promosi/
+                 upgrade/menu/armada + ekspansi toko-ternak-pabrik
+                 → seluruh modul murni fase 4-7 dilatih setahun penuh
+  invariant per run: selisih kas per jam 0 · stok ≥ 0 · identitas
+    kas & permata eksak · XP terikat need(lv) · tanpa NaN
+  hasil aktual → docs/BALANCING.md (tabel, kurva, misi, temuan)
+```
+
+- **Posisi arsitektural**: simulasi berjalan 100% di ATAS modul murni yang sudah ada (economy/company/manage/build/fleet/tutorial/missions/offline) — tidak menambah lapisan aplikasi; nilainya adalah bukti end-to-end bahwa modul-modul itu menghasilkan progression yang bermakna (XP → level → permata → kapasitas → pendapatan) dan kurva permintaan tahunan/per-jam hidup di rumus asli (Lebaran ×1,6 / Harbolnas ×1,5 / CURVE ×3,667 EKSAK di `demandHour`).
+- **Temuan yang mengarahkan arsitektur berikutnya**: m9 'Jual franchise pertama' mustahil di v3 (aksi `sellfr` yatim #43) padahal riset Franchise 3/3 tercapai — sapuan #43 adalah prasyarat loop royalti; toko beroperasi di batas kapasitas → musim terasa di antrean (lost) bukan omzet puncak (keputusan desain pemilik, didokumentasikan `docs/BALANCING.md`, tidak diubah diam-diam).
+
 ## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
