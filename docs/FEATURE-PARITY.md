@@ -54,7 +54,7 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 - [x] Misi utama + harian + pencapaian (gems).
 - [x] Event & berita ekonomi (efek harga/permintaan), info ekonomi.
 - [x] Franchise: pratinjau terkunci (Lv 30, riset ops 3 + fr 1, royalti 5% omzet) — gameplay mitra belum aktif.
-- [x] Leaderboard: rival NPC seeded + papan pemain (artifact DB di claude.ai; label provisional, belum divalidasi server).
+- [x] Leaderboard: rival NPC seeded + papan pemain (artifact DB di claude.ai; label provisional, belum divalidasi server). → v3 fase 6 subsistem 4 menggantikan papan provisional: seksi rail "Peringkat" di atas `GET /api/leaderboard` (backend sendiri) — worth dihitung SERVER dari save VER 3 terunggah (bukan klaim klien), NPC rival tetap lokal (aturan legacy `lbAll`), tamu/galat = label jujur.
 - [x] Laporan lengkap: overview, per bisnis, per wilayah, komposisi beban.
 
 ## Idle, offline, persistensi

@@ -323,7 +323,7 @@ push manual/auto (rollover hari, throttle 30 dtk) → putSave(data, baseVersion=
 - **Kejujuran sinkron**: gagal jaringan → `offline`; respons non-JSON → galat kontrak (guard `raw()`); meta versi tidak berubah pada kegagalan → status `synced` mustahil palsu; demo fixture tidak pernah diunggah (guard `validSaveJson` VER 3).
 - Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/cloud.test.js` X3) → `dist/index.html` byte-identik.
 - **Bukti**: `tests/cloud.test.js` 39 cek (mock aturan PUT salinan `server/src/app.js`; jalur server-nyata = `tests/server` + blok G, SKIP jujur tanpa DB) + browser W94–W101 (mock API in-page atas progres tamu nyata: migrasi, push manual/otomatis, cloud-lebih-baru lintas reload, konflik 409→pilih browser, offline jujur).
-- **Menyusul (jujur)**: leaderboard, migrasi save < VER 3 — fase 6 lanjutan. (Profil SELESAI — lihat seksi berikut.)
+- **Menyusul (jujur)**: migrasi save < VER 3 — fase 6 lanjutan. (Profil SELESAI — lihat seksi berikut; leaderboard SELESAI — lihat seksi "Leaderboard v3".)
 
 ## Profil & pengaturan akun v3 (fase 6, subsistem 3)
 
@@ -355,6 +355,37 @@ profile.open(kind) — src/app/profile.ts (modal .ov/.dlg, gaya formulir gerbang
 - Tamu: baris akun disembunyikan shell + guard `open()` no-op jujur; meter kekuatan sandi = `pwStrength` gerbang (klien petunjuk, server sumber kebenaran).
 - Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/profile.test.js` P1; daftar E1 company diperluas `renameCompany`) → `dist/index.html` byte-identik.
 - **Bukti**: `tests/profile.test.js` 22 cek (mock salinan aturan server 430-478 + `passwordProblem` 30-38: R corp, D dname, S sandi termasuk revokasi token + relogin, P arsitektur) + company C15a/b/c + browser W102–W105 (end-to-end: ganti sandi → reload gerbang → login ulang sandi baru → dunia boot akun + cloud synced versi nyata).
+
+## Leaderboard v3 (fase 6, subsistem 4)
+
+```
+rail "Peringkat" (shell.ts — ikon piala salinan IC.leaderboard game.js 318)
+   │ dibuka → panel.openSection('peringkat') + ensureLeaderboard()
+   ▼
+main.ts — lbFetch {status: idle|loading|ok|error, data, error}
+   │  tamu: tanpa jaringan (snapshot guest=true) — tampilan lokal jujur
+   │  akun: api.leaderboard() GET /api/leaderboard → panel di-render ulang
+   │        saat hasil tiba (event; tombol "Muat ulang" → paksa ambil ulang)
+   ▼
+GET /api/leaderboard (server/src/app.js) — SERVER menghitung worth dari
+saves slot 'main' (rumus salinan worth() legacy game.js 96-98):
+   kas + biz(inv×.7) + assets(inv×.75) + fleet(harga×.7×cond/100)
+   + persediaan(daging 25rb/bumbu 20rb/ag 3rb) − utang
+   guard: save non-VER3 / cash bukan angka / tanpa nama → TIDAK diranking
+   urut: worth menurun, seri → username naik; top 20 + `me` (dibawa walau
+   di luar top, null bila belum unggah); hanya username+nama+level+worth
+   ▼
+src/ts/leaderboard.ts lbView() — padanan lbAll legacy (game.js 373):
+   rivals lokal (NPC, pesaing simulasi) + entri server (mine dikecualikan,
+   digabung dari `me`) + baris KAMU (nilai server bila terunggah, selain
+   itu kekayaan lokal) → sort desc → peringkat = posisi baris (semantik
+   legacy) → panels.ts sectionPeringkat: KPI + baris + catatan jujur
+```
+
+- **Tiga lapis**: `server/src/app.js` = kebenaran nilai (server-verify — spec §Cloud persistence); `src/ts/leaderboard.ts` = penggabungan murni (TIDAK masuk ts-bundle legacy — dijaga `tests/leaderboard.test.js` E1/E2); `src/app/shell/panels.ts sectionPeringkat` + `main.ts` wiring = UI (render event-driven, tanpa polling; re-render saat hasil tiba).
+- **Kejujuran**: nilai pemain = hitungan server atas save yang diunggah, bukan klaim klien; tamu = tanpa jaringan + label "lokal" + ajakan masuk akun; gagal menyegarkan = pesan merah + data terakhir tetap tampil (dilabel); akun tanpa save terunggah = baris Kamu lokal + saran "Simpan ke cloud"; NPC diberi pill terpisah (lokal, aturan legacy).
+- **Bukti tiga lapis**: `server/test/leaderboard.test.js` 5 cek melawan PostgreSQL 16 SUNGGUHAN (docker lokal) + `tests/leaderboard.test.js` 16 cek node (mock salinan aturan EKSAK server; paritas rumus dibuktikan ≡ `worth()` missions.ts atas fixture asli) + browser W106–W108 (mock in-page: akun → nilai server + NPC + rank gabungan eksak; galat jujur; tamu tanpa jaringan).
+- **Prestasi** (tab 'pr' legacy vLeader) tidak diduplikasi — sudah tercakup seksi Misi (grup Pencapaian).
 
 ## Target arsitektur (spec, fase 5+)
 
