@@ -194,7 +194,40 @@ src/ts/economy.ts simHour(state, ship?)  ──→ jurnal pengiriman NYATA per j
 ```
 
 - **Kurir non-dekoratif penuh**: tanpa pengiriman nyata TIDAK ada kurir bongkar muat (armada fixture asli rusak semua → dunia jujur sepi kurir sampai pemain servis); motor kurir ambient tetap lalu-lalang di pool traffic. Kiriman kota lain tetap tercatat di sim tanpa visual (satu kota per scene — KNOWN-ISSUES #26).
+- **Antrean kurir tertunda (ditambah fase 5.3(3), akar-masalah flake W61b — KNOWN-ISSUES #37)**: `spawnDelivery` yang tertolak (armada layar penuh MAX_VEH / portal lane ramai) tadinya kehilangan visual kiriman selamanya; kini lapisan aplikasi `main.ts` mengantrekkan kiriman tertunda (batas 48 buang-tertua, kosmetik murni — sim sudah mencatat pengirimannya) dan meng-drain antrean tiap frame ticker → semua kiriman nyata akhirnya mendapat kurir visual begitu ada slot; `loadState` membersihkannya bersama shipLog.
 - **Bukti**: `tests/fleet.test.js` (14 cek node) — biaya eksak termasuk float pickup 5.376.581,87, exp-vs-capex terpisah, guard atomik tanpa mutasi, entri jurnal (logistik 95+85=180 @07:00, produksi, ternak), armada rusak → tanpa kiriman. Browser W57–W63: panel dari bar bawah, servis −6 jt, beli 12 jt capex, optimasi 2 jt+10 energi (rute Rp 239→191/porsi), ekonomi mengirim nyata (moved 79,35 kg ≡ 529 porsi ×0,15), kurir tiba per target, screenshot `build/world-v3-logistics.png`.
+
+## Idle/offline v3 (fase 5, subsistem 3 langkah 3)
+
+```text
+src/ts/offline.ts (MURNI)                    src/app/offline.ts (UI modal)
+OFF_MS 120000 · OFF_CAP 24    salinan EKSAK  "Selamat datang kembali"
+offlinePending(lastTs, now)  v2.js 225-231  (teks offerOffline v2.js 229;
+runOffline(state, h, ship?)   — guard kas   h ditangkap sesi = U.offH)
+  h<1 → null TANPA mutasi                   → "Hasil saat offline"
+  cash<0 dicek SEBELUM tiap jam             (KPI legacy jam/kas/hari +
+  laporan = buku legacy:                     perluasan §Idle: pendapatan/
+  total.inc/exp · cnt.cust ·                 pengeluaran/laba/pelanggan/
+  slot buku harian (made/out/                produksi/pengiriman/tak-
+  lost, rollover baca ekor hist) ·           terlayani/jam-stok-habis/event)
+  jurnal Shipment · berita baru              klaim: lastTs reset SEBELUM
+  (identitas objek news())                   sim → runOffline → SATU save
+                                            → onSync (jam dunia/HUD/panel)
+main.ts (wiring)
+lastTs tiap ±1 dtk selama tab terlihat (padanan loop() game.js 742,
+hanya memori persis legacy) → beku saat rAF berhenti (tab tersembunyi /
+aplikasi tertutup) = waktu pergi murni
+boot: offer HANYA origin 'local' (demo fixture tak pernah menawarkan)
+visibilitychange: KEMBALI tanpa reload → tawarkan atas lastTs beku
+  (KNOWN-ISSUES #34 — legacy setTimeout tetap berjalan di background,
+   v3 rAF beku lalu direkonsiliasi, cap 24 jam)
+anti-duplikat: klaim reset lastTs lalu save → boot berikutnya pending 0;
+  menutup tanpa klaim mempertahankan lastTs → hak tetap (tiap reload)
+```
+
+- **Pembagian kerja**: `runOffline` murni tanpa save/modal (urusan pemanggil — pembagian kerja `economy.ts`); simulasi memakai `simHour` murni yang sama dengan ticker + jurnal pengiriman observasi fase 5.3(2) untuk kolom pengiriman laporan; kurir visual TIDAK di-spawn untuk pengiriman offline (masa sim yang sudah lewat — angka lewat laporan, keputusan didokumentasikan KNOWN-ISSUES #40).
+- **Penyimpangan jujur dari legacy** (KNOWN-ISSUES #38): legacy `visibilitychange`→`save()` saat sembunyi (game.js 739); v3 tidak — save-rollover tiap ≤24 dtk saat bermain menjaga `lastTs` terpersist, dan Chromium men-fires `visibilitychange` hidden saat reload (save-on-unload merusak jalur uji seed-reload). Jarak waktu pergi saat kembali tetap eksak dari lastTs beku DI MEMORI.
+- **Bukti**: `tests/offline.test.js` (16 cek node) — konstanta/tabel offlinePending, h<1 tanpa mutasi, guard kas di awal, jangkar 24 jam fixture (kas 658.351.012,92→668.490.054,73; produksi 775,71; 16 kiriman 141 kg), `runOffline` ≡ loop manual legacy byte-per-byte, earlyStop tengah 9/24 tanpa rollover, jurnal observasi murni, event identitas objek, determinisme, E1. Browser W64–W70: tawaran boot clamp 24 teks legacy, **paritas klaim browser≡node byte-per-byte**, anti-duplikat reload, menutup-tanpa-klaim mempertahankan hak, rekonsiliasi kembali-tanpa-reload (patch sisi browser + handler asli), nol error konsol.
 
 ## Target arsitektur (spec, fase 5+)
 

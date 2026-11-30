@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (2) — logistik nyata: test:fleet 14 cek servis/beli/optimasi armada + jurnal pengiriman; economy +E2j; actors B7 kurir per pengiriman nyata; browser 86→98 cek W57–W63 + screenshot). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (3) — idle/offline report: test:offline 16 cek offlinePending/runOffline/jangkar/paritas/earlyStop; browser 98→109 cek W64–W70: tawaran boot + paritas klaim browser≡node + anti-duplikat + rekonsiliasi visibility; W61b kini deterministik lewat antrean kurir tertunda). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (2) — logistik nyata: test:
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + **`test:fleet`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + **`test:offline`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -92,7 +92,23 @@ Aksi armada murni (`src/ts/fleet.ts` — salinan EKSAK `servis`/`buyveh`/`route`
 - **F8c armada rusak** (1): fixture asli (semua cond < 20) → TIDAK ada kiriman logistik — kurir non-dekoratif di level sim.
 - **E1 penjaga arsitektur** (1): `serviceVeh/buyVeh/optimizeRoutes/serviceCost/spawnDelivery` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:world:browser — PASS (98 baris check: W1–W63; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:offline — PASS (baru, fase 5 subsistem 3 langkah 3: 16 cek, masuk rantai `npm test`)
+
+Rekonsiliasi waktu pergi murni (`src/ts/offline.ts` — salinan EKSAK v2.js 225-231) + laporan:
+
+- **O1 konstanta legacy** (1): `OFF_MS=120000`/`OFF_CAP=24` — 1 jam game per 2 menit nyata, cap 24 jam.
+- **O2 offlinePending tabel** (1): tanpa lastTs→0; 60 dtk→0; 120 dtk→1; 5 mnt→2 (floor); lastTs masa depan→0 (clamp); 3 hari→24 (cap).
+- **O3 klaim h<1** (1): `runOffline(h=0/h=-3)` → null + banding JSON penuh: state tak tersentuh (padanan `if(h<1)return`).
+- **O4 guard kas di awal** (1): kas −1 → 0 jam diproses + `earlyStop`, tanpa mutasi (guard dicek SEBELUM tiap jam, persis v2.js 230).
+- **O5a–e jangkar 24 jam fixture** (5): hari 62→63; kas 658.351.012,92 → 668.490.054,73 (+10.139.041,81); pendapatan 38.243.140,56 / pengeluaran 28.104.098,75 / laba ≡ perubahan kas (buku akumulatif `total.*`); 969 pelanggan; produksi 775,71 (ternak 140,71 + pabrik 635); 405 tak terlayani; 0 jam stok habis; jurnal 16 kiriman ternak 140,71 kg → gudang x23, tanpa porsi (armada fixture rusak, pabrik 'ng'); event kosong jujur (wseed 1864 — hari 63 cerah, tidak dipaksa).
+- **O6 paritas loop** (1): `runOffline(24)` ≡ replikasi manual `for(;n<24;n++){if(cash<0)break;simHour()}` — state identik byte-per-byte.
+- **O7a/O7b earlyStop tengah** (2): ternak Lv 99 tanpa karyawan + kas 3 jt → 9 jam dari 24 (jam ke-9 kas −514.934,38 lalu guard berhenti), tanpa rollover; state ≡ replikasi manual.
+- **O8 jurnal observasi murni** (1): dengan vs tanpa jurnal — state identik penuh; kolom pengiriman 0 tanpa jurnal.
+- **O9 event = berita baru** (1): wseed 6 → endDay hari 63 push prakiraan hujan (d=63 h=0 k='or'), urutan kepala `state.news` persis (identitas objek).
+- **O10 determinisme** (1): dua run atas state sama → state + laporan identik byte-per-byte.
+- **E1 penjaga arsitektur** (1): `runOffline/offlinePending/OFF_MS` tidak bocor ke `build/ts-bundle.js` legacy (entry `src/ts/index.ts` tak mengimpornya).
+
+## test:world:browser — PASS (109 baris check: W1–W70; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -158,11 +174,25 @@ Fase 5 subsistem 3 langkah 2 menambah (semua PASS, dua run berturut-turut 98/98;
 - **W60 optimasi rute NYATA** (`route` 685): kas −2 jt (`Rp 638.351.013`), energi 110, routeOpt 7 → **biaya kirim baris rute Rp 239→Rp 191/porsi** (×0,8); tombol `Optimasi aktif · 7 hari lagi` nonaktif jujur.
 - **W61a ekonomi mengirim NYATA**: `simHours` jam 6→21 → truk terkirim hari ini 79 kg (`today.moved` 79,35 ≡ 529 porsi ×0,15) — gudang benar-benar kosong ke resto.
 - **W61b kurir per pengiriman NYATA**: x1 4–6 kiriman (muatan bervariasi — subset visual dari 529 porsi sim, MAX_VEH/portal, lihat KNOWN-ISSUES #37), gudang x23 kiriman produksi/panen; `ops.cargo` tercatat per target saat bongkar muat.
-- **W61c baris hidup panel**: muatan terakhir `"40 porsi · 20:00"` + status `"Jenda malam · jalan 07:00"` + kiriman diterima `"21 kiriman"` (2 Hz, tanpa rebuild DOM).
+- **W61c baris hidup panel**: muatan terakhir `"40 porsi · 20:00"` + status `"Jeda malam · jalan 07:00"` + kiriman diterima `"21 kiriman"` (2 Hz, tanpa rebuild DOM).
 - **W61d screenshot logistik nyata** `build/world-v3-logistics.png` 1280×720 — panel krem + dunia terlihat (verifikasi PIL: 45.317 warna, area dunia 867 sampel warna ≠ kosong).
 - **W62 localStorage stempel aksi armada**: fleet 5, truk cond 100, serv 1, routeOpt 7; jam live 21 ≡ state (save event-based — aksi + rollover, seperti legacy).
 - **W63 tanpa error halaman/konsol sepanjang suite** (termasuk logistik nyata).
 - Catatan: W11 (fase 3) kini menguji pelanggan saja — kurirnya pindah ke W61 karena armada fixture rusak semua → tidak ada kurir tanpa pengiriman nyata (jujur, bukan regresi).
+
+Fase 5 subsistem 3 langkah 3 menambah (semua PASS, dua run berturut-turut 109/109; boot W36/W50 kini memakai lastTs segar supaya tawaran offline tidak mengganggu blok angka-eksak lama):
+
+- **W64 demo fixture jujur tanpa tawaran**: hapus localStorage → boot demo → `origin=fixture`, modal offline tidak pernah terbuka (demo tidak pernah menulis save — klaimnya tak bisa dijamin sekali).
+- **W65a tawaran otomatis saat boot**: seed save pemain dengan lastTs 26 jam nyata → reload → modal "Selamat datang kembali" otomatis; teks legacy persis (`52 menit`, `24 jam game (batas maksimal 24 jam)`, `1 jam game per 2 menit nyata`, `berhenti lebih awal kalau kas habis`); `pending=24` (clamp).
+- **W65b PARITAS browser≡node**: SATU evaluate (jenda + `loadState` fixture murni + klik klaim — deterministik penuh tanpa ticker jam di antara) → **localStorage ≡ `runOffline` node atas fixture sama, byte-per-byte** (hari 62→63, kas 668.490.054,73, tulisan save 1 — stempel saved/localAt/lastTs dilucuti sebelum banding).
+- **W65c laporan ≡ node + seluruh KPI spec §Idle**: `offline().report` ≡ `runOffline` node JSON kanonik; modal "Hasil saat offline" memuat Jam diproses 24 · Perubahan kas `+Rp 10.139.042` · Pendapatan `Rp 38.243.141` · Pengeluaran `Rp 28.104.099` · Laba bersih · 969 pelanggan · Produksi 776 kg/unit · 16 kiriman · 141 kg · 405 tak terlayani · 0 jam stok habis.
+- **W65d jam dunia mengikuti hasil klaim**: clock hari 63 jam 0 ≡ state (lockstep dipulihkan), jenda tetap, HUD `Rp 668.490.055` segar.
+- **W66 anti-duplikat**: reload setelah klaim → tanpa tawaran (`pending 0`), localStorage = hasil klaim hari 63.
+- **W67 anti-refresh-exploit**: seed lastTs tua lagi → tawaran muncul → tutup via ✕ → lastTs TIDAK tersentuh → reload → tawaran MUNCUL LAGI (menutup ≠ klaim, hak tetap).
+- **W69a KEMBALI tanpa reload** (KNOWN-ISSUES #34): patch sisi browser (`document.hidden` + dispatch `visibilitychange` nyata — cara browser memberi tahu app) + handler asli → setelah "lama tersembunyi" (lastTs beku 26 jam) tawaran otomatis clamp 24.
+- **W69b kembali tanpa waktu pergi** → tanpa tawaran (`offer` no-op h<1).
+- **W61b kini deterministik**: x1 6 kiriman/308 porsi + gudang 15 kiriman/210 (antrean kurir tertunda fase ini — dulu 0/13 di run sial, lihat KNOWN-ISSUES #37).
+- **W70 tanpa error halaman/konsol sepanjang suite** (termasuk offline report + rekonsiliasi visibility).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -289,4 +319,4 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 - Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
-- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; **idle/offline report (rekonsiliasi waktu pergi KNOWN-ISSUES #34 + `lastTs`) = langkah subsistem fase 5 berikutnya**; sisa alur Kelola (slider harga, jadwal, menu item, penugasan SDM) masih ditandai "menyusul" jujur di panel (KNOWN-ISSUES #33).
+- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63); idle/offline report (rekonsiliasi waktu pergi + laporan + tawaran saat kembali — KNOWN-ISSUES #34 selesai) sudah teruji node + browser (O1–O10 + W64–W70)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; sisa alur Kelola (slider harga, jadwal, menu item, penugasan SDM) masih ditandai "menyusul" jujur di panel (KNOWN-ISSUES #33) — task fase 5 berikutnya; tutorial `tut('afk')` pada klaim offline menyusul bersama tutorial v3 fase 7 (KNOWN-ISSUES #39).
