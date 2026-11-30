@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 subsistem 3 (3) — idle/offline report: test:offline 16 cek offlinePending/runOffline/jangkar/paritas/earlyStop; browser 98→109 cek W64–W70: tawaran boot + paritas klaim browser≡node + anti-duplikat + rekonsiliasi visibility; W61b kini deterministik lewat antrean kurir tertunda). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 paritas penuh — alur Kelola terakhir jadi nyata: test:manage 24→34 cek M11–M14 buyMenu/setPrice/setHours/assignStaff atomik; browser 109→124 cek W71–W76 slider harga + item menu + jadwal + penugasan dengan angka eksak; total rantai `npm test` 167→177 cek). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -31,7 +31,7 @@ Mode bangun murni (`src/ts/build.ts`) dibundel esbuild in-memory, dicek terhadap
 - **B6 pindah target** (1): konfirmasi berpindah petak = murni status UI; `buildBiz` tetap satu charge per bangunan.
 - **E1 penjaga arsitektur** (1): `BUILDABLE/placeReason/buildBiz/createBuildMode/loadSave` tidak bocor ke `build/ts-bundle.js` legacy.
 
-## test:manage — PASS (fase 5 subsistem 2, 24 cek, masuk rantai `npm test`)
+## test:manage — PASS (fase 5 subsistem 2 + paritas penuh, 34 cek, masuk rantai `npm test`)
 
 Aksi bangunan murni (`src/ts/manage.ts`) dibundel esbuild in-memory; angka acuan dihitung dari nilai legacy terverifikasi, dan **semantik `inv += upCost` dibuktikan oleh fixture legacy sendiri** (bukan salinan rumus di test):
 
@@ -43,7 +43,11 @@ Aksi bangunan murni (`src/ts/manage.ts`) dibundel esbuild in-memory; angka acuan
 - **M7–M8 produksi & stok** (4): jeda pabrik toggle murni false→true→false tanpa biaya; resep auto→ag sukses, nilai asing `"resep"`, non-pabrik `"tipe"`; target ±50 clamp (290→340; 40−50→50; 2.990+50→3.000); autobuy toggle murni.
 - **M9 beli porsi** (2): resto 200 porsi = 2.102.200 exp `'Bahan Baku'` + slot bisnis, stok 110→310, **tanpa energi** (buyporsi legacy memang tanpa energi); kas kurang → `"dana"` tanpa mutasi, non-resto → `"tipe"`.
 - **M10 urutan nyata** (1): upgrade→promo→porsi beruntun → capex 132 jt vs exp 4.102.200 **tetap terpisah**, `total.exp` naik tepat 4.102.200.
-- **E1 penjaga arsitektur** (1): `upgradeBiz/upgradeAsset/promoBiz/buyPorsi/togglePause/setRecipe/shiftTarget/toggleAutoBuy/porsiPrice` tidak bocor ke `build/ts-bundle.js` legacy.
+- **M11 buyMenu** (3 — paritas penuh, buymenu game.js 665): resto 'paket' 5 jt → **CAPEX** (bukan exp), inv 264→269 jt, menu push di akhir `['ori','geprek','paket']`, teks toast legacy `'Paket Nasi + Es Teh ditambahkan ke Resto Ayam Sukamaju.'`; 'madu' 8 jt (req 1 ≤ res.menu fixture 1 → terbuka) → inv 277 jt menu 4; guard atomik: 'keluarga' req 2 → `"riset"` (teks kunci legacy `'Butuh riset Pengembangan Menu Lv 2.'`), 'ori' sudah dimiliki → `"aktif"`, kas 1 jt → `"dana"`, id asing → `"tidakada"` — banding JSON penuh nol mutasi.
+- **M12 setPrice** (2 — input #price game.js 738): slider 125 → `price` 1,25; batas 70/150 valid; **gratis** (kas/energi tak tersentuh); 60/160/73 (bukan langkah 5) → `"harga"` tanpa mutasi, pabrik → `"tipe"`, id asing → `"tidakada"`.
+- **M13 setHours/resetHours** (2 — hopen/hclose game.js 736 + hreset 676): buka 12 → `[12,22]`; tutup 8 ≤ buka → **dipatok 13** (`min(24, buka+1)` persis legacy); buka 22 → tutup 23; guard rentang select legacy (buka 0–22, tutup 1–24, bulat): 23/0/25/10,5 → `"jam"` tanpa mutasi; hreset → `[10,22]` katalog.
+- **M14 assignStaff** (3 — massign game.js 669): rotasi Mbak Ayu (karaoke) → resto `'dirotasi ke Resto Ayam Sukamaju.'` (teks toast jalur select legacy); slot penuh 4/4 → `'Slot Resto Ayam Sukamaju penuh.'` tanpa mutasi; lepas Pak Bowo → `biz null` `'Pak Bowo dilepas dari tugas.'`, tugaskan kembali gratis, id asing → `"tidakada"`, kas/energi tak tersentuh.
+- **E1 penjaga arsitektur** (1): `upgradeBiz/upgradeAsset/promoBiz/buyPorsi/togglePause/setRecipe/shiftTarget/toggleAutoBuy/porsiPrice/buyMenu/setPrice/setHours/resetHours/assignStaff` tidak bocor ke `build/ts-bundle.js` legacy.
 
 ## test:move — PASS (fase 5 subsistem 2 lanjutan, 14 cek, masuk rantai `npm test`)
 
@@ -108,7 +112,7 @@ Rekonsiliasi waktu pergi murni (`src/ts/offline.ts` — salinan EKSAK v2.js 225-
 - **O10 determinisme** (1): dua run atas state sama → state + laporan identik byte-per-byte.
 - **E1 penjaga arsitektur** (1): `runOffline/offlinePending/OFF_MS` tidak bocor ke `build/ts-bundle.js` legacy (entry `src/ts/index.ts` tak mengimpornya).
 
-## test:world:browser — PASS (109 baris check: W1–W70; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:world:browser — PASS (124 baris check: W1–W76; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -193,6 +197,19 @@ Fase 5 subsistem 3 langkah 3 menambah (semua PASS, dua run berturut-turut 109/10
 - **W69b kembali tanpa waktu pergi** → tanpa tawaran (`offer` no-op h<1).
 - **W61b kini deterministik**: x1 6 kiriman/308 porsi + gudang 15 kiriman/210 (antrean kurir tertunda fase ini — dulu 0/13 di run sial, lihat KNOWN-ISSUES #37).
 - **W70 tanpa error halaman/konsol sepanjang suite** (termasuk offline report + rekonsiliasi visibility).
+
+Fase 5 paritas penuh menambah (semua PASS, dua run berturut-turut 124/124; jam tetap dibekukan + state fixture murni via `loadState` → angka eksak):
+
+- **W71a tab Harga resto** (btab harga legacy game.js 414): slider `#pslider` 70..150 step 5 @100, harga jual `#pv` "Rp 22.000" (ref 22.000 × menu p=1), pengaruh permintaan `#pd` "100%", margin resto `#pm` **"stok"** (quirk tampilan legacy disalin + didokumentasikan).
+- **W71b geser slider ke 125** (event `input`, tanpa re-render): `#pv` "Rp 27.500" + `#pd` "70%" (priceF 0,8^1,6) live, `b.price` 1,25 TERSIMPAN di localStorage, **gratis** (kas tetap).
+- **W72a baris item menu** (btab menu game.js 411): ori/geprek pill "Tersedia", paket "Rp 5,0 jt" + madu "Rp 8,0 jt" aktif (req 1 ≤ res.menu fixture 1), keluarga nonaktif jujur + teks "butuh riset Pengembangan Menu Lv 2", efek tercantum ("Menu dasar", "Permintaan +8%").
+- **W72b beli paket NYATA** (buymenu game.js 665): kas −5 jt → `Rp 653.351.013`, CAPEX 5 jt, inv 269 jt, menu `['ori','geprek','paket']`, teks toast legacy; **harga jual ikut pengali menu** → `Rp 30.800` (×1,12).
+- **W72c beli madu** (req 1 terbuka): kas −8 jt → `Rp 645.351.013`, inv 277 jt, menu 4, harga jual `Rp 33.264` (p 1,12×1,08) — interkoneksi menu↔harga jujur terlihat.
+- **W72d screenshot harga nyata** `build/world-v3-pricing.png` 1280×720 (verifikasi PIL: 44.806 warna, cream `#F7F4EE` panel + langit dunia `#dbe9ef` hadir).
+- **W73a–d jadwal operasional** (hoursmodal game.js 675 + change 736): select buka 10/tutup 22 + teks modal legacy; buka 12 → `[12,22]` tersimpan; **tutup 8 ≤ buka 12 → dipatok 13** persis penyesuaian legacy, select ikut mundur; hreset → `[10,22]` + pesan hijau.
+- **W74a–c penugasan karyawan** (staffmodal/massign game.js 668-669): 12 baris toggle, kepala "Resto Ayam Sukamaju: 3/4 slot terisi. Peran cocok: Koki, Pelayan, Kasir."; lepas Pak Bowo → `biz null` tersimpan + teks toast jalur select legacy, tombol berubah "Tugaskan"; rotasi Mbak Ayu + Mas Yoga mengisi slot 4/4 → tombol "Tugaskan" berikut **nonaktif jujur** (slot penuh), kas/energi tak tersentuh.
+- **W75 stempel akhir paritas**: localStorage price 1,25 · menu 4 (paket+madu) · inv 277 jt · jadwal [10,22] · x7 lepas + x18/x11 di resto · capex 13 jt · HUD `Rp 645.351.013`.
+- **W76 tanpa error halaman/konsol sepanjang suite** (termasuk harga/jadwal/menu/penugasan paritas).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -319,4 +336,4 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 - Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
-- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63); idle/offline report (rekonsiliasi waktu pergi + laporan + tawaran saat kembali — KNOWN-ISSUES #34 selesai) sudah teruji node + browser (O1–O10 + W64–W70)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; sisa alur Kelola (slider harga, jadwal, menu item, penugasan SDM) masih ditandai "menyusul" jujur di panel (KNOWN-ISSUES #33) — task fase 5 berikutnya; tutorial `tut('afk')` pada klaim offline menyusul bersama tutorial v3 fase 7 (KNOWN-ISSUES #39).
+- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63); idle/offline report (rekonsiliasi waktu pergi + laporan + tawaran saat kembali — KNOWN-ISSUES #34 selesai) sudah teruji node + browser (O1–O10 + W64–W70); alur Kelola TERAKHIR (slider harga, item menu, jadwal operasional, penugasan SDM — KNOWN-ISSUES #33 tuntas) sudah teruji node + browser (M11–M14 + W71–W76)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; alur interaksi panel yang tersisa (rekrut/pelatihan/berhentikan karyawan, mulai riset, klaim misi, pinjaman — KNOWN-ISSUES #41) masih "menyusul" jujur; tutorial `tut('afk')`/`tut('price')`/`tut('worker')` pada aksi v3 menyusul bersama tutorial v3 fase 7 (KNOWN-ISSUES #39).

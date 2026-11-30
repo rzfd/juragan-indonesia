@@ -112,6 +112,16 @@ src/ts/manage.ts (murni) ─────┴─→ src/app/main.ts bizAction() di
   (salinan EKSAK upbiz 663,       (padanan toast legacy, KNOWN-ISSUES #32)
   upasset 695, promo 667, buyporsi 674, pause 677, recipe 666,
   target 672, autobuy 673, bs 61, porsiPrice 77)
+  + paritas penuh: buyMenu      + tab Harga (panels.ts) = btab harga legacy
+  (buymenu 665), setPrice        game.js 414: slider #pslider 70..150 step 5,
+  (input #price 738/414),         #pv/#pd diperbaruh TANPA re-render saat
+  setHours/resetHours (hopen/     digeser (padanan listener input 738), KPI
+  hclose/hreset 736/676),         margin resto "stok" (quirk disalin) +
+  assignStaff (massign 669)       baris item menu = btab menu 411;
+                                + tab Operasi: select jadwal (change →
+                                  setHours; re-render = renderModal legacy);
+                                + tab Karyawan: baris massign Lepas/
+                                  Tugaskan, nonaktif-jujur saat slot penuh
 src/ts/move.ts (murni) ────────┐  src/app/moveMode.ts (mesin mode kota: chip
   moveReason/moveItem (v2.js    │  pindah/rotasi/jual, ghost bangunan TERPILIH,
   214: tileOk, GRATIS, tanpa    │  padanan klik kmode v2.js 212-217) → panels.ts
@@ -129,7 +139,7 @@ src/app/persist.ts ── loadSave() (save pemain VER 3 bila ada, else fixture d
 ```
 
 - **Rumus satu sumber**: semua biaya/energi/guard disalin EKSAK dari legacy ke modul murni (`build.ts`, `manage.ts`, `move.ts`) dengan komentar baris sumber; UI v3 tidak punya rumus sendiri. Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh di test).
-- **Pembukuan jujur**: upgrade/upgrade aset = `capex` (investasi `inv` bertambah, `worth` ikut); promosi/beli porsi = `exp` kategori `Pemasaran`/`Bahan Baku` + slot `today.biz[id]` (padanan `bs()` legacy) — keduanya tidak pernah tertukar (test M10). Jual bisnis = `cash += inv×.5` LANGSUNG tanpa menyentuh buku harian (persis sellbiz legacy); pindah/rotasi = nol biaya.
+- **Pembukuan jujur**: upgrade/upgrade aset/beli item menu = `capex` (investasi `inv` bertambah, `worth` ikut); promosi/beli porsi = `exp` kategori `Pemasaran`/`Bahan Baku` + slot `today.biz[id]` (padanan `bs()` legacy) — keduanya tidak pernah tertukar (test M10/M11). Jual bisnis = `cash += inv×.5` LANGSUNG tanpa menyentuh buku harian (persis sellbiz legacy); pindah/rotasi/penugasan/geser harga/jadwal = nol biaya (persis legacy: `massign`, `input #price`, `hopen/hclose` memang tanpa `pay/useE`).
 - **Perilaku klik = legacy**: klik petak terisi saat memilih = tolakan petak tujuan (bukan pilih ulang — v2.js 214); klik bangunan yang sama = batal pilih; rotasi tanpa pesan (diam seperti legacy); jual = konfirmasi dulu, batal gratis; mode tetap aktif setelah aksi.
 - Modul fase 5 TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/build.test.js` + `tests/manage.test.js` + `tests/move.test.js` + `tests/economy.test.js` E1) → `dist/index.html` byte-identik.
 
