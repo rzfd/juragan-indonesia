@@ -66,8 +66,8 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 
 ## Tutorial & audio
 
-- [x] Tutorial 6 langkah kontekstual (build, stok, karyawan, harga, afk, ekspansi), bisa dilewati/diulang, reward gems.
-- [x] Audio sintetis WebAudio: ambient kota, musik loop, SFX (ok/err/coin/ui), volume amb/mus/sfx + mute, dipertahankan di save.
+- [x] Tutorial 6 langkah kontekstual (build, stok, karyawan, harga, afk, ekspansi), bisa dilewati/diulang, reward gems — **v3 fase 7 subsistem 1 (`d15d278`)**: mesin murni `src/ts/tutorial.ts` salinan EKSAK legacy (TUT/tut/tutCard v2.js 30–32 + tutskip/tutreset game.js 717–718, byte-paritas dibuktikan test K1 atas sumber asli) + panggilan kontekstual di aksi v3 persis tempat legacy (kconfirm/target/buyporsi/massign/harga/hire/klaim offline — KNOWN-ISSUES #39 selesai) + kartu mengambang klik-tembus + Lewati + baris "Ulangi tutorial" popover; **3 topik spec tanpa padanan legacy (kamera, upgrade, otomatisasi) jujur ditambahkan sebagai langkah 7–9 DI EKOR urutan** supaya `tut.step` save lama tetap bermakna (penyimpangan terdokumentasi KNOWN-ISSUES #45).
+- [x] Audio sintetis WebAudio: ambient kota, musik loop, SFX (ok/err/coin/ui), volume amb/mus/sfx + mute, dipertahankan di save — jalur LEGACY tetap utuh; **v3 jujur BELUM** (mesin audio = tugas fase 7 berikutnya; tombol audio v3 saat ini hanya preferensi mute — KNOWN-ISSUES #25; `state.set.mute/vol` kini ternormalisasi save via migrate fase 6).
 
 ## Paritas yang belum ada di baseline (target v3, bukan regresi)
 

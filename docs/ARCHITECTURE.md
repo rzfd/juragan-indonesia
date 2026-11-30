@@ -422,6 +422,46 @@ main.ts — LoadedSave.migrated + hook uji __W3.migrate()
 - **Tiga lapis**: `src/ts/migrate.ts` = normalisasi murni (kebenaran = salinan EKSAK legacy, TIDAK masuk ts-bundle — dijaga `tests/migrate.test.js` E1/E2); `src/app/persist.ts` = kebijakan load/cadangan/penolakan; `main.ts` = hook + pelaporan. Save fixture demo tidak pernah diuji migrasi (hanya save pemain).
 - **Bukti**: paritas BYTE melawan `migrate()` legacy ASLI via jsdom (`Math.random` di-mock, urutan panggilan rng identik seed→wseed) + no-op atas save penuh (≡ tiap boot legacy) + integrasi P1–P6 + browser W110a–W110c (boot parsal dinormalkan & dunia dari save pemain; rollover menulis bentuk ternormalisasi dengan cadangan tetap byte-asli; v:2 ditolak jujur nol tulisan).
 
+## Tutorial v3 (fase 7, subsistem 1)
+
+```
+src/ts/tutorial.ts (murni) ──→ src/app/shell/shell.ts paintTutorial — KARTU
+  TUT: 6 langkah legacy          mengambang atas-tengah (.tutcard):
+  BYTE-IDENTIK v2.js 30         ikon buku + label "Tutorial (x/y)" +
+  (dibuktikan K1 membaca +      judul + bar step/total + tombol Lewati;
+  menge-eval literal dari        pointer-events NONE → klik dunia TEMBUS
+  sumber legacy itu sendiri)     (dunia tetap interaktif); dilukis ulang
+  + 3 langkah perluasan spec     HANYA saat label berubah (event-driven
+  DI EKOR (camera/upe/auto —     kadens updateHud 2 Hz, bukan per frame)
+  tut.step save lama 0..6        + HOST TOAST #toasts (padanan toast()
+  tetap bermakna)               v2.js 22: chip + judul jenis + pesan +
+  tutEvent = tut() v2.js 31:     ✕, maks 3 tumpuk, auto-hilang 4,2 dtk;
+  guard berurutan → no-op        sfx jujur TIDAK dipanggil — mesin
+  total; step++ · gems+20 ·      audio = tugas fase 7 berikutnya)
+  berita penutup news() murni   + baris "Ulangi tutorial" popover
+  tutSkip (game.js 717) ·       pengaturan → onTutReset → tutReset
+  tutReset (game.js 718)          │
+                          main.ts — panggilan kontekstual PER TEMPAT
+                          legacy (semua lapisan aplikasi, PRE/POST
+                          persis): placed() = kconfirm 716 (news →
+                          build → expand bila pertama di kota →
+                          save); bizAction PRE target/buyporsi →
+                          'stock', massign → 'worker', slider →
+                          'price' (quirk: kemajuan walau bayar gagal,
+                          disalin apa adanya) + POST upe/auto;
+                          corpAction POST hire → 'worker' (687);
+                          klaim offline = save → tut('afk') EKSAK
+                          v2.js 231 + save kemajuan (#42);
+                          'camera' = MovedEvent drag/wheel/pinch
+                          SAJA (programatik tidak memajukan)
+```
+
+- **Rumus satu sumber**: seluruh semantik kemajuan/guard/hadiah/teks = salinan EKSAK legacy (`src/ts/tutorial.ts` dengan komentar baris sumber); UI v3 tidak punya aturan sendiri — gagal guard = state tak tersentuh (dibuktikan banding JSON penuh `tests/tutorial.test.js` K2). Modul TIDAK masuk `ts-bundle.js` legacy (dijaga E1/E2) → `dist/index.html` byte-identik.
+- **Save compatibility dijaga lewat urutan**: langkah perluasan spec (kamera/upgrade/otomatisasi — topik yang tidak ada di 6 langkah legacy) DITAMBAK DI EKOR, bukan disisipkan, sehingga nilai `tut.step` 0..6 pada save lama tetap bermakna sama persis; hadiah seragam +20 permata/langkah (aturan legacy). Pemain yang menamatkan 6 langkah era legacy melihat 3 langkah baru — tutorial memang replayable; langkah baru belum pernah bisa diklaim siapa pun sebelum fase ini.
+- **Skippable-replayable**: `Lewati` pada kartu = `tutskip` (kartu hilang, kemajuan TIDAK direset — persis legacy); `Ulangi tutorial` di popover pengaturan = `tutreset` (`S.tut={step:0}`, skip ikut hilang). Escape tetap milik modal — menutup kartu bukan jalur Escape.
+- **Bukti**: `tests/tutorial.test.js` 15 cek (paritas byte melawan sumber asli + guard no-op + kemajuan eksak + berita penutup + skip/reset + model kartu + penjaga arsitektur) + browser W112a–W112i dua run berturut-turut (aksi NYATA di setiap langkah: bangun, slider harga, drag kamera, upgrade, beli otomatis, klaim offline — bukan panggilan hook sintetis).
+- **Penyimpangan terdokumentasi** (KNOWN-ISSUES #45): posisi kartu atas-mengambang vs strip bar bawah legacy (dunia tetap interaktif); v3 men-save kemajuan segera (kelas #42); 'camera' input-saja by design; `skipDay` legacy (`tut('afk')`, game.js 644) tanpa padanan v3 sejak fase 4.
+
 ## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
