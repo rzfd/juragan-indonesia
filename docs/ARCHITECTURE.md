@@ -272,6 +272,26 @@ src/ts/company.ts (murni) ──┬→ src/app/main.ts corpAction() dispatcher 9
 - Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/company.test.js` E1/E2) → `dist/index.html` byte-identik.
 - **Bukti**: `tests/company.test.js` (35 cek node — banding JSON penuh saat gagal termasuk seed RNG, rantai penuh exp 26.705.000 kategori terpisah capex 0) + browser W77–W84 (label/kartu eksak, aksi NYATA dengan angka HUD/localStorage, **paritas browser≡node rantai SDM penuh W79f**, nol error konsol).
 
+## Gerbang akun v3 (fase 6, subsistem 1)
+
+```
+boot main.ts ── api.restore() ── sesi StoredAuth? ── ya → langsung dunia
+                                    │ tidak
+                                    ▼
+                 createGate (src/app/auth.ts) ── masuk/daftar/lupa/reset/verifikasi/tamu
+                                    │ {mode:'user'}      │ {mode:'guest'} → prefs.guest=true
+                                    ▼                    ▼
+                          setAuth (backend.ts)      dunia + popover "Masuk / daftar akun"
+                          localStorage 30d / sessionStorage 12h (ingat-saya)
+```
+
+- **Dua lapis**: gerbang `src/app/auth.ts` = UI murni (disuntik `api: Backend` + `storage` supaya bisa diuji node dengan mock server); klien `src/ts/backend.ts` = pemegang sesi satu-satunya (`setAuth`/`clearAuth`) — UI tidak pernah menulis sesi, sehingga "sukses" palsu mustahil dari lapisan tampilan.
+- **Boot**: `restore()` dipanggil DULU (sesi → dunia tanpa gerbang); gerbang hanya tanpa sesi; pilihan tamu diingat prefs → boot berikutnya langsung dunia. **Overlay**: tamu membuka gerbang dari popover pengaturan di atas dunia hidup → dunia dijeda otomatis (satu kebijakan jeda) dan kondisi jeda sebelumnya dipulihkan saat ditutup.
+- **Kejujuran offline**: `health()` gagal → banner + tombol tamu tetap hidup; galat jaringan dipisah teksnya; respons non-JSON → galat kontrak `invalid_response` (guard `raw()`); pesan validasi = teks eksak server (kontrak `docs/BACKEND.md` selalu bahasa Indonesia).
+- Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/auth.test.js` F1) → `dist/index.html` byte-identik.
+- **Bukti**: `tests/auth.test.js` 29 cek (mock server per kontrak + blok E2E server-nyata kondisional SKIP jujur tanpa `TEST_DATABASE_URL`) + browser W85–W93 (tamu, banner, galat kontrak tanpa sesi, prefs, overlay jeda/lanjut, nol error).
+- **Menyusul (jujur)**: profil, cloud save versi-atomik + konflik + migrasi tamu (endpoint klien sudah ada) — fase 6 tugas berikutnya.
+
 ## Target arsitektur (spec, fase 5+)
 
-Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
+Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

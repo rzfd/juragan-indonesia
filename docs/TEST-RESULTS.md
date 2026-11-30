@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 sapu sisa alur interaksi panel — aksi perusahaan jadi nyata: **test:company baru 35 cek** C1–C14 hire/train/lvlstaff/fire/dores/rushres/claim/loan/repay atomik + deterministik LCG; browser 124→147 cek W77–W84 SDM/riset/misi/pinjaman + **paritas browser≡node W79f**; total rantai `npm test` 177→212 cek). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 1 — gerbang akun v3 nyata: **test:auth baru 29 cek** A–G di atas mock server per kontrak `docs/BACKEND.md` (E2E server-nyata blok G SKIP jujur tanpa `TEST_DATABASE_URL`); browser 147→**157 cek** W85–W93 gerbang di boot + tamu + galat jujur + gerbang overlay + W53a dikeraskan poll-sampai-2-jam; total rantai `npm test` 212→**241 cek**). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 sapu sisa alur interaksi panel — aksi p
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + **`test:company`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + **`test:auth`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -128,7 +128,19 @@ Aksi tingkat perusahaan murni (`src/ts/company.ts` — salinan EKSAK hire 687 / 
 - **C14 rantai penuh** (1): rekrut→latih→naik level→berhentikan→riset → exp 26.705.000 kategori terpisah (Gaji 1.205.000 = 330 rb rekrut + 875 rb pesangon **5× gaji BARU 175 rb** · Pelatihan 12,5 jt · Riset 13 jt), capex 0.
 - **E1/E2 penjaga arsitektur** (2): modul tidak bocor ke `build/ts-bundle.js` legacy; entry `src/ts/index.ts` tak mengimpornya.
 
-## test:world:browser — PASS (147 baris check: W1–W84; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:auth — PASS (baru, fase 6 subsistem 1: 29 cek, masuk rantai `npm test`)
+
+Bundel esbuild in-memory SATU salinan (`src/app/auth.ts` + `src/ts/backend.ts` terdedupe supaya `instanceof BackendError` lintas modul) dijalankan di realm VM jsdom melawan **mock server yang mengimplementasikan kontrak `docs/BACKEND.md`** (register/login/verify/resend/forgot/reset/me/refresh/logout). Run pada `5ef74ea`:
+
+- **A1–A7 tampilan + tamu + kejujuran offline**: gerbang tampil di boot bersih (masuk/daftar/lupa/tamu + ingat-saya aktif); health OK → banner tersembunyi; tamu → `{mode:'guest'}` + root lepas; server mati → banner jujur "Server tidak terjangkau" + login → galat jaringan + **TANPA sesi tertulis (anti fake-auth)**; tamu tetap hidup saat server mati; respons HTML → galat kontrak "Respons server bukan JSON yang sah." (bukan crash).
+- **B1–B6 login + ingat-saya + sesi**: login sukses NYATA menulis `StoredAuth` (access+refresh+`accessExpiresAt` ≈ 900 dtk); logout menghapus sesi lokal + memanggil endpoint dengan refreshToken; ingat-saya=false → sesi di **sessionStorage** (localStorage KOSONG); kredensial salah → teks eksak server + gerbang tetap terbuka + tanpa sesi; login belum-verifikasi → tampilan verifikasi + pesan server + email terisi; kolom kosong ditolak klien TANPA memanggil server.
+- **C1–C7 daftar + meter + verifikasi**: needsVerification → tampilan cek-email + email terisi + TANPA sesi; kirim ulang selalu 202 (tidak membocorkan); sandi lemah → pesan eksak server; ulangi tak sama → nol jaringan; syarat tidak dicentang → penjaga klien; 409 email-dipakai eksak; meter Lemah → Sedang → Kuat.
+- **D1–D6 tautan email**: `?reset=` → tampilan sandi baru + URL dibersihkan + reset sukses → masuk dengan sandi baru NYATA; lupa sandi selalu 202 jujur; `?verify=` valid → terverifikasi + URL bersih; token ngawur → pesan eksak + tanpa sesi.
+- **E1–E2 pemulihan sesi**: "reload" (jsdom baru + storage berisi StoredAuth) → `restore()` mengembalikan identitas via `/api/me` NYATA.
+- **F1 penjaga arsitektur**: gerbang/backend TIDAK bocor ke ts-bundle legacy (`src/ts/index.ts`).
+- **G E2E server NYATA — SKIP jujur run ini**: `TEST_DATABASE_URL` tidak diatur → jalur server sungguhan (Fastify + PostgreSQL, outbox mailer memori, port-mati) **tidak diklaim teruji**; blok aktif otomatis bila DB tersedia + Node ≥22 (lihat blocker IMPLEMENTATION-STATUS #2).
+
+## test:world:browser — PASS (157 baris check: W1–W93; fase 4/5/6 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -177,7 +189,7 @@ Fase 5 subsistem 3 menambah (semua PASS, dua run berturut-turut 86/86; blok angk
 - **W50 boot fixture segar**: origin=local, hari 62, k jam dunia berjalan sebelum freeze (jam tertutup, kas tetap 658 jt).
 - **W51 paritas browser≡node**: fixture+48 jam di browser (localStorage) ≡ modul esbuild di node, **identik JSON** (hari 64 jam 0, rollover 2, kas 678 jt).
 - **W52 stempel save jam-nyata**: `saved {d:64, h:0}` ≡ clock hari 64 00:00 (tulisan save 2) — KNOWN-ISSUES #29 diverifikasi selesai.
-- **W53a jam dunia menggerakkan ekonomi**: +2 jam → `today.inc` 0 → 4.571.839 (kas 678 → 680 jt).
+- **W53a jam dunia menggerakkan ekonomi**: +2 jam → `today.inc` 0 → 4.571.839 (kas 678 → 680 jt). *(Dikeraskan pada fase 6 subsistem 1: poll-sampai-≥2-jam mengganti tidur tetap 2600 ms — dt ticker dijepit 100 ms/frame + headless 8–12 fps saat mesin berbeban pernah membuat +1 jam gagal-palsu 3/3 run; asersi tidak berubah, angka run hijau identik.)*
 - **W53b angka berjalan HUD/panel**: kas `Rp 678.202.754` → `Rp 679.678.891` · pendapatan panel Keuangan `"Rp 0"` → `"Rp 4,6 jt"`.
 - **W53c kartu ringkasan hidup**: laba kepala `"Rp 0"` → `"Rp 1,5 jt"` + isi mengikuti.
 - **W54 jeda membekukan ekonomi**: kas/inc/jam beku (681 jt, inc 6.459.759 → 6.459.759) — aktor+jam+ekonomi diam bersama (semantik fase 4 diperluas).
@@ -251,6 +263,16 @@ Fase 5 sapu sisa alur panel menambah (semua PASS, dua run berturut-turut 147/147
 - **W82d lunasi semua NYATA**: utang 25 jt → 0 → `Rp 638.351.013`, Bayar/Lunasi kini nonaktif JUJUR.
 - **W83 stempel akhir localStorage**: gems 4175 · claimed m8/a1/a2 · utang 0 · res.auto kembali 2 + rp 7200 (loadState segar W81) · staff 12 murni · kas `Rp 638.351.013`.
 - **W84 tanpa error halaman/konsol sepanjang suite** (termasuk aksi perusahaan SDM/riset/misi/pinjaman).
+- **W85–W93 fase 6 gerbang akun** (browser nyata, dist-v3, lingkungan TANPA API — jalur tamu & galat yang diuji; login/daftar E2E di test:auth blok G):
+  - **W85** gerbang di boot bersih sebelum dunia: masuk/daftar/lupa/tamu + ingat-saya aktif + TANPA tombol tutup (boot memaksa pilihan).
+  - **W86** banner jujur "Server tidak terjangkau" + tombol tamu tetap hidup.
+  - **W87** login saat server statis menjawab non-JSON → galat kontrak "Respons server bukan JSON yang sah." + gerbang tetap terbuka + **TANPA sesi tertulis (anti fake-auth)**.
+  - **W88** pilihan tamu TERSIMPAN (`prefs.guest`) — pemain tamu yang kembali tidak dihalangi gerbang.
+  - **W89** reload → gerbang TIDAK muncul lagi, dunia langsung hidup.
+  - **W90a/b** dunia berjalan sebelum blok akun + popover pengaturan tamu: "Masuk / daftar akun" · pill "Tamu" · tanpa tombol keluar · hook `__W3.auth()` mode=guest.
+  - **W91** gerbang overlay di atas dunya hidup: "Lanjut sebagai tamu" + popover tertutup + dunia DIJEDA otomatis.
+  - **W92** Escape menutup: dunia LANJUT (jeda sebelumnya dipulihkan) + tetap tamu + HUD hidup.
+  - **W93** nol error halaman/konsol sepanjang suite (termasuk gerbang akun).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -373,8 +395,8 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 
 ## Yang belum teruji (jujur, bukan lulus)
 
-- Login/register Supabase online (tanpa kredensial — lihat `docs/AUTH-SETUP.md`).
-- Cloud save & leaderboard artifact DB (hanya hidup di lingkungan claude.ai).
+- ~~Login/register Supabase online~~ → fase 6 memakai **backend sendiri** (`docs/BACKEND.md`, keputusan pemilik `782a33c`). Yang BELUM teruji: **jalur login/daftar/verifikasi/reset melawan server sungguhan** — blok G `tests/auth.test.js` SKIP jujur tanpa `TEST_DATABASE_URL` + Node ≥22 (VPS pemilik tak terjangkau, blocker #2). Jalur tamu + galat offline + kontrak mock-server TERUJI (A1–F1 + W85–W87).
+- Cloud save versi-atomik + konflik + migrasi tamu — **BELUM DIIMPLEMENTASIKAN** (tugas fase 6 berikutnya; klien `src/ts/backend.ts` sudah punya endpoint-nya). Leaderboard server-verify menyusul bersama itu (spec: tanpa verifikasi → nonaktif/diberi label provisonal).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
-- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63); idle/offline report (rekonsiliasi waktu pergi + laporan + tawaran saat kembali — KNOWN-ISSUES #34 selesai) sudah teruji node + browser (O1–O10 + W64–W70); alur Kelola TERAKHIR (slider harga, item menu, jadwal operasional, penugasan SDM — KNOWN-ISSUES #33 tuntas) sudah teruji node + browser (M11–M14 + W71–W76)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; alur interaksi panel yang tersisa (rekrut/pelatihan/berhentikan karyawan, mulai riset, klaim misi, pinjaman — KNOWN-ISSUES #41) masih "menyusul" jujur; tutorial `tut('afk')`/`tut('price')`/`tut('worker')` pada aksi v3 menyusul bersama tutorial v3 fase 7 (KNOWN-ISSUES #39).
+- Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63); idle/offline report (rekonsiliasi waktu pergi + laporan + tawaran saat kembali — KNOWN-ISSUES #34 selesai) sudah teruji node + browser (O1–O10 + W64–W70); alur Kelola TERAKHIR (slider harga, item menu, jadwal operasional, penugasan SDM — KNOWN-ISSUES #33 tuntas) sudah teruji node + browser (M11–M14 + W71–W76); aksi perusahaan (rekrut/pelatihan/naik level/berhentikan, riset, klaim misi, pinjaman — KNOWN-ISSUES #41 TUNTAS) sudah teruji node + browser (C1–C14 + W77–W84)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; tutorial `tut('afk')`/`tut('price')`/`tut('worker')` pada aksi v3 menyusul bersama tutorial v3 fase 7 (KNOWN-ISSUES #39).
