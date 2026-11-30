@@ -71,9 +71,12 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 
 ## Paritas yang belum ada di baseline (target v3, bukan regresi)
 
-- [ ] Renderer PixiJS + atlas sprite (baseline masih SVG).
-- [ ] Kamera pinch/touch, WASD, double-click focus, inersia.
-- [ ] Lalu lintas/pedestrian interaktif nyata yang terhubung ke logistik (baseline aktor dekoratif).
-- [ ] Minimap, panel kanan kontekstual, bottom sheet mobile.
-- [ ] PWA, IndexedDB, Supabase cloud save, verifikasi email/reset/migrasi tamu.
-- [ ] Palet resmi v3 (cream/sage/dusty blue/terracotta) pada UI — baseline memakai palet lama.
+Diperbarui saat penutupan fase 5. Setiap `[x]` diverifikasi di jalur v3 (kode + test node/browser), bukan sekadar diklaim; yang belum tetap `[ ]` jujur dengan alasannya.
+
+- [x] Renderer PixiJS + atlas sprite (baseline masih SVG) — fase 2: `src/app/world/cityStage.ts` merender dunia PixiJS v8 dari model murni `src/ts/world.ts` (satu sumber dengan legacy), tekstur dari atlas `tools/build_atlas.py` (sprite sama dengan pack legacy); jalur SVG legacy tetap hidup sebagai pembanding paritas (`tests/world.test.js` + `tests/world-browser.test.js`).
+- [ ] Kamera pinch/touch, WASD, double-click focus, inersia — belum: fase 2 menghadirkan drag + wheel ke arah pointer + clamp zoom 0,8–2,5 (`src/app/world/camera.ts`); sisanya menyusul fase 8 (mobile/responsive).
+- [x] Lalu lintas/pedestrian interaktif nyata yang terhubung ke logistik (baseline aktor dekoratif) — fase 3 + 5.3(2): pelanggan antre-masuk-belanja mengikuti kurva permintaan katalog asli, kurir di-spawn per kiriman NYATA dari jurnal `Shipment` simHour (`spawnDelivery` + antrean tertunda → semua kiriman akhirnya tampil; sisa jujur di KNOWN-ISSUES #37); lalu lintas ambient (motor/angkot/mobil) tetap pengisi dunia.
+- [x] Minimap klik-able (bounds kamera + titik milik) + panel kanan kontekstual (9 seksi rail + 8 tab bangunan, ganti tab lokal tanpa rebuild dunia) — fase 4: `src/app/shell/minimap.ts` + `panels.ts`, diuji `tests/world-browser.test.js`.
+- [ ] Bottom sheet mobile (padanan panel mengambang di layar kecil, spec §Fullscreen shell) — belum, fase 8.
+- [ ] PWA, IndexedDB, cloud save, verifikasi email/reset/migrasi tamu — belum (fase 6/8). Keputusan pemilik repo: cloud v3 memakai **backend sendiri `server/`** (Fastify + PostgreSQL VPS, commit `782a33c`, panduan `docs/BACKEND.md`) menggantikan Supabase; klien `src/ts/backend.ts` sudah tersedia (di luar ts-bundle legacy), integrasi UI/auth = fase 6.
+- [x] Palet resmi v3 (cream/sage/dusty blue/terracotta) pada UI — fase 4: cangkang HUD/rail/panel memakai warna spec persis (`#F7F4EE/#FDFBF7/#8DA88A/#A6B9CC/#D49B92/#DCC397/#343A36` di `src/app/index.html`), diverifikasi screenshot browser.
