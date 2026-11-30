@@ -1,0 +1,25 @@
+{
+  "name": "juragan-indonesia-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend API Juragan Indonesia: akun, sesi, verifikasi email, reset password, dan cloud save di atas PostgreSQL milik sendiri.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "migrate": "node src/migrate.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "jose": "^6.2.18",
+    "nodemailer": "^10.6.1",
+    "pg": "^8.23.1"
+  }
+}

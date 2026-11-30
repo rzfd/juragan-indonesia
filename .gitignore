@@ -5,3 +5,9 @@ dist-v3/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Rahasia lokal (backend & Vite)
+.env
+.env.local
+.env.*.local
+server/.env

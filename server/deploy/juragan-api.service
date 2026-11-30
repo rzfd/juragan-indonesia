@@ -1,0 +1,25 @@
+# systemd unit untuk backend Juragan Indonesia.
+# Pasang: ganti NAMA_USER dan PATH_REPO, lalu
+#   sudo cp server/deploy/juragan-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now juragan-api
+# Log: journalctl -u juragan-api -f
+
+[Unit]
+Description=Juragan Indonesia API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=NAMA_USER
+WorkingDirectory=PATH_REPO/server
+EnvironmentFile=PATH_REPO/server/.env
+ExecStart=/usr/bin/env node src/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
