@@ -3,22 +3,30 @@
 // `juragan-indonesia-v3`, akun memakai `juragan-indonesia-v3:<accountId>`
 // (accountSaveKey types.ts) — progres tamu dan akun tidak saling menimpa
 // di perangkat yang sama. Bentuk save VER 3 TIDAK berubah.
+// FASE 6 PENUTUP — MIGRASI SAVE LAMA (KNOWN-ISSUES #31 selesai): save
+// VER 3 parsal (field ternormalisasi absen — kontrak SaveStateOnDisk
+// types.ts) kini dinormalkan lewat migrateSave (src/ts/migrate.ts =
+// salinan EKSAK migrate() game.js 746 + ensureTiles v2.js 55) SEBELUM
+// dunia boot — padanan urutan start() legacy (load → migrate). Salinan
+// ASLI byte-persis ditulis dulu ke key cadangan `…:backup:migrate`
+// (never delete progress) hanya bila migrasi benar-benar mengubah apa
+// pun. Save versi asing (v bukan 3 / tanpa v) tetap DITOLAK jujur —
+// paritas start() legacy (newGame) — dan TIDAK PERNAH ditimpa jalur v3.
 // KEBIJAKAN (menjaga janji kompatibilitas save spec §Cloud persistence):
 // - Sumber state: save lokal (key aktif, VER 3) bila ada; kalau tidak ada /
 //   bukan VER 3 → save fixture demo (tests/fixtures).
 // - Tulis balik HANYA bila state asalnya memang save lokal pemain
-//   (origin 'local'). Demo fixture TIDAK PERNAH menimpa save pemain —
-//   migrasi save versi lama = fase 6 lanjutan (KNOWN-ISSUES #31).
+//   (origin 'local'). Demo fixture TIDAK PERNAH menimpa save pemain.
 // - Rumus penulisan menyalin save() legacy (game.js baris 241) minus
 //   cloudSave(): stempel saved + localAt/lastTs, lalu JSON utuh ke
 //   localStorage di key aktif.
 import type { SaveState } from '../ts/types';
 import { SAVE_KEY_BASE, SAVE_VERSION } from '../ts/types';
+import { migrateSave } from '../ts/migrate';
+import type { MigrateReport } from '../ts/migrate';
 import fixture from '../../tests/fixtures/save-v3.json';
 
 export type SaveOrigin = 'local' | 'fixture';
-
-export interface LoadedSave { state: SaveState; origin: SaveOrigin }
 
 /** Baca save mentah dari key mana pun (null bila tidak ada/diblok). */
 export function readRawSave(key: string): string | null {
@@ -39,17 +47,53 @@ export function validSaveJson(raw: string | null): Partial<SaveState> | null {
   return null;
 }
 
+/** Key cadangan salinan ASLI saat save lama dimigrasi (never delete
+ *  progress). Terpisah dari key cadangan cloud `…:backup:<userId>`. */
+export const migrateBackupKey = (key: string): string => key + ':backup:migrate';
+
+const demoState = (): SaveState => JSON.parse(JSON.stringify(fixture)) as SaveState;
+
+export interface LoadedSave {
+  state: SaveState;
+  origin: SaveOrigin;
+  /** Field ternormalisasi migrate() legacy pada boot ini (null = tanpa
+   *  migrasi: save sudah bentuk penuh, versi asing, atau fixture demo). */
+  migrated: string[] | null;
+}
+
 /** Muat state awal: save pemain di key aktif kalau ada & VER 3, jika tidak
- *  fixture demo. Key dasar = tamu (perilaku lama); key akun = fase 6. */
+ *  fixture demo. Key dasar = tamu (perilaku lama); key akun = fase 6.
+ *  Save VER 3 parsal DINORMALKAN dulu (migrateSave — padanan migrate()
+ *  legacy di start()), salinan asli ke key cadangan bila berubah. */
 export function loadSave(key: string = SAVE_KEY_BASE): LoadedSave {
   const raw = readRawSave(key);
   const parsed = validSaveJson(raw);
-  if (parsed) return { state: parsed as SaveState, origin: 'local' };
+  if (parsed) {
+    let report: MigrateReport;
+    try { report = migrateSave(parsed); }
+    catch {
+      // parsal ekstrem (mis. tanpa fleet/assets) — legacy juga mati di
+      // titik ini (TypeError saat boot); v3 jujur jatuh ke fixture demo
+      // TANPA menimpa save itu (lebih baik dari halaman mati).
+      console.info('Save lokal di ' + key + ' rusak/tak kompatibel dengan migrate() — dunia v3 memakai fixture demo dan tidak menimpa save itu.');
+      return { state: demoState(), origin: 'fixture', migrated: null };
+    }
+    if (report.changed) {
+      // Never delete progress: byte ASLI (persis seperti di key) disalin
+      // dulu ke key cadangan SEBELUM state ternormalisasi ditulis balik
+      // oleh persister di titik save alami berikutnya.
+      const backedUp = raw !== null && writeRawSave(migrateBackupKey(key), raw);
+      console.info('Save lama di ' + key + ' dinormalkan (migrate() legacy: ' + report.fields.join(', ') + ')'
+        + (backedUp ? ' — salinan asli tersimpan di ' + migrateBackupKey(key) : ' — GAGAL menulis salinan cadangan') + '.');
+    }
+    return { state: parsed as SaveState, origin: 'local', migrated: report.changed ? report.fields : null };
+  }
   if (raw) {
-    // save versi lama/asing: JANGAN ditimpa jalur v3 (migrasi = fase 6)
+    // save versi asing: JANGAN ditimpa jalur v3 (paritas start() legacy
+    // yang menolak v!==VER; legacy jatuh ke newGame, v3 ke fixture demo)
     console.info('Save lokal di ' + key + ' bukan VER ' + SAVE_VERSION + ' — dunia v3 memakai fixture demo dan tidak menimpa save itu.');
   }
-  return { state: JSON.parse(JSON.stringify(fixture)) as SaveState, origin: 'fixture' };
+  return { state: demoState(), origin: 'fixture', migrated: null };
 }
 
 export interface SaveStats {

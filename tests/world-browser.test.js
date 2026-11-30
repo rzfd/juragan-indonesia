@@ -49,6 +49,11 @@
 // VER 3 terunggah, rumus worth() legacy; mock aturan salinan EKSAK).
 // Kejujuran: akun → nilai server + NPC lokal; galat → pesan merah + data
 // lama dilabel; tamu → TANPA jaringan + label lokal + ajakan masuk.
+// FASE 6 PENUTUP (W110): MIGRASI SAVE LAMA — save VER 3 parsal
+// dinormalkan migrateSave (salinan EKSAK migrate() game.js 746 +
+// ensureTiles v2.js 55) di boot; cadangan byte-asli ke key
+// `…:backup:migrate` (never delete progress); save versi asing v:2
+// ditolak jujur TANPA ditimpa (paritas start() legacy).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -74,6 +79,22 @@ const FIXTURE_JSON = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3.j
  *  dipakai — suite berjalan menit-menit sehingga nilai yang dibekukan di
  *  awal proses akan menjadi "waktu pergi" saat boot berikutnya. */
 const freshJson = () => JSON.stringify({ ...JSON.parse(FIXTURE_JSON), lastTs: Date.now() });
+
+/** Save VER 3 PARSAL untuk blok migrasi W110 (fase 6 penutup): fixture
+ *  minus seluruh field ternormalisasi migrate() (kontrak
+ *  SaveStateOnDisk types.ts) + tipe armada tak dikenal + petak x1
+ *  dihapus (uji ensureTiles) + nama/hari khas (buktikan dunia boot dari
+ *  save INI, bukan fixture demo) + lastTs segar (tanpa tawaran offline). */
+function buildParsalJson() {
+  const st = JSON.parse(FIXTURE_JSON);
+  for (const k of ['set', 'tut', 'seed', 'wseed', 'speed', 'routeOpt', 'saved', 'localAt', 'cloudAt']) delete st[k];
+  st.fleet[0].type = 'mobil3d';
+  delete st.biz.find(b => b.id === 'x1').tile;
+  st.name = 'PT Warisan Lama';
+  st.day = 77;
+  st.lastTs = Date.now();
+  return JSON.stringify(st);
+}
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
 
 /** Bundel in-memory src/ts/economy.ts (pola tests/manage.test.js) —
@@ -3032,9 +3053,90 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         && /lokal$/.test(guest.kpis[2]),
         'lokal-worth=' + guest.hook.meRow.w + ' rank#' + guest.hook.rank);
     }
+    /* ---------- fase 6 PENUTUP — MIGRASI SAVE LAMA (W110) ----------
+     * Save VER 3 parsal (field ternormalisasi absen — kontrak
+     * SaveStateOnDisk types.ts; audit: TIDAK ada format VER < 3 di
+     * sejarah repo, game lahir VER=3 di c458b31) kini dinormalkan di
+     * boot jalur v3: loadSave → migrateSave (src/ts/migrate.ts salinan
+     * EKSAK migrate() game.js 746 + ensureTiles v2.js 55) → dunia.
+     * Never delete progress: byte asli ke key `…:backup:migrate` bila
+     * migrasi mengubah apa pun; save versi asing (v:2) tetap ditolak
+     * jujur (paritas start() legacy) TANPA ditimpa. */
+    // W110 — boot parsal: prefs.guest masih true dari W108 → reload
+    // langsung ke dunia (tanpa gerbang — pola W89).
+    const rebootWorld = () => page.reload({ waitUntil: 'load' }).then(() => page.waitForFunction(() => {
+      const c = document.querySelector('#stage canvas');
+      const f = (document.getElementById('fps') || {}).textContent || '';
+      return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f));
+    }, null, { timeout: 20000 }));
+    const parsalRaw = buildParsalJson();
+    await page.evaluate(raw => {
+      // boot bersih untuk blok ini: buang sisa suite + cadangan lama
+      localStorage.removeItem('juragan-indonesia-v3:backup:migrate');
+      localStorage.setItem('juragan-indonesia-v3', raw);
+    }, parsalRaw);
+    await rebootWorld();
+    await page.click('#bbar [data-speed="0"]');      // bekukan ekonomi → nilai stabil
+    await page.waitForTimeout(250);
+    {
+      const mig = await page.evaluate(() => ({
+        hook: window.__W3.migrate(),
+        clock: window.__W3.clock(),
+        name: document.getElementById('hudname').textContent,
+        entities: window.__W3.scene.entities.length,
+        active: localStorage.getItem('juragan-indonesia-v3'),
+        backup: localStorage.getItem('juragan-indonesia-v3:backup:migrate'),
+      }));
+      check('W110a boot dari save parsal: dinormalkan migrate() (fields urutan eksak) · cadangan = byte ASLI · key aktif tak ditimpa saat load · dunia dari save pemain (nama/hari), bukan fixture demo',
+        JSON.stringify(mig.hook.fields) === JSON.stringify(['set', 'set.mute', 'set.vol', 'seed', 'wseed', 'tut', 'speed', 'fleet:1', 'tiles:1'])
+        && mig.hook.backup === parsalRaw
+        && mig.active === parsalRaw                     // load tidak menulis; save pertama yang menulis
+        && mig.name === 'PT Warisan Lama' && mig.clock.day === 77
+        && mig.entities === 4                           // x1 tanpa petak tetap dirender (ensureTiles)
+        && JSON.parse(mig.active).set === undefined,    // masih parsal di disk sampai save pertama
+        'fields=' + (mig.hook.fields || []).join(',') + ' · ' + mig.name + ' Hari ' + mig.clock.day);
+      // W110b — save alami (rollover hari) menulis BENTUK TERNORMALISASI;
+      // cadangan tetap byte asli (never delete progress).
+      await page.evaluate(() => window.__W3.debug.simHours(24));
+      const after = await page.evaluate(() => ({
+        active: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        backup: localStorage.getItem('juragan-indonesia-v3:backup:migrate'),
+        saveStats: window.__W3.save(),
+      }));
+      const x1 = after.active.biz.find(b => b.id === 'x1');
+      check('W110b rollover setelah migrasi: key aktif kini BENTUK TERNORMALISASI (v3 · set.mute/vol · seed/wseed angka · tut · speed 1 · armada pickup · petak x1 kembali) · cadangan tetap byte asli',
+        after.active.v === 3 && after.active.day === 78 && after.active.set.mute === true
+        && JSON.stringify(after.active.set.vol) === JSON.stringify({ amb: .4, mus: .3, sfx: .6 })
+        && Number.isFinite(after.active.seed) && Number.isFinite(after.active.wseed)
+        && after.active.tut.step === 1 && after.active.speed === 1
+        && after.active.fleet[0].type === 'pickup'
+        && x1.tile.i === 3 && x1.tile.j === 4
+        && after.saveStats.writes >= 1 && after.backup === parsalRaw,
+        'day=' + after.active.day + ' · seed=' + after.active.seed + ' · writes=' + after.saveStats.writes);
+    }
+    // W110c — versi asing v:2 DITOLAK jujur (paritas start() legacy):
+    // dunia fixture demo, save itu TIDAK PERNAH ditimpa.
+    const v2Raw = JSON.stringify({ v: 2, day: 5, name: 'Pemain Versi Dua', biz: [] });
+    await page.evaluate(raw => localStorage.setItem('juragan-indonesia-v3', raw), v2Raw);
+    await rebootWorld();
+    await page.waitForTimeout(300);
+    {
+      const v2 = await page.evaluate(() => ({
+        clock: window.__W3.clock(),
+        name: document.getElementById('hudname').textContent,
+        hook: window.__W3.migrate(),
+        raw: localStorage.getItem('juragan-indonesia-v3'),
+        writes: window.__W3.save().writes,
+      }));
+      check('W110c save v:2 versi asing → ditolak jujur: dunia fixture demo (Hari 62, nama fixture) · save v:2 BYTE-PERSIS tak tersentuh · tanpa migrasi · nol tulisan',
+        v2.clock.day === 62 && v2.name === 'Juragan Muda Group'
+        && v2.raw === v2Raw
+        && v2.hook.fields === null && v2.writes === 0,
+        'day=' + v2.clock.day + ' · raw=' + (v2.raw || '').slice(0, 30));
+    }
   }
 
-  check('W109 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + LEADERBOARD fase 6 subsistem 2–4)',
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA fase 6 subsistem 2–penutup)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

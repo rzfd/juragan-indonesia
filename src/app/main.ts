@@ -55,6 +55,12 @@
 // corpAction → renameCompany), ganti nama tampilan akun
 // (PATCH /api/me), ganti kata sandi (POST /api/me/password — semua
 // sesi dicabut → jujur reload ke gerbang, tanpa sukses palsu).
+// Fase 6 (penutup): MIGRASI SAVE LAMA (KNOWN-ISSUES #31 selesai) —
+// save VER 3 parsal dinormalkan lewat src/ts/migrate.ts (salinan EKSAK
+// migrate() game.js 746 + ensureTiles v2.js 55) di loadSave SEBELUM
+// dunia boot; salinan asli byte-persis ke key `…:backup:migrate`
+// (never delete progress); versi asing tetap ditolak jujur (paritas
+// start() legacy).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -100,7 +106,7 @@ import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
 import { createBuildLayer, type BuildLayer } from './world/buildLayer';
 import { createBuildMode, type BuildMode } from './buildMode';
 import { createMoveMode, type CityTool, type MoveMode, type PickedInfo } from './moveMode';
-import { loadSave, makePersister, readRawSave, writeRawSave } from './persist';
+import { loadSave, makePersister, migrateBackupKey, readRawSave, writeRawSave } from './persist';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
 import { createPanel, type CtxPanel, type SectionId } from './shell/panels';
@@ -192,11 +198,12 @@ async function main(): Promise<void> {
     await cloud.afterLogin(account, 'boot');   // keputusan (migrasi/muat/banding) sebelum dunia dimuat
   }
 
-  // Model dunia dari save pemain di key aktif bila ada (VER 3), jika tidak
-  // fixture demo — hari 62 jam 0 (malam, tint aktif). Demo fixture TIDAK
-  // menimpa save pemain (kebijakan src/app/persist.ts; migrasi save lama
-  // tetap fase 6 lanjutan).
-  const { state, origin } = loadSave(saveKey);
+  // Model dunia dari save pemain di key aktif bila ada (VER 3 — kini save
+  // PARSAL dinormalkan dulu lewat migrateSave, padanan migrate() legacy
+  // di start(); salinan asli ke key cadangan — never delete progress),
+  // jika tidak fixture demo — hari 62 jam 0 (malam, tint aktif). Demo
+  // fixture TIDAK menimpa save pemain (kebijakan src/app/persist.ts).
+  const { state, origin, migrated } = loadSave(saveKey);
   const persister = makePersister(origin, () => saveKey);
   const scene: CitySceneModel = buildCityScene(state, CITY_ID);
 
@@ -993,6 +1000,13 @@ async function main(): Promise<void> {
           meRow: v.meRow, rank: v.rank,
         };
       },
+      /** Hook uji fase 6 penutup — hasil migrasi save lama boot ini:
+       *  field ternormalisasi (null bila tanpa migrasi) + salinan asli
+       *  di key cadangan (null bila tidak ada/tak ditulis). */
+      migrate: () => ({
+        fields: migrated,
+        backup: migrated ? readRawSave(migrateBackupKey(saveKey)) : null,
+      }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
         news: state.news.length, news0: state.news.length ? state.news[0].t : null,
