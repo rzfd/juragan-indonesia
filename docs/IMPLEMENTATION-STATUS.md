@@ -1,6 +1,6 @@
 # IMPLEMENTATION STATUS — feat/living-world-v3
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 sapu sisa alur interaksi panel — KNOWN-ISSUES #41 tuntas: rekrut/pelatihan/naik level/berhentikan karyawan, mulai/percepat riset, klaim misi, pinjaman/cicil NYATA lewat `src/ts/company.ts`; node 177→212 cek, browser 124→147 cek). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
+Pembaruan terakhir: 2026-11-30 (**Fase 5 TUNTAS** — checklist FEATURE-PARITY seksi "target v3" dibersihkan jujur: 4 baris `[x]` dengan bukti fase yang diverifikasi ulang di kode, 3 baris tetap `[ ]` jujur + keputusan backend sendiri tercatat untuk cloud fase 6; commit `bee3253`; typecheck PASS, node 212 cek + browser 147 cek PASS run segar di HEAD saat penutupan). Dokumen ini adalah titik resume: fase, tugas selesai/sisa/gagal, blocker, hasil build/test terbaru, dan aksi berikutnya. Update sebelum kompakasi/restart; lanjut, jangan ulangi pekerjaan yang sudah selesai.
 
 ## Ringkasan fase
 
@@ -11,13 +11,13 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 sapu sisa alur interaksi panel — KNOWN-
 | 2 | PixiJS assets/world/camera/depth/selection | ✅ SELESAI (9a3a057) |
 | 3 | Living world (traffic, pejalan, cuaca, operasi) | ✅ SELESAI (a00e71f) |
 | 4 | HUD/navigasi/minimap/panel kontekstual | ✅ SELESAI (23c62ed) |
-| 5 | Konstruksi/ekonomi/produksi/logistik/idle | 🔶 BERJALAN — subsistem 1 (konstruksi), 2 (aksi bangunan + pindah/rotasi/jual), 3 lengkap (ekonomi per jam, logistik nyata, idle/offline report), paritas penuh alur Kelola (harga/menu/jadwal/SDM), dan **sapu sisa alur panel (KNOWN-ISSUES #41: rekrut/pelatihan/naik level/berhentikan, riset, klaim misi, pinjaman)** selesai; sisa: bersihkan ⬜/`[ ]` FEATURE-PARITY seksi v3 |
+| 5 | Konstruksi/ekonomi/produksi/logistik/idle | ✅ SELESAI (bee3253) — subsistem 1 (konstruksi), 2 (aksi bangunan + pindah/rotasi/jual), 3 (ekonomi per jam, logistik nyata, idle/offline report), paritas penuh alur Kelola, sapu alur perusahaan (#41), dan sapu checklist FEATURE-PARITY seksi target v3 (4 `[x]` bukti fase, 3 `[ ]` jujur) |
 | 6 | Auth/profil/cloud/migrasi | ⬜ BELUM |
 | 7 | Tutorial/audio/offline/progression | ⬜ BELUM |
 | 8 | Profiling/adaptive quality/mobile | ⬜ BELUM |
 | 9 | Tes akhir/screenshot/balancing/dokumentasi | ⬜ BELUM |
 
-Fase 5–9 belum selesai → penanda penyelesaian penuh (`ALL_DONE`) **belum** ditulis di file ini.
+Fase 6–9 belum selesai → penanda penyelesaian penuh (`ALL_DONE`) **belum** ditulis di file ini.
 
 ## Fase 0 — hasil audit (selesai)
 
@@ -151,22 +151,31 @@ Dikerjakan (satu tugas sesuai rencana): **seluruh aksi tingkat perusahaan yang j
 - Jalur legacy tak tersentuh: `dist/index.html` rebuild **byte-identik** (MD5 `e91c2394bd1e31a416b6b2678e63a513` = fase 4/5.x); typecheck strict PASS; `vite build` hijau.
 - Pengamatan jujur: KNOWN-ISSUES **#41 SELESAI** (seluruh daftar), **#39 diperluas** (`tut('worker')` juga dipanggil `hire` legacy — kelas tutorial fase 7 yang sama), **#43 baru** (aksi legacy tanpa tombol di cangkang v3: beli aset, franchise, pasar manual bumbu/daging, reserve, toko permata, rename, savenow, newgame — menyusul fase 6/7). `docs/ARCHITECTURE.md` seksi "Aksi perusahaan v3" baru.
 
+## Fase 5 — penutupan: sapu checklist FEATURE-PARITY seksi target v3 (selesai; FASE 5 TUNTAS)
+
+Dikerjakan (satu tugas sesuai rencana penutup fase 5): **seksi "Paritas yang belum ada di baseline (target v3)" di `docs/FEATURE-PARITY.md` dibersihkan jujur** — setiap centang `[x]` diverifikasi ulang di kode jalur v3 SEBELUM ditandai (bukan sekadar salin status): renderer Pixi (`src/app/world/cityStage.ts` mengimpor pixi.js + `Spritesheet`, atlas `tools/build_atlas.py`, sprite sama dengan pack legacy), kurir per kiriman nyata (`spawnDelivery` dari jurnal `Shipment` di `src/app/main.ts` + antrean tertunda), minimap + panel kanan (`src/app/shell/minimap.ts` + `panels.ts`), palet v3 (warna spec persis `#F7F4EE/#8DA88A/#A6B9CC/#D49B92/#343A36` di `src/app/index.html`); sebaliknya kamera diverifikasi HANYA drag+wheel+clamp (`src/app/world/camera.ts`) supaya barisnya jujur TIDAK dicentang, dan PWA/IndexedDB diverifikasi memang belum ada di `src/` (grep `serviceWorker`/`indexedDB`/`manifest` kosong).
+
+- **4 baris `[x]` dengan bukti fase**: renderer PixiJS+atlas sprite → fase 2; lalu lintas/pedestrian terhubung logistik NYATA → fase 3 + 5.3(2) (sisa jujur tetap dirujuk ke KNOWN-ISSUES #37: kurir = representasi kiriman, armada pemain bernama belum dirender, kiriman kota lain tanpa visual #26); minimap klik-able + panel kanan kontekstual → fase 4; palet resmi v3 → fase 4.
+- **3 baris tetap `[ ]` jujur dengan alasan di barisnya**: kamera pinch/touch/WASD/double-click/inersia (fase 8), bottom sheet mobile — dipisah dari baris minimap jadi baris sendiri supaya statusnya tidak kabur (fase 8), PWA/IndexedDB/cloud save/verifikasi email/reset/migrasi tamu (fase 6/8) — dengan **keputusan pemilik repo tercatat di barisnya**: cloud v3 memakai backend sendiri `server/` (Fastify + PostgreSQL, commit `782a33c`, panduan `docs/BACKEND.md`) menggantikan Supabase; klien `src/ts/backend.ts` siap (di luar ts-bundle legacy), integrasi UI/auth = fase 6.
+- **Verifikasi di HEAD sebelum commit** (perubahan docs-saja, kode tak tersentuh): typecheck strict PASS; `npm test` **212/212 PASS** (angka balance identik tabel fase 0); `node tests/world-browser.test.js` **147/147 PASS** run segar. `dist/index.html` tak tersentuh (tidak ada perubahan sumber build).
+- ROADMAP fase 5 → ✅ (`bee3253`); baris fase 6 ROADMAP disinkronkan ke keputusan backend sendiri (menggantikan Supabase).
+
 ## Blocker aktif
 
 1. `docs/design/references/master-gameplay.png` tidak ada di repo → perbandingan visual QA (spec §Performance) tidak punya referensi yang disetujui. Aset terdekat: `assets/raw/pack/references/master_visual_02.png`. Didokumentasikan, lanjut bekerja.
-2. Kredensial Supabase tidak tersedia di lingkungan ini → login/register online tidak bisa diverifikasi. Sesuai spec: tidak pernah memalsukan auth sukses. Mode tamu terverifikasi via smoke test; petunjuk konfigurasi di `docs/AUTH-SETUP.md`.
-3. Cloud save/leaderboard pemain memakai artifact DB claude.ai yang tidak ada di lingkungan lokal → hanya bisa diuji di lingkungan publish. Simpan lokal `localStorage` tetap berfungsi.
+2. ~~Kredensial Supabase tidak tersedia~~ **Tidak lagi berlaku untuk jalur v3** (keputusan pemilik repo `782a33c`): fase 6 memakai **backend sendiri `server/` (Fastify + PostgreSQL VPS, `docs/BACKEND.md`)**, bukan Supabase. Blocker berganti: server/DB VPS pemilik tidak terjangkau dari lingkungan ini → integrasi klien diuji lewat test `server/test` (35 cek, PostgreSQL sungguhan) bila DB lokal tersedia, sisanya mode tamu + galat jujur; JANGAN pernah memalsukan auth sukses. Jalur Supabase legacy (`window.JURAGAN_AUTH` di `src/game.js`) tidak dipakai jalur v3.
+3. Cloud save/leaderboard pemain memakai artifact DB claude.ai yang tidak ada di lingkungan lokal → hanya bisa diuji di lingkungan publish. Simpan lokal `localStorage` tetap berfungsi. (Fase 6 akan memindahkan cloud save ke backend sendiri — lihat blocker #2.)
 4. (lingkungan, bukan regresi) `python3` sistem tidak punya PIL (PEP 668) → langkah python dari `npm run build`/`build:vite`/`dev` di mesin ini dijalankan via `.venv/bin/python` seperti fase 0.
 5. (pengamatan, fase 2) `dist-v3` harus disajikan lewat http (`npm run dev` / server statis) — fetch `atlas.json` gagal dari `file://`. Tidak memengaruhi jalur legacy.
 
 ## Build/test terakhir
 
-- Build legacy: `dist/index.html` **629 KB TIDAK berubah** (sapu sisa alur panel tidak menyentuh input build legacy; rebuild dari sumber byte-identik, MD5 `e91c2394bd1e31a416b6b2678e63a513`). `src/game.js` 788 baris, `src/v2.js` 258 — tidak tersentuh.
-- Pipeline v3: `npm run typecheck` PASS (strict); atlas 1024×1174/30 frame (tidak berubah); `vite build` → `dist-v3/` hijau (dibangun ulang saat verifikasi milestone ini; langkah python via `.venv/bin/python` seperti blocker #4).
-- `npm test` (smoke + balance + save + world + actors + hud + build + manage + move + economy + fleet + offline + company): PASS semua (**212 cek**; company baru 35); **angka balance 15 baris identik dengan tabel fase 0/1/3/4/5.x** (lihat `docs/TEST-RESULTS.md`).
-- `node tests/world-browser.test.js`: PASS **147/147** di chromium headless nyata (fase 2–5 sapu sisa alur panel, termasuk SDM/riset/misi/pinjaman W77–W84 + paritas browser≡node W79f), **dua run berturut-turut hijau penuh** saat verifikasi milestone ini. Screenshot: `build/world-v3-hud.png`, `world-v3-build.png`, `world-v3-move.png`, `world-v3-logistics.png`, `world-v3-pricing.png`, `world-v3-office.png` 1280×720.
-- Commit sapu sisa alur panel: kode+test `80d59b7` (milestone ini) + commit docs.
+- Build legacy: `dist/index.html` **629 KB TIDAK berubah** (penutupan fase 5 = perubahan docs-saja, tidak menyentuh sumber build legacy; MD5 `e91c2394bd1e31a416b6b2678e63a513` = fase 4/5.x). `src/game.js` 788 baris, `src/v2.js` 258 — tidak tersentuh.
+- Pipeline v3: `npm run typecheck` PASS (strict; run segar saat penutupan fase 5); atlas 1024×1174/30 frame (tidak berubah); `vite build` hijau (terakhir dibangun saat milestone sapu alur panel).
+- `npm test` (smoke + balance + save + world + actors + hud + build + manage + move + economy + fleet + offline + company): PASS semua (**212/212 run segar saat penutupan fase 5**); **angka balance 15 baris identik dengan tabel fase 0/1/3/4/5.x** (lihat `docs/TEST-RESULTS.md`).
+- `node tests/world-browser.test.js`: PASS **147/147** di chromium headless nyata (run segar saat penutupan fase 5; milestone sebelumnya dua run berturut-turut hijau penuh), termasuk SDM/riset/misi/pinjaman W77–W84 + paritas browser≡node W79f. Screenshot: `build/world-v3-hud.png`, `world-v3-build.png`, `world-v3-move.png`, `world-v3-logistics.png`, `world-v3-pricing.png`, `world-v3-office.png` 1280×720.
+- Commit penutupan fase 5: `bee3253` (sapu FEATURE-PARITY seksi target v3, milestone ini) + commit docs.
 
 ## Aksi berikutnya (satu tugas)
 
-**Bersihkan `[ ]`/⬜ di `docs/FEATURE-PARITY.md` seksi "Paritas yang belum ada di baseline (target v3)"** — baris yang kini sudah nyata di jalur v3 ditandai `[x]` dengan bukti fase (renderer Pixi+atlas → fase 2, minimap/panel kanan kontekstual → fase 4, lalu lintas/pedestrian terhubung logistik → fase 3/5.3(2), palet v3 → fase 4; kamera pinch/touch+WASD+inersia dan PWA/IndexedDB/cloud sendiri belum → tetap `[ ]` jujur, PWA/cloud kini menyusul integrasi backend fase 6). Ini penutup fase 5 sebelum fase 6. Setelah itu mulai **fase 6 (auth/profil/cloud/migrasi)** — keputusan pemilik repo: fase 6 memakai **backend sendiri di `server/` (Fastify + PostgreSQL VPS, commit `782a33c`, panduan `docs/BACKEND.md` — menggantikan Supabase** yang disebut di MASTER-SPECIFICATION; blocker kredensial Supabase tidak lagi berlaku untuk jalur v3, jangan pernah memalsukan auth sukses; klien `src/ts/backend.ts` sudah tersedia dan tidak masuk ts-bundle legacy).
+**Mulai fase 6 — subsistem auth: gerbang akun v3 di atas backend sendiri.** Keputusan pemilik repo (commit `782a33c`, panduan `docs/BACKEND.md`): fase 6 memakai **backend sendiri di `server/` (Fastify + PostgreSQL VPS) menggantikan Supabase** yang disebut di MASTER-SPECIFICATION; klien `src/ts/backend.ts` sudah tersedia (createBackend, tidak masuk ts-bundle legacy). Langkah pertama terukur: **UI gerbang akun v3** (login email/username+password, register, tampil/minta "ingat saya", tamu — spec §Application flow and authentication) terhubung ke klien backend, dengan **jalur tamu + galat jujur saat server tak terjangkau** (jangan pernah memalsukan auth sukses); sesi di-restorasi saat reload (`StoredAuth`). Server/DB VPS tidak terjangkau dari lingkungan ini → verifikasi lewat test server bila DB lokal bisa disiapkan (`server/test`, 35 cek) + test node/browser jalur tamu & galat; sisanya blocker dicatat jujur. Setelah gerbang: profil + cloud save versi-atomik + konflik + migrasi tamu (tugas fase 6 berikutnya, satu per sesi).
