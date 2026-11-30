@@ -122,6 +122,12 @@ export function createBackend(opts: Options) {
     if (text) {
       try { json = JSON.parse(text); } catch { json = null; }
     }
+    // Kontrak docs/BACKEND.md: semua respons API JSON (204 boleh kosong).
+    // Body non-JSON (mis. halaman HTML dari proxy salah sambung) = kontrak
+    // dilanggar → galat jujur, bukan TypeError saat pembaca membaca
+    // r.json.user (pola uji browser: server statis menjawab index.html
+    // untuk /api/* — harus jadi banner "server tak terjangkau", bukan crash).
+    if (text && json === null) throw new BackendError(res.status, 'invalid_response', 'Respons server bukan JSON yang sah.');
     return { status: res.status, json };
   }
 

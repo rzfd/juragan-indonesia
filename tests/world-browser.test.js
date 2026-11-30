@@ -27,6 +27,17 @@
 // percepat (rushres 698), klaim misi (claim 701), pinjaman/cicil
 // (loan/repay 691-692, vKeuangan 480) — seksi SDM/Riset/Misi/Keuangan,
 // paritas browser≡node atas modul src/ts/company.ts (W79d).
+// FASE 6 GERBANG AKUN (W85–W93): boot bersih tanpa sesi → gerbang v3
+// (src/app/auth.ts di atas klien src/ts/backend.ts, backend sendiri
+// docs/BACKEND.md) muncul SEBELUM dunia; lingkungan uji tanpa API →
+// banner "Server tidak terjangkau" jujur + login ketika respons
+// bukan-JSON → galat kontrak (guard raw), TANPA sesi (anti fake-auth);
+// tamu → dunya + pilihan diingat (reload lewat gerbang); blok akun
+// popover pengaturan + gerbang overlay di atas dunia hidup (jeda/
+// lanjut dunia), identitas via hook __W3.auth. Jalur login/daftar
+// SUNGGUHAN diuji end-to-end di tests/auth.test.js blok G (server
+// Fastify + PostgreSQL nyata) — browser di sini tanpa API, jalur
+// tamu & galat yang diuji, tidak dipalsukan.
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -126,6 +137,47 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
   await page.goto(url, { waitUntil: 'load' });
+
+  /* ---------- fase 6 — gerbang akun di boot (backend sendiri) ---------- */
+  await page.waitForSelector('#gate', { timeout: 15000 });
+  {
+    const gb = await page.evaluate(() => ({
+      login: !document.getElementById('g-login').hidden,
+      reg: !!document.getElementById('g-to-reg'),
+      forgot: !!document.getElementById('g-to-forgot'),
+      guest: !document.getElementById('g-guest').disabled,
+      remember: document.getElementById('g-remember').checked,
+      closeHidden: document.getElementById('g-close').hidden === true,
+    }));
+    check('W85 gerbang akun di boot bersih (tanpa sesi): tampilan masuk/daftar/lupa/tamu + ingat-saya aktif + TANPA tombol tutup (boot memaksa pilihan)',
+      gb.login && gb.reg && gb.forgot && gb.guest && gb.remember && gb.closeHidden);
+  }
+  await page.waitForFunction(() => !document.getElementById('g-health').hidden, null, { timeout: 8000 });
+  {
+    const hb = await page.evaluate(() => ({
+      text: document.getElementById('g-health').textContent,
+      guest: !document.getElementById('g-guest').disabled,
+    }));
+    check('W86 banner jujur "Server tidak terjangkau" (lingkungan uji tanpa API) + tombol tamu tetap hidup',
+      /Server tidak terjangkau/.test(hb.text) && hb.guest, hb.text.slice(0, 46));
+  }
+  // login ketika "server" menjawab non-JSON (server statis fallback ke
+  // index.html): guard raw() backend.ts → galat kontrak jujur, bukan crash.
+  await page.fill('#g-login-id', 'budi@example.com');
+  await page.fill('#g-login-pw', 'Rahasia-Kuat-77');
+  await page.click('#g-do-login');
+  await page.waitForFunction(() => !document.getElementById('g-login-err').hidden, null, { timeout: 8000 });
+  {
+    const le = await page.evaluate(() => ({
+      err: document.getElementById('g-login-err').textContent,
+      auth: localStorage.getItem('juragan-auth'),
+      gate: !!document.getElementById('gate'),
+    }));
+    check('W87 login saat respons bukan JSON → galat kontrak jujur · gerbang tetap terbuka · TANPA sesi tertulis (anti fake-auth)',
+      /bukan JSON yang sah/.test(le.err) && le.auth === null && le.gate, 'err="' + le.err.slice(0, 42) + '"');
+  }
+  await page.click('#g-guest');
+
   // tunggu boot penuh: canvas + hook uji __W3 + HUD terisi angka nyata
   // (fps numerik & kas terformat — bukan placeholder "—").
   await page.waitForFunction(() => {
@@ -135,6 +187,26 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
   }, null, { timeout: 15000 });
   check('W1 canvas PixiJS hidup di browser nyata', await page.evaluate(() => !!document.querySelector('#stage canvas')));
+
+  {
+    const pref = await page.evaluate(() => localStorage.getItem('juragan-indonesia-v3:prefs'));
+    check('W88 pilihan tamu TERSIMPAN (prefs.guest) — pemain tamu yang kembali tidak dihalangi gerbang',
+      !!pref && JSON.parse(pref).guest === true, pref || '');
+  }
+  // reload → gerbang terlewati (pilihan tamu diingat), dunia langsung.
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!document.getElementById('gate') || !!window.__W3, null, { timeout: 15000 });
+  {
+    const bm = await page.evaluate(() => ({ gate: !!document.getElementById('gate'), w3: !!window.__W3 }));
+    check('W89 reload → gerbang TIDAK muncul lagi (tamu diingat) — dunia langsung hidup',
+      bm.w3 === true && bm.gate === false);
+  }
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
 
   const hud = await page.evaluate(() => ({
     city: document.getElementById('city').textContent,
@@ -1220,7 +1292,18 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     sumBody: (document.getElementById('sumbody') || {}).textContent,
   }));
   await page.click('#bbar [data-speed="1"]');
-  await page.waitForTimeout(2600);            // ≥2 jam dunia pada 1x
+  // ≥2 jam dunia pada 1x: POLL sampai jam benar-benar maju 2 (bukan tidur
+  // tetap). dt ticker dijepit 100 ms/frame (clock.ts — anti-lompat tab
+  // tersembunyi) → pada headless lambat (KNOWN-ISSUES #28, rAF ±10 fps)
+  // tidur tetap 2600 ms bisa kehilangan >600 ms waktu dinding dan gagal
+  // palsu 3/3 run pada mesin berbeban; asersi TETAP KUAT (≥2 jam nyata,
+  // ekonomi bergerak). 600 ms tambah memastikan pembarul 2 Hz (kartu
+  // ringkasan) sempat menyegarkan angka.
+  await page.waitForFunction(start => {
+    const c = window.__W3.clock();
+    return (c.day - start.day) * 24 + (c.hour - start.hour) >= 2;
+  }, ecoBefore.clock, { timeout: 20000 });
+  await page.waitForTimeout(600);
   const ecoAfter = await page.evaluate(() => ({
     snap: window.__W3.snap(), clock: window.__W3.clock(),
     hudCash: document.getElementById('hudcash').textContent,
@@ -2252,6 +2335,65 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     'tulisan save=' + finOf.stats.writes);
 
   check('W84 tanpa error halaman/konsol sepanjang suite (termasuk aksi perusahaan SDM/riset/misi/pinjaman)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 6 — blok akun popover pengaturan + gerbang overlay ---------- */
+  // Dunia sengaja DIPUTAR KEMBALI (speed 1x) supaya semantik jeda/lanjut
+  // gerbang overlay benar-benar teruji (bukan mewarisi jeda pemain).
+  await page.click('#bbar [data-speed="1"]');
+  await page.waitForTimeout(250);
+  {
+    const run0 = await page.evaluate(() => window.__W3.clock());
+    check('W90a dunia berjalan sebelum blok akun diuji (paused=false, speed 1x)',
+      run0.paused === false && run0.speed === 1);
+  }
+  await page.click('#gear');
+  await page.waitForTimeout(250);
+  {
+    const acc0 = await page.evaluate(() => ({
+      who: document.getElementById('g-acc-who').textContent,
+      sub: document.getElementById('g-acc-sub').textContent,
+      pill: document.getElementById('g-acc-pill').textContent,
+      logoutHidden: document.getElementById('g-logout').hidden,
+      auth: window.__W3.auth(),
+    }));
+    check('W90b blok akun popover pengaturan (tamu): "Masuk / daftar akun" · pill "Tamu" · tanpa tombol keluar · hook auth mode=guest user=null',
+      acc0.who === 'Masuk / daftar akun'
+      && acc0.sub === 'progres hanya tersimpan di perangkat ini'
+      && acc0.pill === 'Tamu' && acc0.logoutHidden === true
+      && acc0.auth.mode === 'guest' && acc0.auth.user === null);
+  }
+  // gerbang overlay DI ATAS dunya hidup (pemain tamu ingin masuk):
+  // tombol tutup muncul (boot: hidden — W85), dunia dijeda otomatis.
+  await page.click('#g-account');
+  await page.waitForTimeout(350);
+  {
+    const ov0 = await page.evaluate(() => ({
+      gate: !!document.getElementById('gate'),
+      close: !document.getElementById('g-close').hidden,
+      guestLabel: document.getElementById('g-guest').textContent,
+      clock: window.__W3.clock(),
+      gearOpen: !document.getElementById('gearpop').hidden,
+    }));
+    check('W91 gerbang overlay di atas dunya: tombol "Lanjut sebagai tamu" + popover pengaturan tertutup + dunia DIJEDA otomatis',
+      ov0.gate && ov0.close && ov0.guestLabel === 'Lanjut sebagai tamu'
+      && ov0.clock.paused === true && ov0.gearOpen === false,
+      'clock.paused=' + ov0.clock.paused);
+  }
+  await page.keyboard.press('Escape');      // Escape menutup overlay → tetap tamu
+  await page.waitForTimeout(350);
+  {
+    const ov1 = await page.evaluate(() => ({
+      gate: !!document.getElementById('gate'),
+      clock: window.__W3.clock(),
+      auth: window.__W3.auth(),
+      hudCash: document.getElementById('hudcash').textContent,
+    }));
+    check('W92 Escape menutup gerbang overlay: dunia LANJUT (jeda sebelumnya dipulihkan) · tetap tamu · HUD tetap hidup',
+      !ov1.gate && ov1.clock.paused === false && ov1.auth.mode === 'guest' && /^Rp /.test(ov1.hudCash));
+  }
+
+  check('W93 tanpa error halaman/konsol sepanjang suite (termasuk gerbang akun fase 6)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

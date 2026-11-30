@@ -39,6 +39,12 @@
 // berhentikan karyawan, mulai/percepat riset, klaim misi, pinjaman/
 // cicil (dispatcher corpAction → modul murni src/ts/company.ts,
 // salinan EKSA game.js 687-701; save hanya saat sukses).
+// Fase 6 (subsistem 1): gerbang akun v3 di atas backend sendiri —
+// login/daftar/tamu/ingat-saya + sesi dipulihkan saat boot
+// (src/app/auth.ts di atas klien src/ts/backend.ts, kontrak
+// docs/BACKEND.md); blok akun di popover pengaturan + gerbang overlay
+// untuk tamu; galat jujur saat server tak terjangkau, tanpa pernah
+// memalsukan auth sukses (cloud save/migrasi tamu = tugas berikutnya).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -70,6 +76,8 @@ import {
 } from '../ts/company';
 import { offlinePending } from '../ts/offline';
 import { createOffline, type OfflineUI } from './offline';
+import { browserAuthStorage, createBackend, type BackendUser } from '../ts/backend';
+import { createGate } from './auth';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
@@ -93,12 +101,12 @@ const $ = <T extends HTMLElement>(id: string): T => {
 const CITY_ID = 'sukamaju' as const;
 type AtlasJson = { frames: Record<string, { frame: { x: number; y: number; w: number; h: number } }>; meta: { size: { w: number; h: number } } };
 
-/** Preferensi shell (audio/rail) — key sendiri, tidak menyentuh save game. */
+/** Preferensi shell (audio/rail/gerbang-tamu) — key sendiri, tidak menyentuh save game. */
 const PREFS_KEY = 'juragan-indonesia-v3:prefs';
-const loadPrefs = (): { muted?: boolean } => {
+const loadPrefs = (): { muted?: boolean; guest?: boolean } => {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; }
 };
-const savePrefs = (p: { muted?: boolean }): void => {
+const savePrefs = (p: { muted?: boolean; guest?: boolean }): void => {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* hilang tak masalah */ }
 };
 
@@ -110,6 +118,35 @@ async function main(): Promise<void> {
   const atlasJson: AtlasJson = await fetch('atlas.json').then(r => r.json());
   const atlasIndex: AtlasIndex = Object.fromEntries(
     Object.entries(atlasJson.frames).map(([k, f]) => [k, f.frame]));
+
+  /* ---------- fase 6 — gerbang akun (backend sendiri, docs/BACKEND.md) ----------
+   * Urutan boot spec §Application flow: restore session → login/register/
+   * guest → load save → dunia. Sesi tersimpan (StoredAuth — ingat-saya:
+   * localStorage 30 hari / sessionStorage 12 jam) dipulihkan DULU lewat
+   * api.restore(); gerbang hanya tampil bila tidak ada sesi. Pilihan tamu
+   * diingat di prefs → boot berikutnya langsung ke dunia (gerbang tetap
+   * bisa dibuka dari popover pengaturan). JUJUR: server tak terjangkau →
+   * banner + tombol tamu tetap hidup; tidak pernah memalsukan auth sukses
+   * (uji: tests/auth.test.js + blok browser W85–W87). Migrasi tamu & save
+   * cloud versi-atomik = tugas fase 6 BERIKUTNYA (satu per sesi).
+   */
+  const prefs = loadPrefs();
+  const authStore = browserAuthStorage();
+  const api = createBackend({
+    baseUrl: (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_URL ?? '',
+    storage: authStore,
+  });
+  let account: BackendUser | null = null;
+  try { account = await api.restore(); } catch { account = null; }
+  if (!account && !prefs.guest) {
+    const gate = createGate({
+      api, storage: authStore,
+      atlas: atlasIndex, atlasW: atlasJson.meta.size.w, atlasH: atlasJson.meta.size.h,
+    });
+    const res = await gate.open();
+    if (res.mode === 'guest') savePrefs({ ...prefs, guest: true });
+    else account = res.user;
+  }
 
   // Model dunia dari save pemain bila ada (VER 3), jika tidak fixture demo
   // — hari 62 jam 0 (malam, tint aktif). Demo fixture TIDAK menimpa save
@@ -389,8 +426,48 @@ async function main(): Promise<void> {
 
   /* ---------- cangkang (HUD/rail/bar bawah/popover) ---------- */
 
-  const prefs = loadPrefs();
   let muted = !!prefs.muted;
+
+  /** Pasang identitas akun gerbang ke popover pengaturan (null = tamu). */
+  function applyAccount(): void {
+    shell.setAccount(account ? { username: account.username, email: account.email, verified: account.emailVerified } : null);
+  }
+
+  let gateOpen = false;
+  /** Gerbang DI ATAS dunia hidup (pemain tamu ingin masuk, dari popover
+   *  pengaturan): dunia dijeda selama gerbang terbuka (jam + ekonomi +
+   *  aktor — satu kebijakan jeda), lanjut mengikuti kondisi jeda pemain
+   *  sebelumnya. Sukses → identitas dipasang; save tetap lokal (sinkron
+   *  cloud = tugas fase 6 berikutnya — gerbang mengatakannya jujur). */
+  async function openAccountGate(): Promise<void> {
+    if (gateOpen) return;
+    gateOpen = true;
+    shell.openGear(false);
+    const wasPaused = clock.paused;
+    if (!clock.paused) { clock.togglePause(); shell.setSpeed(clock.speed, clock.paused); }
+    const gate = createGate({
+      api, storage: authStore, overlay: true,
+      atlas: atlasIndex, atlasW: atlasJson.meta.size.w, atlasH: atlasJson.meta.size.h,
+    });
+    const res = await gate.open();
+    gateOpen = false;
+    if (!wasPaused && clock.paused) clock.togglePause();
+    shell.setSpeed(clock.speed, clock.paused);
+    if (res.mode === 'user') {
+      account = res.user;
+      applyAccount();
+    }
+  }
+
+  /** Keluar akun (docs/BACKEND.md: logout → kembali ke gerbang): sesi
+   *  lokal dihapus klien backend (walau server tak terjangkau), preferensi
+   *  tamu dibersihkan supaya boot berikutnya menampilkan gerbang, lalu
+   *  reload. Progres lokal tidak pernah dihapus. */
+  async function logoutAccount(): Promise<void> {
+    try { await api.logout(); } catch { /* klien sudah menghapus sesi lokal */ }
+    savePrefs({ ...loadPrefs(), guest: false });
+    location.reload();
+  }
 
   const shell: Shell = createShell({
     state, cityName: CITY[CITY_ID].n,
@@ -435,7 +512,7 @@ async function main(): Promise<void> {
     },
     onAudioToggle() {
       muted = !muted;
-      savePrefs({ muted });
+      savePrefs({ ...loadPrefs(), muted });   // spread: jangan hapus prefs lain (mis. guest)
       shell.setAudio(muted);
     },
     onResetCamera() {
@@ -453,9 +530,12 @@ async function main(): Promise<void> {
     },
     onGearToggle() { shell.openGear(true); },
     onSumExpand() { fillSummary(); },
+    onAccountOpen() { void openAccountGate(); },
+    onLogout() { void logoutAccount(); },
   });
   shell.setAudio(muted);
   shell.setSpeed(1, false);
+  applyAccount();                                   // fase 6: blok akun di popover pengaturan
 
   /* ---------- idle/offline (fase 5 subsistem 3 langkah 3) ---------- */
 
@@ -715,6 +795,12 @@ async function main(): Promise<void> {
         pending: offline ? offline.pending() : 0,
         open: !!offline && offline.isOpen(),
         report: offline ? offline.lastReport() : null,
+      }),
+      /** Hook uji fase 6 — identitas akun gerbang (null = tamu) + gerbang overlay terbuka? */
+      auth: () => ({
+        mode: account ? 'account' : 'guest',
+        user: account ? { username: account.username, email: account.email, verified: account.emailVerified } : null,
+        gateOpen,
       }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,

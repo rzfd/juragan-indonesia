@@ -59,6 +59,10 @@ export interface ShellDeps {
   onBellToggle?(): void;
   onGearToggle?(): void;
   onSumExpand?(): void;
+  /** Fase 6 — klik "Masuk / daftar akun" saat tamu → buka gerbang overlay. */
+  onAccountOpen?(): void;
+  /** Fase 6 — klik "Keluar akun" → logout (main.ts: api.logout + reload). */
+  onLogout?(): void;
 }
 
 export interface ShellInfo {
@@ -73,6 +77,9 @@ export interface Shell {
   setRailActive(id: string | null): void;
   setSpeed(speed: number, paused: boolean): void;
   setAudio(muted: boolean): void;
+  /** Fase 6 — blok akun popover pengaturan: null = tamu (klik buka
+   *  gerbang), akun = identitas + tombol keluar. */
+  setAccount(acc: { username: string; email: string; verified: boolean } | null): void;
   /** Isi ulang popover notifikasi (saat dibuka; data segar dari pemanggil). */
   setNotes(alerts: HudAlert[], news: { d: number; h: number; t: string; k?: string }[]): void;
   openNotes(v: boolean): void;
@@ -93,6 +100,8 @@ function avatarHTML(d: ShellDeps): string {
 
 export function createShell(d: ShellDeps): Shell {
   const state = d.state;
+  /** Identitas akun gerbang (fase 6) — null = tamu. */
+  let account: { username: string; email: string; verified: boolean } | null = null;
 
   /* ---------- HUD atas ---------- */
   const hud = document.createElement('header');
@@ -156,6 +165,8 @@ export function createShell(d: ShellDeps): Shell {
   gear.className = 'card pop';
   gear.hidden = true;
   gear.innerHTML = `
+    <div class="prow" id="g-account"><span class="grow"><b id="g-acc-who">Masuk / daftar akun</b><span class="mut small" id="g-acc-sub">progres hanya tersimpan di perangkat ini</span></span><span class="pill gr" id="g-acc-pill">Tamu</span></div>
+    <div class="prow click" id="g-logout" hidden><span class="grow">Keluar akun<span class="mut small" id="g-acc-mail"></span></span><span aria-hidden="true">⎋</span></div>
     <div class="prow click" id="g-audio"><span class="grow">Bisukan audio<span class="mut small" id="g-audionote">mesin suara menyusul fase 7</span></span><span class="pill gr" id="g-audiostate">mati</span></div>
     <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>`;
 
@@ -194,6 +205,11 @@ export function createShell(d: ShellDeps): Shell {
   (hud.querySelector('#gear') as HTMLElement).addEventListener('click', () => { d.onGearToggle?.(); });
   (gear.querySelector('#g-audio') as HTMLElement).addEventListener('click', () => d.onAudioToggle());
   (gear.querySelector('#g-reset') as HTMLElement).addEventListener('click', () => d.onResetCamera());
+  // Blok akun (fase 6): tamu → buka gerbang; keluar hanya saat masuk.
+  (gear.querySelector('#g-account') as HTMLElement).addEventListener('click', () => {
+    if (!account) d.onAccountOpen?.();
+  });
+  (gear.querySelector('#g-logout') as HTMLElement).addEventListener('click', () => d.onLogout?.());
 
   const sumtoggle = sum.querySelector('#sumtoggle') as HTMLElement;
   sumtoggle.addEventListener('click', () => {
@@ -233,6 +249,30 @@ export function createShell(d: ShellDeps): Shell {
     setAudio(muted) {
       ($('audiobtn') as HTMLElement).textContent = muted ? '🔇' : '🔊';
       ($('g-audiostate') as HTMLElement).textContent = muted ? 'mati' : 'hidup';
+    },
+    setAccount(acc) {
+      account = acc;
+      const row = gear.querySelector('#g-account') as HTMLElement;
+      const pill = gear.querySelector('#g-acc-pill') as HTMLElement;
+      const sub = gear.querySelector('#g-acc-sub') as HTMLElement;
+      const out = gear.querySelector('#g-logout') as HTMLElement;
+      const mail = gear.querySelector('#g-acc-mail') as HTMLElement;
+      if (!acc) {
+        (row.querySelector('#g-acc-who') as HTMLElement).textContent = 'Masuk / daftar akun';
+        sub.textContent = 'progres hanya tersimpan di perangkat ini';
+        pill.textContent = 'Tamu';
+        pill.className = 'pill gr';
+        row.classList.add('click');              // tamu: baris = tombol buka gerbang
+        out.hidden = true;
+        return;
+      }
+      (row.querySelector('#g-acc-who') as HTMLElement).textContent = acc.username;
+      sub.textContent = acc.email + (acc.verified ? '' : ' · belum terverifikasi');
+      pill.textContent = 'Akun';
+      pill.className = 'pill';
+      row.classList.remove('click');             // akun: baris identitas, bukan tombol
+      out.hidden = false;
+      mail.textContent = 'sesi berakhir & kembali ke gerbang';
     },
     setNotes(alerts, news) {
       const rows = alerts.map(a =>
