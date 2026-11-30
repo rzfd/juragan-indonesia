@@ -63,6 +63,10 @@ export interface ShellDeps {
   onAccountOpen?(): void;
   /** Fase 6 — klik "Keluar akun" → logout (main.ts: api.logout + reload). */
   onLogout?(): void;
+  /** Fase 6 subsistem 2 — klik "Simpan ke cloud" (push manual versi-atomik). */
+  onCloudPush?(): void;
+  /** Fase 6 subsistem 2 — klik "Muat dari cloud" (pull + konflik ditawarkan). */
+  onCloudPull?(): void;
 }
 
 export interface ShellInfo {
@@ -80,6 +84,9 @@ export interface Shell {
   /** Fase 6 — blok akun popover pengaturan: null = tamu (klik buka
    *  gerbang), akun = identitas + tombol keluar. */
   setAccount(acc: { username: string; email: string; verified: boolean } | null): void;
+  /** Fase 6 subsistem 2 — status sinkron cloud (null/tamu: baris cloud
+   *  disembunyikan; teks dari cloudStatusText src/app/cloud.ts). */
+  setCloud(info: { sub: string; pill: string; bad?: boolean } | null): void;
   /** Isi ulang popover notifikasi (saat dibuka; data segar dari pemanggil). */
   setNotes(alerts: HudAlert[], news: { d: number; h: number; t: string; k?: string }[]): void;
   openNotes(v: boolean): void;
@@ -167,6 +174,9 @@ export function createShell(d: ShellDeps): Shell {
   gear.innerHTML = `
     <div class="prow" id="g-account"><span class="grow"><b id="g-acc-who">Masuk / daftar akun</b><span class="mut small" id="g-acc-sub">progres hanya tersimpan di perangkat ini</span></span><span class="pill gr" id="g-acc-pill">Tamu</span></div>
     <div class="prow click" id="g-logout" hidden><span class="grow">Keluar akun<span class="mut small" id="g-acc-mail"></span></span><span aria-hidden="true">⎋</span></div>
+    <div class="prow" id="g-cloudrow" hidden><span class="grow">Sinkron cloud<span class="mut small" id="g-cloud-sub">—</span></span><span class="pill" id="g-cloud-pill">—</span></div>
+    <div class="prow click" id="g-push" hidden><span class="grow">Simpan ke cloud<small class="mut">unggah progres akun (versi atomik)</small></span><span aria-hidden="true">↑</span></div>
+    <div class="prow click" id="g-pull" hidden><span class="grow">Muat dari cloud<small class="mut">ganti progres lokal dengan simpanan akun</small></span><span aria-hidden="true">↓</span></div>
     <div class="prow click" id="g-audio"><span class="grow">Bisukan audio<span class="mut small" id="g-audionote">mesin suara menyusul fase 7</span></span><span class="pill gr" id="g-audiostate">mati</span></div>
     <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>`;
 
@@ -210,6 +220,9 @@ export function createShell(d: ShellDeps): Shell {
     if (!account) d.onAccountOpen?.();
   });
   (gear.querySelector('#g-logout') as HTMLElement).addEventListener('click', () => d.onLogout?.());
+  // Sinkron cloud (fase 6 subsistem 2): hanya masuk akun (baris disembunyikan saat tamu).
+  (gear.querySelector('#g-push') as HTMLElement).addEventListener('click', () => d.onCloudPush?.());
+  (gear.querySelector('#g-pull') as HTMLElement).addEventListener('click', () => d.onCloudPull?.());
 
   const sumtoggle = sum.querySelector('#sumtoggle') as HTMLElement;
   sumtoggle.addEventListener('click', () => {
@@ -257,6 +270,9 @@ export function createShell(d: ShellDeps): Shell {
       const sub = gear.querySelector('#g-acc-sub') as HTMLElement;
       const out = gear.querySelector('#g-logout') as HTMLElement;
       const mail = gear.querySelector('#g-acc-mail') as HTMLElement;
+      // baris sinkron cloud (fase 6 subsistem 2) hanya saat masuk akun
+      const cloudRows = ['#g-cloudrow', '#g-push', '#g-pull'].map(id => gear.querySelector(id) as HTMLElement);
+      cloudRows.forEach(el => { el.hidden = !acc; });
       if (!acc) {
         (row.querySelector('#g-acc-who') as HTMLElement).textContent = 'Masuk / daftar akun';
         sub.textContent = 'progres hanya tersimpan di perangkat ini';
@@ -273,6 +289,19 @@ export function createShell(d: ShellDeps): Shell {
       row.classList.remove('click');             // akun: baris identitas, bukan tombol
       out.hidden = false;
       mail.textContent = 'sesi berakhir & kembali ke gerbang';
+    },
+    setCloud(info) {
+      const sub = gear.querySelector('#g-cloud-sub') as HTMLElement;
+      const pill = gear.querySelector('#g-cloud-pill') as HTMLElement;
+      if (!info) {
+        sub.textContent = '—';
+        pill.textContent = '—';
+        pill.className = 'pill';
+        return;
+      }
+      sub.textContent = info.sub;
+      pill.textContent = info.pill;
+      pill.className = 'pill' + (info.bad ? ' bad' : '');
     },
     setNotes(alerts, news) {
       const rows = alerts.map(a =>

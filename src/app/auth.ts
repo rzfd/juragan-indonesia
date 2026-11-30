@@ -24,8 +24,8 @@
 // Mode overlay (overlay:true): gerbang dibuka DI ATAS dunia yang sudah
 // hidup (dari popover pengaturan pemain tamu) → tombol tutup "Lanjut
 // sebagai tamu" + jeda dunia ditangani pemanggil (main.ts).
-// Sinkronisasi save cloud = tugas fase 6 berikutnya — catatan gerbang
-// mengatakannya apa adanya, tidak berpura-pura tersinkron.
+// Sinkronisasi save cloud + migrasi tamu = fase 6 subsistem 2
+// (src/app/cloud.ts) — dipicu SETELAH gerbang selesai, bukan di sini.
 import {
   BackendError,
   type AuthStorage,
@@ -179,8 +179,8 @@ export function createGate(deps: GateDeps): {
         <button type="button" id="g-health-retry">Coba lagi</button>
       </div>
       <p class="gfoot">${deps.overlay
-        ? 'Masuk dari sini tidak mengganggu dunia yang sedang berjalan. Sinkronisasi save ke akun (cloud) menyusul.'
-        : 'Progres tamu tersimpan di perangkat ini. Akun dipakai untuk menyimpan ke cloud (menyusul) dan bermain lintas perangkat.'}</p>
+        ? 'Masuk dari sini tidak mengganggu dunia yang sedang berjalan. Progres tamu bisa dipindahkan ke akunmu.'
+        : 'Progres tamu tersimpan di perangkat ini. Akun menyimpan progres ke cloud (versi atomik) dan memungkinkan bermain lintas perangkat.'}</p>
     </div>`;
 
   const $ = <T extends HTMLElement>(id: string): T => root.querySelector('#' + id) as T;

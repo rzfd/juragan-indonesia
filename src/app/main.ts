@@ -44,7 +44,12 @@
 // (src/app/auth.ts di atas klien src/ts/backend.ts, kontrak
 // docs/BACKEND.md); blok akun di popover pengaturan + gerbang overlay
 // untuk tamu; galat jujur saat server tak terjangkau, tanpa pernah
-// memalsukan auth sukses (cloud save/migrasi tamu = tugas berikutnya).
+// memalsukan auth sukses.
+// Fase 6 (subsistem 2): cloud save versi-atomik + konflik + migrasi
+// tamu (src/app/cloud.ts) — key save per akun, putSave baseVersion,
+// 409 ditawarkan ke pemain (pakai cloud/pakai lokal/tanpa aksi), save
+// lokal yang digantikan disalin ke key cadangan, push otomatis
+// rollover (throttle) saat bermain sebagai akun.
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -78,6 +83,8 @@ import { offlinePending } from '../ts/offline';
 import { createOffline, type OfflineUI } from './offline';
 import { browserAuthStorage, createBackend, type BackendUser } from '../ts/backend';
 import { createGate } from './auth';
+import { createCloud, cloudStatusText } from './cloud';
+import { accountSaveKey, SAVE_KEY_BASE } from '../ts/types';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
@@ -86,7 +93,7 @@ import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
 import { createBuildLayer, type BuildLayer } from './world/buildLayer';
 import { createBuildMode, type BuildMode } from './buildMode';
 import { createMoveMode, type CityTool, type MoveMode, type PickedInfo } from './moveMode';
-import { loadSave, makePersister } from './persist';
+import { loadSave, makePersister, readRawSave, writeRawSave } from './persist';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
 import { createPanel, type CtxPanel, type SectionId } from './shell/panels';
@@ -127,8 +134,18 @@ async function main(): Promise<void> {
    * diingat di prefs → boot berikutnya langsung ke dunia (gerbang tetap
    * bisa dibuka dari popover pengaturan). JUJUR: server tak terjangkau →
    * banner + tombol tamu tetap hidup; tidak pernah memalsukan auth sukses
-   * (uji: tests/auth.test.js + blok browser W85–W87). Migrasi tamu & save
-   * cloud versi-atomik = tugas fase 6 BERIKUTNYA (satu per sesi).
+   * (uji: tests/auth.test.js + blok browser W85–W87).
+   *
+   * Fase 6 SUBSISTEM 2 — cloud save versi-atomik (src/app/cloud.ts):
+   * - key save per akun `juragan-indonesia-v3:<userId>` (tamu = key dasar);
+   * - setelah identitas akun diketahui (restore ATAU gerbang) →
+   *   cloud.afterLogin SEBELUM loadSave: migrasi tamu (putSave base 0),
+   *   muat-cloud perangkat baru, dan tawaran "cloud lebih baru" semua
+   *   menulis key akun DULU supaya dunia boot dari keputusan itu;
+   * - konflik (409) SELALU ditawarkan ke pemain — tidak pernah menimpa
+   *   diam-diam; save lokal yang digantikan disalin ke key cadangan;
+   * - push otomatis (throttle 30 dtk) setiap rollover hari saat bermain
+   *   sebagai akun; gagal = status jujur, tidak pernah sukses palsu.
    */
   const prefs = loadPrefs();
   const authStore = browserAuthStorage();
@@ -148,11 +165,32 @@ async function main(): Promise<void> {
     else account = res.user;
   }
 
-  // Model dunia dari save pemain bila ada (VER 3), jika tidak fixture demo
-  // — hari 62 jam 0 (malam, tint aktif). Demo fixture TIDAK menimpa save
-  // pemain (kebijakan src/app/persist.ts; migrasi save lama = fase 6).
-  const { state, origin } = loadSave();
-  const persister = makePersister(origin);
+  /** Key save aktif: key dasar (tamu) atau key akun (fase 6 subsistem 2). */
+  let saveKey = SAVE_KEY_BASE;
+  /** Shell dipasang belakangan (fase 4) — onStatus cloud bisa menyala
+   *  SEBELUM shell dibuat (afterLogin di boot) → guard lewat ref ini. */
+  let shellRef: Shell | null = null;
+  const cloud = createCloud({
+    api,
+    accountId: () => (account ? account.id : null),
+    guestRaw: () => readRawSave(SAVE_KEY_BASE),
+    accountRaw: () => (account ? readRawSave(accountSaveKey(account.id)) : null),
+    writeAccount: raw => !!account && writeRawSave(accountSaveKey(account.id), raw),
+    backupAccount: raw => !!account && writeRawSave(SAVE_KEY_BASE + ':backup:' + account.id, raw),
+    onStatus: () => refreshAccountUI(),
+    reload: () => location.reload(),
+  });
+  if (account) {
+    saveKey = accountSaveKey(account.id);
+    await cloud.afterLogin(account, 'boot');   // keputusan (migrasi/muat/banding) sebelum dunia dimuat
+  }
+
+  // Model dunia dari save pemain di key aktif bila ada (VER 3), jika tidak
+  // fixture demo — hari 62 jam 0 (malam, tint aktif). Demo fixture TIDAK
+  // menimpa save pemain (kebijakan src/app/persist.ts; migrasi save lama
+  // tetap fase 6 lanjutan).
+  const { state, origin } = loadSave(saveKey);
+  const persister = makePersister(origin, () => saveKey);
   const scene: CitySceneModel = buildCityScene(state, CITY_ID);
 
   // Jam dunia: 1x = 1 jam game/detik (konvensi legacy); jeda = 0x.
@@ -222,7 +260,15 @@ async function main(): Promise<void> {
     const d0 = state.day;
     simHour(state, ships);
     pushShips(ships);
-    if (state.day !== d0) { persister.save(state); return true; }
+    if (state.day !== d0) {
+      persister.save(state);
+      // Push otomatis (fase 6 subsistem 2): hanya saat bermain SEBAGAI
+      // akun dengan save lokal akun — throttle 30 dtk di cloud.ts; gagal
+      // jaringan/konflik = status jujur di popover (409 tidak pernah
+      // diresolusi diam-diam; auto-push berhenti sampai pemain memutus).
+      if (account && origin === 'local' && saveKey === accountSaveKey(account.id)) void cloud.push('auto');
+      return true;
+    }
     return false;
   }
 
@@ -428,17 +474,22 @@ async function main(): Promise<void> {
 
   let muted = !!prefs.muted;
 
-  /** Pasang identitas akun gerbang ke popover pengaturan (null = tamu). */
-  function applyAccount(): void {
-    shell.setAccount(account ? { username: account.username, email: account.email, verified: account.emailVerified } : null);
+  /** Pasang identitas akun + status sinkron cloud ke popover pengaturan
+   *  (null = tamu). Dipanggil dari onStatus cloud SEBELUM shell dibuat →
+   *  guard shellRef (status terakhir dibaca ulang saat shell siap). */
+  function refreshAccountUI(): void {
+    if (!shellRef) return;
+    shellRef.setAccount(account ? { username: account.username, email: account.email, verified: account.emailVerified } : null);
+    shellRef.setCloud(account ? cloudStatusText(cloud.status()) : null);
   }
 
   let gateOpen = false;
   /** Gerbang DI ATAS dunia hidup (pemain tamu ingin masuk, dari popover
-   *  pengaturan): dunia dijeda selama gerbang terbuka (jam + ekonomi +
-   *  aktor — satu kebijakan jeda), lanjut mengikuti kondisi jeda pemain
-   *  sebelumnya. Sukses → identitas dipasang; save tetap lokal (sinkron
-   *  cloud = tugas fase 6 berikutnya — gerbang mengatakannya jujur). */
+   *  pengaturan): dunia dijeda selama gerbang + keputusan cloud terbuka
+   *  (jam + ekonomi + aktor — satu kebijakan jeda), lanjut mengikuti
+   *  kondisi jeda pemain sebelumnya. Sukses → identitas + keputusan sinkron
+   *  cloud (migrasi tamu dijalankan mulus di atas dunya hidup; memuat
+   *  cloud butuh reload = pilihan eksplisit). */
   async function openAccountGate(): Promise<void> {
     if (gateOpen) return;
     gateOpen = true;
@@ -450,13 +501,20 @@ async function main(): Promise<void> {
       atlas: atlasIndex, atlasW: atlasJson.meta.size.w, atlasH: atlasJson.meta.size.h,
     });
     const res = await gate.open();
+    if (res.mode === 'user') {
+      account = res.user;
+      // Flush live → disk DULU (state tamu di key dasar masih key aktif)
+      // supaya migrasi/push cloud membaca progres SUNGGUHAN yang berjalan.
+      if (origin === 'local') persister.save(state);
+      // Keputusan cloud (migrasi tamu / banding / muat) saat dunia dijeda;
+      // 409 & pilihan selalu ditawarkan — tak pernah menimpa diam-diam.
+      const { tookOver } = await cloud.afterLogin(res.user, 'overlay');
+      if (tookOver) saveKey = accountSaveKey(res.user.id);   // progres tamu kini progres akun
+      refreshAccountUI();
+    }
     gateOpen = false;
     if (!wasPaused && clock.paused) clock.togglePause();
     shell.setSpeed(clock.speed, clock.paused);
-    if (res.mode === 'user') {
-      account = res.user;
-      applyAccount();
-    }
   }
 
   /** Keluar akun (docs/BACKEND.md: logout → kembali ke gerbang): sesi
@@ -467,6 +525,21 @@ async function main(): Promise<void> {
     try { await api.logout(); } catch { /* klien sudah menghapus sesi lokal */ }
     savePrefs({ ...loadPrefs(), guest: false });
     location.reload();
+  }
+
+  /** Simpan ke cloud (tombol popover): flush live → disk dulu supaya yang
+   *  diunggah = progres SUNGGUHAN saat ini, lalu push versi-atomik. */
+  async function cloudPush(): Promise<void> {
+    if (account && origin === 'local' && saveKey === accountSaveKey(account.id)) persister.save(state);
+    await cloud.push('manual');
+  }
+
+  /** Muat dari cloud (tombol popover): flush dulu (sisi "browser ini"
+   *  current), lalu bandingkan bila ada lokal — tidak pernah menimpa
+   *  diam-diam; tanpa lokal akun = muat langsung + reload. */
+  async function cloudPull(): Promise<void> {
+    if (account && origin === 'local' && saveKey === accountSaveKey(account.id)) persister.save(state);
+    await cloud.pull();
   }
 
   const shell: Shell = createShell({
@@ -532,10 +605,13 @@ async function main(): Promise<void> {
     onSumExpand() { fillSummary(); },
     onAccountOpen() { void openAccountGate(); },
     onLogout() { void logoutAccount(); },
+    onCloudPush() { void cloudPush(); },
+    onCloudPull() { void cloudPull(); },
   });
+  shellRef = shell;                                 // fase 6: onStatus cloud kini bisa mengecat
   shell.setAudio(muted);
   shell.setSpeed(1, false);
-  applyAccount();                                   // fase 6: blok akun di popover pengaturan
+  refreshAccountUI();                               // fase 6: blok akun + status cloud di popover
 
   /* ---------- idle/offline (fase 5 subsistem 3 langkah 3) ---------- */
 
@@ -601,10 +677,13 @@ async function main(): Promise<void> {
     if (!t.closest('#gear') && !t.closest('#gearpop')) shell.openGear(false);
   });
   // Escape: tutup modal offline bila terbuka (lapisan cangkang), lalu
-  // batalkan konfirmasi (gratis), lalu keluar mode kota aktif.
+  // modal cloud (konflik/migrasi — tanpa aksi), lalu batalkan konfirmasi
+  // (gratis), lalu keluar mode kota aktif.
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
     if (offline && offline.isOpen()) { offline.close(); return; }
+    const cov = document.getElementById('cloudov');
+    if (cov && !cov.hidden) return;               // cloud.ts menangani sendiri (tanpa aksi)
     if (bm && bm.active) {
       if (bm.snapshot().pending) bm.cancel();
       else bm.exit();
@@ -801,6 +880,13 @@ async function main(): Promise<void> {
         mode: account ? 'account' : 'guest',
         user: account ? { username: account.username, email: account.email, verified: account.emailVerified } : null,
         gateOpen,
+      }),
+      /** Hook uji fase 6 subsistem 2 — status/meta sinkron cloud + key save aktif. */
+      cloud: () => ({
+        status: cloud.status(),
+        meta: cloud.meta(),
+        key: saveKey,
+        account: account ? account.id : null,
       }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,

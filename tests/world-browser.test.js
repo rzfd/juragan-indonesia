@@ -38,6 +38,12 @@
 // SUNGGUHAN diuji end-to-end di tests/auth.test.js blok G (server
 // Fastify + PostgreSQL nyata) — browser di sini tanpa API, jalur
 // tamu & galat yang diuji, tidak dipalsukan.
+// FASE 6 SUBSISTEM 2 (W94–W101): cloud save versi-atomik + migrasi tamu
+// + konflik (src/app/cloud.ts) — fetch di-intersep addInitScript dengan
+// mock per kontrak docs/BACKEND.md (aturan PUT baseVersion/409 salinan
+// server/src/app.js) supaya daftar+login+migrasi+push/pull+konflik+
+// offline teruji di DOM browser SUNGGUHAN atas progres tamu nyata hasil
+// suite; blok ini JUJUR berbeda dari W85–W87 (mock vs tanpa API).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -2394,6 +2400,303 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   }
 
   check('W93 tanpa error halaman/konsol sepanjang suite (termasuk gerbang akun fase 6)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 6 subsistem 2 — cloud save + migrasi tamu (W94–W101) ----------
+   * Intersep fetch SEBELUM aplikasi boot (addInitScript → navigasi
+   * berikutnya) dengan mock per kontrak docs/BACKEND.md (health, register,
+   * me, GET/PUT /api/saves/main dengan aturan baseVersion 409 eksak dari
+   * server/src/app.js) supaya jalur login + migrasi + konflik SUNGGUHAN
+   * teruji di DOM browser nyata — blok W85–W87 sebelumnya memang tanpa API
+   * (jalur jujur). Mock di-seed dari localStorage agar lintas reload.
+   * Save tamu yang dimigrasikan = progres NYATA hasil suite (key dasar),
+   * bukan fixture karangan. */
+  const guestSnap = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    return { day: s.day, cash: s.cash, biz: s.biz.length };
+  });
+  await page.addInitScript(() => {
+    const SEED_KEY = '__mockapi_seed';
+    const M = window.__MOCKAPI = { calls: [], users: [], saves: {}, dead: false, html: false };
+    try {
+      const seed = JSON.parse(localStorage.getItem(SEED_KEY) || 'null');
+      if (seed) { M.users = seed.users || []; M.saves = seed.saves || {}; }
+    } catch { /* seed rusak → mock kosong jujur */ }
+    M.saveSeed = () => { try { localStorage.setItem(SEED_KEY, JSON.stringify({ users: M.users, saves: M.saves })); } catch { } };
+    const json = (status, body) => ({ status, text: async () => JSON.stringify(body ?? null) });
+    const dto = u => ({ id: 'u-' + u.username, username: u.username, email: u.email, displayName: u.username, emailVerified: u.verified, createdAt: '2026-11-30T00:00:00Z' });
+    const byToken = init => M.users.find(v => 'a.' + v.username === (((init && init.headers) || {}).Authorization || '').replace('Bearer ', ''));
+    M.handle = async (method, p, body, init) => {
+      M.calls.push({ method, path: p, body });
+      if (M.dead) throw new TypeError('fetch failed');
+      if (M.html) return { status: 200, text: async () => '<!doctype html><title>salah sambung</title>' };
+      if (p === '/api/health') return json(200, { ok: true, db: true, mailMode: 'memory', requireEmailVerification: false });
+      if (p === '/api/auth/register') {
+        if (String(body.password || '').length < 8) return json(400, { error: 'weak_password', message: 'Kata sandi terlalu lemah atau terlalu umum.' });
+        if (M.users.some(u => u.email === body.email)) return json(409, { error: 'email_taken', message: 'Email sudah dipakai akun lain.' });
+        M.users.push({ username: body.username, email: body.email, password: body.password, verified: true });
+        // verifikasi tak wajib (kontrak: session? opsional) → sesi langsung
+        return json(201, { user: dto(M.users[M.users.length - 1]), needsVerification: false, session: { accessToken: 'a.' + body.username, refreshToken: 'r.' + body.username, expiresIn: 900, tokenType: 'Bearer' } });
+      }
+      if (p === '/api/me') {
+        const u = byToken(init);
+        return u ? json(200, { user: dto(u) }) : json(401, { error: 'unauthorized', message: 'Butuh login.' });
+      }
+      if (p === '/api/saves/main' && method === 'GET') {
+        const u = byToken(init);
+        if (!u) return json(401, { error: 'unauthorized', message: 'Butuh login.' });
+        const row = M.saves['u-' + u.username];
+        return row
+          ? json(200, { slot: 'main', version: row.version, gameVersion: 3, data: row.data, updatedAt: row.updatedAt })
+          : json(404, { error: 'not_found', message: 'Belum ada save di slot ini' });
+      }
+      if (p === '/api/saves/main' && method === 'PUT') {
+        const u = byToken(init);
+        if (!u) return json(401, { error: 'unauthorized', message: 'Butuh login.' });
+        const uid = 'u-' + u.username;
+        const conflict = cur => json(409, {
+          error: 'conflict', message: 'Save di server berbeda dari versi yang kamu punya',
+          current: cur ? { version: cur.version, gameVersion: 3, data: cur.data, updatedAt: cur.updatedAt } : null,
+        });
+        const row = M.saves[uid];
+        if (!row) {
+          if (body.baseVersion !== 0) return conflict(null);
+          M.saves[uid] = { version: 1, data: body.data, updatedAt: new Date().toISOString() };
+          return json(200, { slot: 'main', version: 1, updatedAt: M.saves[uid].updatedAt });
+        }
+        if (row.version !== body.baseVersion) return conflict(row);
+        row.data = body.data;
+        row.updatedAt = new Date().toISOString();
+        row.version += 1;
+        return json(200, { slot: 'main', version: row.version, updatedAt: row.updatedAt });
+      }
+      return json(404, { error: 'not_found', message: 'Endpoint tidak ditemukan.' });
+    };
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.indexOf('/api/') === -1) return real(input, init);
+      const method = (init && init.method) || 'GET';
+      let body = {};
+      if (init && init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
+      const p = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+      const r = await M.handle(method, p, body, init);
+      return { status: r.status, text: r.text };
+    };
+  });
+
+  // sesi/prefs/meta bersih → gerbang muncul; save tamu (progres nyata
+  // suite) DIBIARKAN + lastTs segar supaya tawaran offline tak mengganggu.
+  await page.evaluate(() => {
+    localStorage.removeItem('juragan-auth');
+    localStorage.removeItem('juragan-indonesia-v3:prefs');
+    localStorage.removeItem('juragan-indonesia-v3:cloudmeta');
+    const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+    s.lastTs = Date.now();
+    localStorage.setItem('juragan-indonesia-v3', JSON.stringify(s));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#gate', { timeout: 15000 });
+  await page.waitForFunction(() => (window.__MOCKAPI || {}).calls, null, { timeout: 8000 });
+  {
+    const hb = await page.evaluate(() => ({
+      healthCalled: window.__MOCKAPI.calls.some(c => c.path === '/api/health'),
+      bannerHidden: document.getElementById('g-health').hidden,
+    }));
+    check('W94a mock API hidup (kontrak BACKEND.md): health terjawab → TANPA banner offline',
+      hb.healthCalled && hb.bannerHidden);
+  }
+  await page.click('#g-to-reg');
+  await page.fill('#g-reg-name', 'budicloud');
+  await page.fill('#g-reg-email', 'budicloud@example.com');
+  await page.fill('#g-reg-pw', 'Rahasia-Kuat-77');
+  await page.fill('#g-reg-pw2', 'Rahasia-Kuat-77');
+  await page.check('#g-terms');
+  await page.click('#g-do-reg');
+  await page.waitForSelector('#cloudov h2', { timeout: 15000 });
+  {
+    const mig = await page.evaluate(snap => ({
+      h2: document.querySelector('#cloudov h2').textContent,
+      body: document.querySelector('#cloudov').textContent,
+      day: snap.day,
+    }), guestSnap);
+    check('W94b login akun baru + save tamu ada + cloud kosong → tawaran MIGRASI dengan progres nyata (Hari ' + mig.day + ' · Lv · kas Rp)',
+      /Pindahkan progres tamu/.test(mig.h2)
+      && mig.body.includes('Hari ' + mig.day) && /Lv /.test(mig.body) && /kas Rp /.test(mig.body)
+      && /budicloud/.test(mig.body));
+  }
+  await page.click('#cloudov [data-cloud="migrate"]');
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  {
+    const mig2 = await page.evaluate(snap => {
+      const acc = JSON.parse(localStorage.getItem('juragan-indonesia-v3:u-budicloud') || 'null');
+      return {
+        puts: window.__MOCKAPI.calls.filter(c => c.method === 'PUT' && c.path === '/api/saves/main'),
+        acc, baseExists: localStorage.getItem('juragan-indonesia-v3') !== null,
+        meta: JSON.parse(localStorage.getItem('juragan-indonesia-v3:cloudmeta') || '{}'),
+        cloud: window.__W3.cloud(),
+        snap,
+      };
+    }, guestSnap);
+    check('W95a migrasi sukses: putSave(baseVersion 0) → v1 · key akun = progres tamu (Hari ' + guestSnap.day + ') · key tamu TIDAK dihapus · meta v1 · hook cloud synced v1',
+      mig2.puts.some(c => c.body.baseVersion === 0)
+      && mig2.acc && mig2.acc.day === guestSnap.day && Math.abs(mig2.acc.cash - guestSnap.cash) < 1
+      && mig2.baseExists
+      && mig2.meta['u-budicloud'] && mig2.meta['u-budicloud'].v === 1
+      && mig2.cloud.status.kind === 'synced' && mig2.cloud.status.v === 1
+      && mig2.cloud.key === 'juragan-indonesia-v3:u-budicloud');
+  }
+  // jeda SEGERA supaya rollover tidak menambah putSave otomatis sebelum
+  // blok angka-eksak berikut (ekonomi 1x rollover tiap ~24 dtk).
+  await page.click('#bbar [data-speed="0"]');
+  await page.click('#gear');
+  await page.waitForTimeout(250);
+  {
+    const gear1 = await page.evaluate(() => ({
+      who: document.getElementById('g-acc-who').textContent,
+      cloudRow: !document.getElementById('g-cloudrow').hidden,
+      sub: document.getElementById('g-cloud-sub').textContent,
+      pill: document.getElementById('g-cloud-pill').textContent,
+      push: !document.getElementById('g-push').hidden,
+      pull: !document.getElementById('g-pull').hidden,
+    }));
+    check('W95b popover akun: identitas budicloud + baris sinkron TAMPIL · status "tersinkron · versi 1" + pill Tersinkron + tombol Simpan/Muat hidup',
+      gear1.who === 'budicloud' && gear1.cloudRow && gear1.push && gear1.pull
+      && /^tersinkron · versi 1/.test(gear1.sub) && gear1.pill === 'Tersinkron');
+  }
+  await page.click('#hudclock');                     // tutup popover (klik luar)
+  await page.click('#gear');
+  await page.click('#g-push');                       // Simpan ke cloud (manual)
+  await page.waitForFunction(() => /^tersinkron · versi 2/.test(document.getElementById('g-cloud-sub').textContent), null, { timeout: 8000 });
+  {
+    const push1 = await page.evaluate(() => ({
+      sub: document.getElementById('g-cloud-sub').textContent,
+      puts: window.__MOCKAPI.calls.filter(c => c.method === 'PUT').map(c => c.body.baseVersion),
+      ver: window.__MOCKAPI.saves['u-budicloud'].version,
+      meta: JSON.parse(localStorage.getItem('juragan-indonesia-v3:cloudmeta'))['u-budicloud'].v,
+    }));
+    check('W96 Simpan ke cloud NYATA: putSave(base=1) → v2 · meta v2 · status "versi 2"',
+      push1.puts[push1.puts.length - 1] === 1 && push1.ver === 2 && push1.meta === 2
+      && /^tersinkron · versi 2/.test(push1.sub));
+  }
+  await page.click('#hudclock');
+  // push OTOMATIS: jalankan dunia 4x → rollover hari men-save → auto-push
+  // (throttle 30 dtk di cloud.ts) — poll sampai PUT tambahan SUNGGUHAN ada
+  // (pola W53a: poll-until, bukan sleep tetap).
+  await page.click('#bbar [data-speed="4"]');
+  {
+    const base = await page.evaluate(() => window.__MOCKAPI.calls.filter(c => c.method === 'PUT').length);
+    let autoOk = false;
+    for (let t = 0; t < 60 && !autoOk; t++) {
+      await page.waitForTimeout(1000);
+      autoOk = await page.evaluate(n => window.__MOCKAPI.calls.filter(c => c.method === 'PUT').length > n, base);
+    }
+    const auto = await page.evaluate(() => ({
+      puts: window.__MOCKAPI.calls.filter(c => c.method === 'PUT').map(c => c.body.baseVersion),
+      ver: window.__MOCKAPI.saves['u-budicloud'].version,
+    }));
+    check('W97 push OTOMATIS rollover (4x): PUT tambahan tanpa klik · versi cloud naik ≥3 · status tetap jujur',
+      autoOk && auto.ver >= 3 && auto.puts.length >= 3, 'versi=' + auto.ver);
+  }
+  await page.click('#bbar [data-speed="0"]');
+  // "perangkat lain" menulis v7 (Hari 500) → reload → sesi dipulihkan →
+  // modal "cloud lebih baru" → pakai cloud → backup lokal lama dulu.
+  await page.evaluate(() => {
+    const M = window.__MOCKAPI;
+    const raw = localStorage.getItem('juragan-indonesia-v3:u-budicloud');
+    const s = JSON.parse(raw);
+    s.lastTs = Date.now();                            // tawaran offline tak mengganggu boot
+    localStorage.setItem('juragan-indonesia-v3:u-budicloud', JSON.stringify(s));
+    const other = JSON.parse(raw);
+    other.day = 500; other.cash = 999888777; other.name = 'Budi Cloud';
+    M.saves['u-budicloud'] = { version: 7, data: other, updatedAt: new Date().toISOString() };
+    M.saveSeed();
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#cloudov h2', { timeout: 15000 });
+  {
+    const newer = await page.evaluate(() => ({
+      h2: document.querySelector('#cloudov h2').textContent,
+      body: document.querySelector('#cloudov').textContent,
+    }));
+    check('W98a reload dengan sesi dipulihkan + cloud v7 > meta → modal "Ada simpanan cloud yang lebih baru" (Hari 500 vs lokal)',
+      /simpanan cloud yang lebih baru/.test(newer.h2) && /Hari 500/.test(newer.body) && /versi 7/.test(newer.body));
+  }
+  await page.click('#cloudov [data-cloud="cloud"]');
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f));
+  }, null, { timeout: 15000 });
+  {
+    const loaded = await page.evaluate(() => ({
+      clock: document.getElementById('hudclock').textContent,
+      acc: JSON.parse(localStorage.getItem('juragan-indonesia-v3:u-budicloud')),
+      backup: JSON.parse(localStorage.getItem('juragan-indonesia-v3:backup:u-budicloud') || 'null'),
+      meta: JSON.parse(localStorage.getItem('juragan-indonesia-v3:cloudmeta'))['u-budicloud'].v,
+    }));
+    check('W98b pakai cloud: dunia boot Hari 500 · key cadangan = lokal lama (never delete progress) · meta v7',
+      /Hari 500/.test(loaded.clock)
+      && loaded.acc.day === 500 && Math.abs(loaded.acc.cash - 999888777) < 1
+      && loaded.backup && loaded.backup.v === 3 && loaded.backup.day !== 500
+      && loaded.meta === 7);
+  }
+  // konflik push manual: "perangkat lain" menulis v9 (Hari 600) → Simpan →
+  // 409 → modal → pakai browser → putSave(base=9) → v10.
+  await page.evaluate(() => {
+    const M = window.__MOCKAPI;
+    const other2 = JSON.parse(localStorage.getItem('juragan-indonesia-v3:u-budicloud'));
+    other2.day = 600;
+    M.saves['u-budicloud'] = { version: 9, data: other2, updatedAt: new Date().toISOString() };
+    M.saveSeed();
+  });
+  await page.click('#gear');
+  await page.click('#g-push');
+  await page.waitForSelector('#cloudov h2', { timeout: 15000 });
+  {
+    const conf = await page.evaluate(() => ({
+      h2: document.querySelector('#cloudov h2').textContent,
+    }));
+    check('W99a push basi (meta 7 vs cloud 9) → 409 → modal "Simpanan cloud berubah" — bukan penimpaan diam-diam',
+      /Simpanan cloud berubah/.test(conf.h2));
+  }
+  await page.click('#cloudov [data-cloud="local"]');
+  await page.waitForFunction(() => /^tersinkron · versi 10/.test(document.getElementById('g-cloud-sub').textContent), null, { timeout: 8000 });
+  {
+    const conf2 = await page.evaluate(() => ({
+      puts: window.__MOCKAPI.calls.filter(c => c.method === 'PUT').map(c => ({ b: c.body.baseVersion, day: c.body.data.day })),
+      save: window.__MOCKAPI.saves['u-budicloud'],
+      sub: document.getElementById('g-cloud-sub').textContent,
+      meta: JSON.parse(localStorage.getItem('juragan-indonesia-v3:cloudmeta'))['u-budicloud'].v,
+    }));
+    check('W99b pilih browser → putSave(base=9) → v10 · data cloud kini = lokal (Hari 500) · meta v10 · status "versi 10"',
+      conf2.puts.some(p => p.b === 7 && p.day === 500) && conf2.puts.some(p => p.b === 9 && p.day === 500)
+      && conf2.save.version === 10 && conf2.save.data.day === 500
+      && conf2.meta === 10 && /^tersinkron · versi 10/.test(conf2.sub));
+  }
+  // kejujuran offline di jalur nyata: server mati → pill Offline, meta
+  // TIDAK naik (tidak pernah sukses palsu).
+  await page.evaluate(() => { window.__MOCKAPI.dead = true; });
+  await page.click('#gear');
+  await page.click('#g-push');
+  await page.waitForFunction(() => document.getElementById('g-cloud-pill').textContent === 'Offline', null, { timeout: 8000 });
+  {
+    const off = await page.evaluate(() => ({
+      pill: document.getElementById('g-cloud-pill').textContent,
+      sub: document.getElementById('g-cloud-sub').textContent,
+      meta: JSON.parse(localStorage.getItem('juragan-indonesia-v3:cloudmeta'))['u-budicloud'].v,
+    }));
+    check('W100 server mati → pill Offline + sub "server tak terjangkau" · meta tetap v10 (anti fake-sync)',
+      off.pill === 'Offline' && /server tak terjangkau/.test(off.sub) && off.meta === 10);
+    await page.evaluate(() => { window.__MOCKAPI.dead = false; });
+  }
+
+  check('W101 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik fase 6 subsistem 2)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();
