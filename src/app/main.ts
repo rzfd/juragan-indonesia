@@ -93,6 +93,7 @@ import {
 } from '../ts/company';
 import { offlinePending } from '../ts/offline';
 import { TUT, tutCard, tutEvent, tutReset, tutSkip, type TutAdvance } from '../ts/tutorial';
+import { createAudio, type AudioEngine } from '../ts/audio';
 import { createOffline, type OfflineUI } from './offline';
 import { browserAuthStorage, createBackend, BackendError, type BackendUser } from '../ts/backend';
 import { createGate } from './auth';
@@ -122,12 +123,15 @@ const $ = <T extends HTMLElement>(id: string): T => {
 const CITY_ID = 'sukamaju' as const;
 type AtlasJson = { frames: Record<string, { frame: { x: number; y: number; w: number; h: number } }>; meta: { size: { w: number; h: number } } };
 
-/** Preferensi shell (audio/rail/gerbang-tamu) — key sendiri, tidak menyentuh save game. */
+/** Preferensi shell (gerbang-tamu; audio kini di SAVE game — fase 7) —
+ *  key sendiri, tidak menyentuh save game. (prefs.muted era stopgap
+ *  fase 4 dibiarkan di localStorage bila ada: tidak dipakai, tidak
+ *  dihapus — bukan data game.) */
 const PREFS_KEY = 'juragan-indonesia-v3:prefs';
 const loadPrefs = (): { muted?: boolean; guest?: boolean } => {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; }
 };
-const savePrefs = (p: { muted?: boolean; guest?: boolean }): void => {
+const savePrefs = (p: { guest?: boolean }): void => {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* hilang tak masalah */ }
 };
 
@@ -206,6 +210,19 @@ async function main(): Promise<void> {
   // fixture TIDAK menimpa save pemain (kebijakan src/app/persist.ts).
   const { state, origin, migrated } = loadSave(saveKey);
   const persister = makePersister(origin, () => saveKey);
+
+  /* ---------- fase 7 subsistem 2 — mesin audio (salinan EKSAK legacy) ----------
+   * src/ts/audio.ts = AU/auInit/auApply/tone/auMusic/sfx v2.js 34–44
+   * (ambient kota noise-loop + musik 16-langkah + SFX ok/err/coin/UI —
+   * TANPA file eksternal). state disimpan sebagai referensi: set.mute/
+   * set.vol (ternormalisasi migrate fase 6) langsung menggerakkan mesin.
+   * RESPECT AUTOPLAY: ctx dibuat DI DALAM gesture (padanan pointerdown
+   * game.js 739 `if(!S.set.mute)auInit()`) + resume() tambahan bila ctx
+   * tertahan (penyimpangan jujur terdokumentasi di header modul).
+   * Panggilan sfx per tempat legacy: toast → ok/err (v2.js 27), bangun
+   * sukses → coin (kconfirm game.js 716), klik aksi → tap (delegasi
+   * game.js 729). */
+  const audio: AudioEngine = createAudio(state);
   const scene: CitySceneModel = buildCityScene(state, CITY_ID);
 
   // Jam dunia: 1x = 1 jam game/detik (konvensi legacy); jeda = 0x.
@@ -564,7 +581,11 @@ async function main(): Promise<void> {
 
   /* ---------- cangkang (HUD/rail/bar bawah/popover) ---------- */
 
-  let muted = !!prefs.muted;
+  /* Audio fase 7: sumber kebenaran mute/vol = SAVE (state.set — salinan
+   * A_ACT.mute game.js 719 + listener input data-vol game.js 738), BUKAN
+   * lagi preferensi shell prefs (stopgap fase 4, KNOWN-ISSUES #25 selesai).
+   * prefs.muted lama di localStorage dibiarkan apa adanya (tidak dipakai,
+   * tidak dihapus — bukan data game). */
 
   /** Pasang identitas akun + status sinkron cloud ke popover pengaturan
    *  (null = tamu). Dipanggil dari onStatus cloud SEBELUM shell dibuat →
@@ -708,10 +729,28 @@ async function main(): Promise<void> {
       else document.documentElement.requestFullscreen?.().catch(() => { /* ditolak: abaikan */ });
     },
     onAudioToggle() {
-      muted = !muted;
-      savePrefs({ ...loadPrefs(), muted });   // spread: jangan hapus prefs lain (mis. guest)
-      shell.setAudio(muted);
+      // A_ACT.mute game.js 719 salinan EKSAK: toggle S.set.mute → bila
+      // membunyikan kembali, auInit (mesin hidup pertama kali di sini bila
+      // pemain tidak pernah men-pointer dunia) → auApply. Legacy tidak
+      // save() di aksi ini (menunggu save alami) — v3 menyimpan segera
+      // (kelas penyimpangan #42, kebijakan persist fase 5/7) supaya
+      // pilihan bertahan lintas reload.
+      state.set.mute = !state.set.mute;
+      if (!state.set.mute) audio.init();
+      audio.apply();
+      persister.save(state);
+      shell.setAudio(state.set.mute);
     },
+    onVolume(k, raw) {
+      // Listener input data-vol game.js 738 salinan EKSAK: vol[k] = nilai/
+      // 100 → auInit → auApply (tanpa re-render, padanan legacy). Simpan
+      // segera = kelas #42 (legacy menunggu save alami).
+      state.set.vol[k] = raw / 100;
+      audio.init();
+      audio.apply();
+      persister.save(state);
+    },
+    onSfx: k => audio.sfx(k),
     onResetCamera() {
       camera?.viewport.animate({ time: 300, position: { x: 450, y: 320 }, scale: 1 });
     },
@@ -750,7 +789,7 @@ async function main(): Promise<void> {
     },
   });
   shellRef = shell;                                 // fase 6: onStatus cloud kini bisa mengecat
-  shell.setAudio(muted);
+  shell.setAudio(state.set.mute);                   // fase 7: ikut save (set.mute ternormalisasi migrate)
   shell.setSpeed(1, false);
   refreshAccountUI();                               // fase 6: blok akun + status cloud di popover
 
@@ -824,6 +863,27 @@ async function main(): Promise<void> {
     if (!t.closest('#bell') && !t.closest('#notes')) shell.openNotes(false);
     if (!t.closest('#gear') && !t.closest('#gearpop')) shell.openGear(false);
   });
+
+  /* ---------- fase 7 subsistem 2 — autoplay + sfx tap (salinan legacy) ----------
+   * pointerdown game.js 739: `pDown=true;if(!S.set.mute)auInit()` — ctx
+   * WebAudio dibuat DI DALAM gesture sehingga autoplay policy terpenuhi
+   * (padanan implisit legacy); tambahan jujur v3: resume() bila ctx
+   * tertahan 'suspended' (lihat header src/ts/audio.ts). */
+  document.addEventListener('pointerdown', () => {
+    if (!state.set.mute) audio.init();
+    audio.resume();
+  });
+  // sfx('tap') klik aksi — padanan delegasi [data-a] game.js 729
+  // (`sfx('tap')` SEBELUM aksi): listener CAPTURE di document supaya
+  // bunyi tap mendahului handler elemen, urutan dengar = legacy. Cakupan
+  // padanan kontrol aksi cangkang v3: tombol <button> + baris klik-able
+  // popover (.prow.click) + baris klik-able panel (.row.click — katalog
+  // bangun, toggle beli otomatis, resep, daftar karyawan/riset);
+  // tombol disabled tidak mengirim click — silent, seperti legacy.
+  document.addEventListener('click', ev => {
+    const el = (ev.target as HTMLElement).closest('button, .prow.click, .row.click');
+    if (el && !(el as HTMLElement).hasAttribute('disabled')) audio.sfx('tap');
+  }, true);
   // Escape: tutup modal offline bila terbuka (lapisan cangkang), lalu
   // modal cloud (konflik/migrasi — tanpa aksi), lalu modal profil
   // (fase 6 subsistem 3 — profile.ts menangani sendiri, tanpa aksi),
@@ -918,9 +978,11 @@ async function main(): Promise<void> {
       minimap.addOwned(sp);
       countEl.textContent = `${scene.entities.length} / ${scene.sprites.length - scene.entities.length}`;
       // Tutorial kontekstual (kconfirm game.js 716, urutan EKSAK: news →
-      // tut('build') → tut('expand') bila bisnis PERTAMA di kota itu →
-      // save): `first` legacy dihitung SEBELUM addBiz — bentuk setara
-      // setelah addBiz = jumlah bisnis di kota itu === 1.
+      // sfx('coin') → tut('build') → tut('expand') bila bisnis PERTAMA di
+      // kota itu → save): `first` legacy dihitung SEBELUM addBiz — bentuk
+      // setara setelah addBiz = jumlah bisnis di kota itu === 1. (news
+      // terjadi di dalam buildBiz murni — urutan relatif tetap.)
+      audio.sfx('coin');
       tutToast(tutEvent(state, 'build'));
       if (state.biz.filter(x => x.city === b.city).length === 1) tutToast(tutEvent(state, 'expand'));
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
@@ -1092,6 +1154,20 @@ async function main(): Promise<void> {
         total: TUT.length,
         gems: state.gems,
         card: tutCard(state) ? tutCard(state)!.label : null,
+      }),
+      /** Hook uji fase 7 subsistem 2 — mesin audio: hidup?, mute/vol
+       *  (dari save), nilai gain NYATA node WebAudio (null bila mesin
+       *  belum hidup — autoplay: mesin hanya dibuat di gesture), state
+       *  ctx, jumlah resume, pemanggilan sfx per jenis (diagnostik
+       *  wiring, dicatat sebelum guard mute). */
+      audio: () => ({
+        live: audio.live(),
+        mute: state.set.mute,
+        vol: { ...state.set.vol },
+        gains: audio.gains(),
+        ctxState: audio.ctxState(),
+        resumes: audio.resumes(),
+        calls: audio.calls(),
       }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,

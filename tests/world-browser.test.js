@@ -61,6 +61,16 @@
 // bermakna); kartu mengapung dengan klik-tembus; panggilan kontekstual
 // di aksi nyata: bangun (kconfirm), slider harga (input #price),
 // upgrade, beli otomatis, drag kamera, klaim offline (claimOffline).
+// FASE 7 SUBSISTEM 2 (W113): MESIN AUDIO — src/ts/audio.ts = salinan
+// EKSAK AU/auInit/auApply/tone/auMusic/sfx v2.js 34–44 (paritas node
+// dibuktikan tests/audio.test.js: blok sumber legacy ASLI dibaca lalu
+// di-eval di VM atas mock perekam — trace identik byte-per-byte);
+// wiring browser NYATA: autoplay dihormati (mesin hanya dibuat DI DALAM
+// gesture — padanan pointerdown game.js 739), tombol audio + slider
+// volume mengelola SAVE (set.mute/set.vol — A_ACT.mute 719 + input
+// data-vol 738; stopgap prefs fase 4 / KNOWN-ISSUES #25 selesai), sfx
+// per tempat legacy: tap klik aksi (delegasi 729), ok/err toast (v2.js
+// 27), coin bangun sukses (kconfirm 716).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -550,8 +560,9 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   check('W24 Pindah aktif jujur (subsistem pindah/rotasi/jual fase 5)',
     moveBtn.exists && moveBtn.disabled === false && /pindah/i.test(moveBtn.title));
 
-  // W25 audio & fullscreen tanpa error (mesin suara datang fase 7 —
-  // tombol tetap mengelola preferensi mute).
+  // W25 audio & fullscreen tanpa error — fase 7: tombol kini mesin
+  // SUNGGUHAN (A_ACT.mute 719: toggle set.mute → auInit → auApply); dua
+  // klik → kembali ke kondisi awal (fixture bermute).
   await page.click('#bbar #audiobtn');
   const audio = await page.evaluate(() => ({
     t: document.getElementById('audiobtn').textContent,
@@ -3385,9 +3396,171 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         && claimed.writes - claimed.before.writes === 2 && claimed.report,
         'ls.tut.step=' + claimed.ls.tut.step + ' · writes +' + (claimed.writes - claimed.before.writes));
     }
+
+    /* ---------- fase 7 subsistem 2 — MESIN AUDIO (W113) ----------
+     * src/ts/audio.ts = salinan EKSAK AU/auInit/auApply/tone/auMusic/sfx
+     * v2.js 34–44 (paritas node dibuktikan tests/audio.test.js atas blok
+     * sumber legacy asli). Di sini yang dibuktikan adalah WIRING browser
+     * NYATA: (a) autoplay dihormati — mesin TIDAK dibuat sebelum gesture
+     * (padanan pointerdown game.js 739 `if(!S.set.mute)auInit()`);
+     * (b) tombol audio bar bawah + baris popover kini mengelola SAVE
+     * (set.mute — A_ACT.mute game.js 719), bukan lagi preferensi shell
+     * (KNOWN-ISSUES #25); (c) slider volume popover (vSet game.js 571 +
+     * listener input game.js 738); (d) sfx per tempat legacy: tap klik
+     * aksi (game.js 729), ok/err toast (v2.js 27), coin bangun sukses
+     * (kconfirm game.js 716). Save pemain aktif (W112i) = fixture
+     * bermute — cocok untuk membuktikan urutan hidup-mesin. Laporan
+     * offline W112i masih terbuka → tutup dulu (klik "Lanjut main"). */
+    await page.click('#offov [data-off="close"]');
+    await page.waitForTimeout(250);
+    {
+      // W113a — boot ter-mute (fixture set.mute:true): tanpa gesture,
+      // mesin tidak pernah dibuat — autoplay dihormati sejak boot.
+      const a0 = await page.evaluate(() => window.__W3.audio());
+      check('W113a boot mute:true → mesin audio TIDAK dibuat (live=false · gains null · tanpa upaya resume) — autoplay dihormati',
+        a0.live === false && a0.mute === true && a0.gains === null && a0.resumes === 0,
+        'live=' + a0.live + ' mute=' + a0.mute);
+    }
+
+    // W113b — UNMUTE lewat baris popover NYATA (A_ACT.mute game.js 719:
+    // toggle set.mute → bila membunyikan, auInit → auApply): klik
+    // pointerdown game.js 739 memang TIDAK membuat ctx saat masih mute —
+    // ctx justru dibuat handler klik toggle, urutan legacy persis.
+    await page.click('#gear');
+    await page.waitForTimeout(200);
+    const beforeB = await page.evaluate(() => window.__W3.audio());
+    await page.click('#g-audio');
+    await page.waitForTimeout(250);
+    const unmuted = await page.evaluate(() => ({
+      hook: window.__W3.audio(),
+      pill: document.getElementById('g-audiostate').textContent,
+      pillCls: document.getElementById('g-audiostate').className,
+      btn: document.getElementById('audiobtn').textContent,
+      ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+      tap: window.__W3.audio().calls.tap,
+    }));
+    const expG = { amb: .18 * .4, mus: .12 * .3, sfx: .25 * .6 };
+    // AudioParam nyata menyimpan nilai float32 (kuantisasi render-quantum
+    // WebAudio): 0,072 float64 dibaca balik 0,0719999969… — toleransi
+    // 1e-6, angka tetap milik node ASLI, bukan klaim.
+    check('W113b unmute popover NYATA → mesin hidup DI DALAM handler toggle (urutan A_ACT.mute) · gain node WebAudio ASLI ' +
+      '.18×.4/.12×.3/.25×.6 (float32) · set.mute:false TERSIMPAN di save (bukan prefs — #25 selesai) · pill hidup',
+      unmuted.hook.live === true && unmuted.hook.mute === false
+      && unmuted.hook.gains && Math.abs(unmuted.hook.gains.amb - expG.amb) < 1e-6
+      && Math.abs(unmuted.hook.gains.mus - expG.mus) < 1e-6
+      && Math.abs(unmuted.hook.gains.sfx - expG.sfx) < 1e-6
+      && unmuted.ls.set.mute === false && unmuted.pill === 'hidup'
+      && !/gr/.test(unmuted.pillCls) && unmuted.btn === '🔊'
+      && beforeB.live === false,
+      'gains=' + JSON.stringify(unmuted.hook.gains) + ' ctx=' + unmuted.hook.ctxState);
+
+    // W113c — autoplay policy BENAR-BENAR dipegang: gesture berikutnya
+    // (pointerdown nyata) mencoba resume bila ctx tertahan; headless
+    // biasanya 'running' langsung (ctx dibuat dalam gesture). Kejujuran:
+    // hentinya urusan lingkungan (OS/browser) — dilaporkan apa adanya,
+    // tidak dipalsukan.
+    await page.mouse.click(640, 400);            // klik dunia netral → pointerdown + resume
+    await page.waitForTimeout(300);
+    const ctx1 = await page.evaluate(() => window.__W3.audio());
+    // beri kesempatan resume asinkron sempat jalan (kalau perlu)
+    for (let t = 0; t < 6 && ctx1.ctxState !== 'running'; t++) {
+      await page.mouse.click(640, 400);
+      await page.waitForTimeout(300);
+    }
+    const ctxF = await page.evaluate(() => window.__W3.audio());
+    check('W113c respect autoplay: ctx dibuat DALAM gesture; state ctx="' + ctxF.ctxState + '" (running langsung, atau suspended + resume dicoba ' + ctxF.resumes + '×) — kebijakan dipegang, hentinya dilaporkan jujur',
+      ctxF.ctxState === 'running' || (ctxF.ctxState === 'suspended' && ctxF.resumes >= 1),
+      'ctxState=' + ctxF.ctxState + ' resumes=' + ctxF.resumes);
+
+    // W113d — slider volume popover (vSet game.js 571): nilai tersinkron
+    // dari state saat popover dibuka (40/30/60) + input data-vol game.js
+    // 738 → vol.mus 0.8 → gain mus .12×.8 TERSIMPAN.
+    await page.click('#gear');
+    await page.waitForTimeout(200);
+    const sync = await page.evaluate(() => ({
+      amb: document.getElementById('vol_amb').value,
+      mus: document.getElementById('vol_mus').value,
+      sfx: document.getElementById('vol_sfx').value,
+    }));
+    await page.evaluate(() => {
+      const s = document.getElementById('vol_mus');
+      s.value = '80';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForTimeout(250);
+    const volM = await page.evaluate(() => ({
+      hook: window.__W3.audio(),
+      ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    }));
+    check('W113d slider volume: popover terbuka → nilai tersinkron dari save (40/30/60) · geser Musik→80 → vol.mus=0.8 · gain node musik .12×.8 (float32) · TERSIMPAN di save',
+      sync.amb === '40' && sync.mus === '30' && sync.sfx === '60'
+      && volM.hook.vol.mus === 0.8
+      && volM.hook.gains && Math.abs(volM.hook.gains.mus - .12 * .8) < 1e-6
+      && volM.ls.set.vol.mus === 0.8,
+      'gains.mus=' + (volM.hook.gains ? volM.hook.gains.mus : null));
+
+    // W113e — sfx pada TOAST + TAP (padanan toast() v2.js 27 → ok/err,
+    // delegasi klik aksi game.js 729 → tap): aksi "Ulangi tutorial"
+    // men-toast teks legacy → ok; baris & tombol gear → tap.
+    {
+      const before = await page.evaluate(() => ({ c: { ...window.__W3.audio().calls }, tut: window.__W3.tut() }));
+      await page.click('#g-tutreset');
+      await page.waitForTimeout(300);
+      const after = await page.evaluate(() => ({
+        c: window.__W3.audio().calls,
+        toast: (document.querySelector('#toasts .toast .tt span') || {}).textContent || '',
+        card: (document.getElementById('tutcard').querySelector('b') || {}).textContent,
+        tut: window.__W3.tut(),
+      }));
+      check('W113e sfx wiring NYATA: klik "Ulangi tutorial" → tap + ok (toast "Tutorial dimulai ulang" teks legacy) · tutreset tetap bekerja (step 5→0, kartu (1/9) kembali)',
+        after.c.tap - before.c.tap === 1 && after.c.ok - before.c.ok === 1
+        && after.toast === 'Tutorial dimulai ulang'
+        && after.tut.step === 0 && after.card === 'Tutorial (1/9)',
+        'tap +' + (after.c.tap - before.c.tap) + ' ok +' + (after.c.ok - before.c.ok));
+    }
+
+    // W113f — sfx('coin') pada BANGUN SUKSES (kconfirm game.js 716, urutan
+    // EKSAK news→coin→tut): bangun warung NYATA di petak (0,0) atas save
+    // pemain → coin +1 · tutorial step 0→1 men-toast ok · warung TERSIMPAN.
+    {
+      const before = await page.evaluate(() => ({
+        c: { ...window.__W3.audio().calls },
+        biz: JSON.parse(localStorage.getItem('juragan-indonesia-v3')).biz.length,
+        gems: window.__W3.tut().gems,
+        step: window.__W3.tut().step,
+      }));
+      await page.click('#bbar [data-bb="build"]');
+      await page.waitForTimeout(250);
+      await page.click('#ctxbody [data-build="warung"]');
+      const t00 = await page.evaluate(() => {
+        const r = document.querySelector('#stage canvas').getBoundingClientRect();
+        const p = window.__W3.toScreen(450, 150); // tengah petak (0,0)
+        return { x: r.left + p.x, y: r.top + p.y };
+      });
+      await page.mouse.move(t00.x, t00.y);
+      await page.waitForTimeout(150);
+      await page.mouse.click(t00.x, t00.y);
+      await page.waitForTimeout(250);
+      await page.click('#buildconfirm');
+      await page.waitForTimeout(350);
+      const built = await page.evaluate(() => ({
+        c: window.__W3.audio().calls,
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        tut: window.__W3.tut(),
+      }));
+      check('W113f bangun sukses → sfx(\'coin\') +1 · toast kemajuan tutorial → ok +1 · tap ×3 (Bangun/pilih warung/konfirmasi) · warung TERSIMPAN di save pemain (biz +' + (built.ls.biz.length - before.biz) + ', tut ' + before.step + '→' + built.tut.step + ')',
+        (built.c.coin || 0) - (before.c.coin || 0) === 1
+        && (built.c.ok || 0) - (before.c.ok || 0) === 1
+        && built.c.tap - before.c.tap === 3
+        && built.ls.biz.length === before.biz + 1
+        && built.ls.biz[built.ls.biz.length - 1].type === 'warung'
+        && built.tut.step === 1 && built.tut.gems === before.gems + 20,
+        'coin +' + ((built.c.coin || 0) - (before.c.coin || 0)) + ' ok +' + (built.c.ok - before.c.ok)
+        + ' tap +' + (built.c.tap - before.c.tap));
+    }
   }
 
-  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL fase 6–7)',
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO fase 6–7)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

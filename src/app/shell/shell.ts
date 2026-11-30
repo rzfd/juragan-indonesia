@@ -79,6 +79,14 @@ export interface ShellDeps {
   /** Fase 7 subsistem 1 — baris "Ulangi tutorial" popover pengaturan
    *  (tutreset game.js 718 — replayable dari langkah pertama). */
   onTutReset?(): void;
+  /** Fase 7 subsistem 2 — slider volume popover (listener input data-vol
+   *  game.js 738): k = amb/mus/sfx, raw = nilai slider 0..100 (main.ts
+   *  membagi 100, persis handler legacy). */
+  onVolume?(k: 'amb' | 'mus' | 'sfx', raw: number): void;
+  /** Fase 7 subsistem 2 — sfx host toast (padanan toast() v2.js 27:
+   *  `sfx(k==='bad'?'err':'ok')` — dipetakan DI SINI supaya satu
+   *  kebijakan untuk semua pemanggil toast). */
+  onSfx?(k: string): void;
 }
 
 export interface ShellInfo {
@@ -203,7 +211,11 @@ export function createShell(d: ShellDeps): Shell {
     <div class="prow click" id="g-pull" hidden><span class="grow">Muat dari cloud<small class="mut">ganti progres lokal dengan simpanan akun</small></span><span aria-hidden="true">↓</span></div>
     <div class="prow click" id="g-corp"><span class="grow">Nama perusahaan<small class="mut" id="g-corp-sub"></small></span><span aria-hidden="true">✎</span></div>
     <div class="prow click" id="g-tutreset"><span class="grow">Ulangi tutorial<small class="mut">kartu bimbingan muncul lagi dari langkah pertama</small></span><span aria-hidden="true">↺</span></div>
-    <div class="prow click" id="g-audio"><span class="grow">Bisukan audio<span class="mut small" id="g-audionote">mesin suara menyusul fase 7</span></span><span class="pill gr" id="g-audiostate">mati</span></div>
+    <div class="prow click" id="g-audio"><span class="grow">Bisukan semua suara</span><span class="pill gr" id="g-audiostate">mati</span></div>
+    <div class="prow"><span class="grow">Suasana kota</span><input type="range" id="vol_amb" data-vol="amb" min="0" max="100" value="40" style="max-width:180px"></div>
+    <div class="prow"><span class="grow">Musik</span><input type="range" id="vol_mus" data-vol="mus" min="0" max="100" value="30" style="max-width:180px"></div>
+    <div class="prow"><span class="grow">Efek suara</span><input type="range" id="vol_sfx" data-vol="sfx" min="0" max="100" value="60" style="max-width:180px"></div>
+    <div class="prow"><span class="mut small">Semua suara dibuat langsung oleh game (tanpa file musik dari luar).</span></div>
     <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>`;
 
   /* ---------- kartu tutorial (fase 7 — padanan tutCard v2.js 32) ----------
@@ -271,6 +283,12 @@ export function createShell(d: ShellDeps): Shell {
     if ((ev.target as HTMLElement).id === 'tutskip') d.onTutSkip?.();
   });
   (gear.querySelector('#g-tutreset') as HTMLElement).addEventListener('click', () => d.onTutReset?.());
+  // Slider volume fase 7 (padanan blok Audio vSet game.js 571 + listener
+  // input data-vol game.js 738 — label EKSAK legacy: Suasana kota / Musik /
+  // Efek suara; nilai mentah 0..100, main.ts membagi 100).
+  gear.querySelectorAll<HTMLInputElement>('[data-vol]').forEach(el => {
+    el.addEventListener('input', () => d.onVolume?.(el.dataset.vol as 'amb' | 'mus' | 'sfx', Number(el.value)));
+  });
 
   const sumtoggle = sum.querySelector('#sumtoggle') as HTMLElement;
   sumtoggle.addEventListener('click', () => {
@@ -310,7 +328,9 @@ export function createShell(d: ShellDeps): Shell {
   function pushToast(msg: string, kind: 'good' | 'bad' | 'or'): void {
     // Struktur salinan toast() v2.js 22: ikon chip + judul jenis + pesan +
     // tombol tutup; maks 3 tumpuk (buang tertua), auto-hilang 4,2 dtk.
-    // sfx() legacy TIDAK dipanggil — mesin audio = tugas fase 7 berikutnya.
+    // Fase 7 subsistem 2: sfx dipanggil persis di ujung toast() legacy
+    // (v2.js 27: k==='bad'→'err', selainnya→'ok') — satu kebijakan untuk
+    // SEMUA pemanggil toast lewat dep onSfx.
     const el = document.createElement('div');
     el.className = 'toast ' + kind;
     const bg = kind === 'bad' ? '#f2b33d' : kind === 'or' ? '#5b8fd6' : '#4caf50';
@@ -325,6 +345,7 @@ export function createShell(d: ShellDeps): Shell {
     toastsEl.appendChild(el);
     window.setTimeout(() => el.remove(), 4200);
     if (toastsEl.children.length > 3) (toastsEl.children[0] as HTMLElement).remove();
+    d.onSfx?.(kind === 'bad' ? 'err' : 'ok');
   }
 
   return {
@@ -354,8 +375,12 @@ export function createShell(d: ShellDeps): Shell {
       });
     },
     setAudio(muted) {
-      ($('audiobtn') as HTMLElement).textContent = muted ? '🔇' : '🔊';
-      ($('g-audiostate') as HTMLElement).textContent = muted ? 'mati' : 'hidup';
+      const btn = ($('audiobtn') as HTMLElement);
+      btn.textContent = muted ? '🔇' : '🔊';
+      btn.setAttribute('aria-label', muted ? 'Bisukan suara' : 'Nyalakan suara');
+      const pill = ($('g-audiostate') as HTMLElement);
+      pill.textContent = muted ? 'mati' : 'hidup';
+      pill.className = 'pill' + (muted ? ' gr' : '');
     },
     setAccount(acc) {
       account = acc;
@@ -419,7 +444,17 @@ export function createShell(d: ShellDeps): Shell {
     },
     openGear(v) {
       gear.hidden = !v;
-      if (v) notes.hidden = true;
+      if (v) {
+        notes.hidden = true;
+        // Slider volume mengikuti state SETIAP kali popover dibuka (padanan
+        // vSet legacy yang me-render ulang tampilan pengaturan: `value=
+        // Math.round(((S.set.vol||{})[k]||0)*100)` — game.js 571).
+        const vol = (state.set.vol || {}) as Partial<Record<'amb' | 'mus' | 'sfx', number>>;
+        for (const k of ['amb', 'mus', 'sfx'] as const) {
+          const inp = gear.querySelector('#vol_' + k) as HTMLInputElement | null;
+          if (inp) inp.value = String(Math.round((vol[k] || 0) * 100));
+        }
+      }
     },
     setTutorial(v) { paintTutorial(v); },
     toast(msg, kind) { pushToast(msg, kind || 'good'); },
