@@ -103,5 +103,5 @@ TEST_DATABASE_URL=postgres://USER@127.0.0.1:5432/juragan_test npm test   # datab
 - ✅ 35 test lulus melawan PostgreSQL 16 sungguhan (auth, sesi, rotasi/pencabutan, email token, reset, isolasi akun, konflik save bersamaan, riwayat, batas ukuran, rate limit, CORS, static, klien TS end-to-end).
 - ✅ Server diuji jalan via `npm start` + curl (register → verify → login → save).
 - ⚠️ Pengiriman email SMTP belum diuji dengan server SMTP sungguhan (butuh kredensial pemilik). Tanpa SMTP, `MAIL_MODE=console` hanya mencetak tautan di log server.
-- ⬜ UI game (gerbang login v3, modal konflik, migrasi tamu) belum dibuat — pekerjaan fase 6.
+- ✅ UI game terhubung: gerbang login/daftar/tamu + pemulihan sesi (`5ef74ea`), migrasi tamu + modal konflik 409 + status sinkron (`13f0229`), profil & pengaturan akun — ganti nama perusahaan, ganti nama tampilan `PATCH /api/me`, ganti sandi `POST /api/me/password` dengan revokasi sesi (`9c5dd38`) — teruji node+browser **melawan mock yang mengimplementasikan kontrak tabel di atas** (`tests/auth.test.js` + `tests/cloud.test.js` + `tests/profile.test.js` + browser W85–W105); jalur melawan server hidup tetap `tests/server/` + blok G — SKIP jujur tanpa `TEST_DATABASE_URL` di lingkungan pengembangan (blocker #2 status).
 - ⬜ Leaderboard terverifikasi server belum ada.

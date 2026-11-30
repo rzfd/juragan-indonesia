@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 2 — cloud save versi-atomik nyata: **test:cloud baru 39 cek** P/C/M/R/L/N/U/T/X di atas mock server per kontrak `docs/BACKEND.md` (aturan PUT/409 salinan `server/src/app.js`; E2E server-nyata tetap SKIP jujur tanpa `TEST_DATABASE_URL`); browser 157→**169 cek** W94–W101 mock API in-page atas progres tamu NYATA — migrasi + push manual/otomatis + cloud-lebih-baru lintas reload + konflik 409→pakai browser + offline jujur; total rantai `npm test` 241→**280 cek**). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 3 — profil & pengaturan akun nyata: **test:profile baru 22 cek** R/D/S/P di atas mock server salinan aturan `server/src/app.js` 430-478 + `passwordProblem` 30-38 (E2E server-nyata tetap SKIP jujur tanpa `TEST_DATABASE_URL`); company +C15a/b/c rename (35→38); browser 157→169→**174 cek** W102–W105 atas mock API in-page — rename HUD+popover+localStorage, PATCH dname, salah-sandi-lama tanpa pembersihan sesi, ganti sandi → sesi dicabut → gerbang → login ulang → cloud synced versi nyata; total rantai `npm test` 280→**305 cek**). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 2 — cloud save versi-atomik n
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + **`test:cloud`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + `test:cloud` + **`test:profile`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -126,7 +126,17 @@ Aksi tingkat perusahaan murni (`src/ts/company.ts` — salinan EKSAK hire 687 / 
 - **C12 klaim misi** (6): m8 → +200 permata DAN +20 jt **LANGSUNG ke kas tanpa inc() — today.inc 0**; addXp 2000 tanpa level-up (need Lv 31 = 26.060); a1+a2 beruntun → gems 4175; guard sudah/belum/asing; klaim level-up (+25 permata + energi penuh + berita); misi harian d5 → `today.claimed` (reset endDay), bukan claimed permanen.
 - **C13 pinjaman** (5): pinjam 10 jt → utang 40→50 jt, kas LANGSUNG, buku tak tersentuh (inc/exp/capex 0); guard plafon 490,66 jt (600 jt ditolak tanpa mutasi); cicil 25 jt LANGSUNG tanpa exp; lunasi + `min(v,debt)` (cicil 60 jt atas utang 50 jt → dibayar 50 jt); guard kosong/dana.
 - **C14 rantai penuh** (1): rekrut→latih→naik level→berhentikan→riset → exp 26.705.000 kategori terpisah (Gaji 1.205.000 = 330 rb rekrut + 875 rb pesangon **5× gaji BARU 175 rb** · Pelatihan 12,5 jt · Riset 13 jt), capex 0.
-- **E1/E2 penjaga arsitektur** (2): modul tidak bocor ke `build/ts-bundle.js` legacy; entry `src/ts/index.ts` tak mengimpornya.
+- **C15 ganti nama perusahaan** (3, fase 6 subsistem 3): rename sukses — input 41 karakter spasi-kiri → trim + `slice(0,28)` PERSIS legacy → `S.name` 28 karakter, TANPA biaya/energi/berita/capex (teks `'Nama disimpan.'` padanan toast); guard kosong → reason `'kosong'` + banding JSON penuh nol mutasi (legacy diam → v3 tolak jujur); konstanta `NAME_MAX=28` (markup vSet game.js 567 + slice aksinya 707).
+- **E1/E2 penjaga arsitektur** (2): modul tidak bocor ke `build/ts-bundle.js` legacy (daftar E1 kini termasuk `renameCompany`); entry `src/ts/index.ts` tak mengimpornya.
+
+## test:profile — PASS (baru, fase 6 subsistem 3: 22 cek, masuk rantai `npm test`)
+
+`src/app/profile.ts` (modal profil/pengaturan) + renameCompany (mutasi dicek di `tests/company.test.js` C15), bundel esbuild in-memory SATU salinan (profile+auth+backend terdedupe) di realm VM jsdom, melawan **mock server salinan aturan EKSAK `server/src/app.js`** (PATCH `/api/me` 430-448: displayName 1–40, trim-kosong → 400; POST `/api/me/password` 450-478: currentPassword salah → 401 `invalid_credentials` "Password saat ini salah", lemah → 400; `passwordProblem` 30-38: min 8/maks 128/umum/= username/= email; sukses → SEMUA sesi dicabut). Run pada `9c5dd38`:
+
+- **R1–R5 nama perusahaan** (5): konstanta kontrak (PW_MIN 8 · DISPLAY_NAME_MAX 40); modal corp terisi `state.name` + maxlength 28 (markup legacy vSet); trim-kosong → pesan merah tanpa `onRenamed` (no-mutasi = C15b); sukses → modul murni menerima nilai MENTAH (`'  PT Suka Maju  '` → trim/slice di company.ts) + pesan hijau padanan toast legacy; Escape = tanpa aksi.
+- **D1–D7 nama tampilan akun** (7): tamu → open `dname`/`pass` = no-op jujur (false); modal terisi displayName saat ini; guard kosong & >40 → TANPA jaringan (PATCH = 0); sukses NYATA → PATCH `{displayName}` → `onAccount(user respons server)` + sesi tetap tersimpan; sesi dicabut di luar sesi → 401 autentikasi → refresh mati → "Sesi berakhir" jujur TANPA menimpa nilai sukses sebelumnya + sesi klien dibersihkan; server mati → galat jaringan dipisah teksnya + `onAccount` tidak dipanggil.
+- **S1–S9 ganti kata sandi** (9): modal 3 kolom + tombol tampil-sandi + meter tersembunyi; guard kolom-kosong / ulangi≠baru / min-8 → TANPA jaringan; meter input kuat → "Kuat"; **currentPassword salah → pesan EKSAK server "Password saat ini salah" + modal TETAP terbuka + sesi TIDAK dibersihkan (401 bisnis ≠ 401 autentikasi — bug klien lama diperbaiki)**; sandi baru = username → tolakan lemah eksak server tanpa reload; sukses NYATA → POST tercatat + **token lama 401 (revokasi kontrak)** + sesi klien terhapus (`clearAuth`) + `beforeGateReload` + reload ke gerbang; login ulang: sandi BARU sukses (tersimpan server), sandi LAMA ditolak jujur.
+- **P1 penjaga arsitektur** (1): profile/backend TIDAK bocor ke ts-bundle legacy (`createProfile|profov|pf-name|/api/me` absen dari bundel `src/ts/index.ts`).
 
 ## test:auth — PASS (baru, fase 6 subsistem 1: 29 cek, masuk rantai `npm test`)
 
@@ -155,7 +165,7 @@ Bundel esbuild in-memory SATU salinan (`src/app/cloud.ts` + `src/ts/backend.ts` 
 - **X1–X3**: 409 `current=null` (slot terhapus di luar sesi) → kirim ulang base 0 → v1 sukses (tak ada yang bisa tertimpa); `cloudStatusText` seluruh status (none/synced/conflict-bad/offline-bad/off/remote/syncing); **penjaga arsitektur**: mesin cloud TIDAK bocor ke ts-bundle legacy (`src/ts/index.ts`) — save game VER 3 tak tersentuh.
 - **Jalur server-nyata** = `tests/server/saves.test.js` (PostgreSQL) — tetap SKIP jujur tanpa `TEST_DATABASE_URL` (blocker #2); mock ini KONTRAK, bukan klaim server hidup.
 
-## test:world:browser — PASS (169 baris check: W1–W101; fase 4/5/6 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:world:browser — PASS (174 baris check: W1–W105; fase 4/5/6 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -297,7 +307,13 @@ Fase 5 sapu sisa alur panel menambah (semua PASS, dua run berturut-turut 147/147
   - **W99a/b** push basi (meta 7 vs cloud 9) → 409 → modal "Simpanan cloud berubah" — bukan penimpaan diam-diam → pilih browser → `putSave(base=9)` v10 · data cloud = lokal · meta v10.
   - **W100** server mati → pill Offline + "server tak terjangkau" · **meta tetap v10 (anti fake-sync)**.
   - **W101** nol error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik).
-- Run segar pada `13f0229`: **169/169 PASS tiga run berturut-turut** (run ke-2 dihitung eksak 169 baris PASS).
+- **W102–W105 fase 6 subsistem 3 profil & pengaturan** (mock API in-page yang sama diperluas PATCH `/api/me` + POST `/api/me/password` salinan aturan `server/src/app.js` + login menghidupkan sesi lagi setelah revokasi):
+  - **W102** ganti nama perusahaan NYATA (rename legacy): modal terisi nama lama + maxlength 28 → Simpan → HUD `#hudname` + baris popover + localStorage key akun semuanya `PT Suka Maju Nusantara` (save kebijakan fase 5).
+  - **W103** ganti nama tampilan NYATA: PATCH `/api/me {displayName:"Budi Sang Juragan"}` → hook `auth()` + baris popover + seed mock (lintas reload) mengikuti respons server.
+  - **W104** currentPassword salah → pesan EKSAK server "Password saat ini salah" · modal tetap terbuka · **sesi TIDAK dibersihkan (401 bisnis ≠ 401 autentikasi)** · prefs tamu tetap kosong.
+  - **W105a** ganti sandi sukses: kontrak "semua sesi dicabut" → sesi klien terhapus · prefs tamu dibersihkan (boot = GERBANG, bukan diam-diam tamu) · flush live→disk mempertahankan nama baru.
+  - **W105b** login ulang dengan sandi BARU (sandi lama dicabut server): dunia boot sebagai akun · status cloud TERSINKRON pada versi nyata tanpa modal konflik (v11 = save v11, meta sepakat, versi hanya pernah naik ≥10) · nama perusahaan + tampilan hasil flush tersimpan.
+- Run segar pada `9c5dd38`: **174/174 PASS dua run berturut-turut** (kedua run dihitung eksak 174 baris PASS; run sebelumnya 169/169 tiga run berturut pada `13f0229`).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
@@ -421,7 +437,7 @@ Cek fase 3 (ditambahkan setelah W7, semua PASS):
 ## Yang belum teruji (jujur, bukan lulus)
 
 - ~~Login/register Supabase online~~ → fase 6 memakai **backend sendiri** (`docs/BACKEND.md`, keputusan pemilik `782a33c`). Yang BELUM teruji: **jalur login/daftar/verifikasi/reset melawan server sungguhan** — blok G `tests/auth.test.js` SKIP jujur tanpa `TEST_DATABASE_URL` + Node ≥22 (VPS pemilik tak terjangkau, blocker #2). Jalur tamu + galat offline + kontrak mock-server TERUJI (A1–F1 + W85–W87).
-- Cloud save versi-atomik + konflik + migrasi tamu — **BELUM DIIMPLEMENTASIKAN** (tugas fase 6 berikutnya; klien `src/ts/backend.ts` sudah punya endpoint-nya). Leaderboard server-verify menyusul bersama itu (spec: tanpa verifikasi → nonaktif/diberi label provisonal).
+- Cloud save versi-atomik + konflik + migrasi tamu + gerbang akun + profil/pengaturan (ganti nama tampilan, ganti sandi) — TERIMPLEMENTASI & teruji node+browser **melawan mock kontrak** (`tests/auth.test.js` 29 + `tests/cloud.test.js` 39 + `tests/profile.test.js` 22 + W85–W105). Yang BELUM teruji: **jalur melawan server sungguhan** (termasuk PATCH `/api/me` + POST `/api/me/password`) — blok G + `tests/server/` SKIP jujur tanpa `TEST_DATABASE_URL` + Node ≥22 (blocker #2). Leaderboard server-verify menyusul (spec: tanpa verifikasi → nonaktif/diberi label provisional).
 - FPS rata-rata/jangka panjang, responsif multi-resolusi, dan profiling adaptif — fase 8 (browser test fase 3 baru membuktikan aktor/hujan/ops bersih di satu resolusi 1280×720; jumlah aktor kecil: ≤ 9 kendaraan + ≤ 22 pejalan).
 - Akselerasi kendaraan berjenjang (kini rem instant v0 — KNOWN-ISSUES #21), tumbukan antar pejalan, rotasi bianglala/asap pabrik (butuh aset multi-frame — KNOWN-ISSUES #23).
 - Mode bangun v3 sudah teruji browser nyata (W28–W37); alur Upgrade/Kelola nyata (upgrade bisnis/aset, promosi, jeda produksi, resep, target stok, autobuy, beli porsi) sudah teruji node + browser (W38–W43); **Pindah/Rotasi/Jual v3 sudah teruji node + browser (W44–W49)**; **ekonomi jam-nyata sudah teruji node+browser (W50–W56); logistik nyata (servis/beli/optimasi armada + kurir per pengiriman) sudah teruji node + browser (W57–W63); idle/offline report (rekonsiliasi waktu pergi + laporan + tawaran saat kembali — KNOWN-ISSUES #34 selesai) sudah teruji node + browser (O1–O10 + W64–W70); alur Kelola TERAKHIR (slider harga, item menu, jadwal operasional, penugasan SDM — KNOWN-ISSUES #33 tuntas) sudah teruji node + browser (M11–M14 + W71–W76); aksi perusahaan (rekrut/pelatihan/naik level/berhentikan, riset, klaim misi, pinjaman — KNOWN-ISSUES #41 TUNTAS) sudah teruji node + browser (C1–C14 + W77–W84)**. Yang BELUM: mode kota legacy (`vKota` build/move/rotate/sell) masih di luar cakupan smoke test; tutorial `tut('afk')`/`tut('price')`/`tut('worker')` pada aksi v3 menyusul bersama tutorial v3 fase 7 (KNOWN-ISSUES #39).

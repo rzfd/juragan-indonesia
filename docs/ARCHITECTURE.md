@@ -323,7 +323,38 @@ push manual/auto (rollover hari, throttle 30 dtk) → putSave(data, baseVersion=
 - **Kejujuran sinkron**: gagal jaringan → `offline`; respons non-JSON → galat kontrak (guard `raw()`); meta versi tidak berubah pada kegagalan → status `synced` mustahil palsu; demo fixture tidak pernah diunggah (guard `validSaveJson` VER 3).
 - Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/cloud.test.js` X3) → `dist/index.html` byte-identik.
 - **Bukti**: `tests/cloud.test.js` 39 cek (mock aturan PUT salinan `server/src/app.js`; jalur server-nyata = `tests/server` + blok G, SKIP jujur tanpa DB) + browser W94–W101 (mock API in-page atas progres tamu nyata: migrasi, push manual/otomatis, cloud-lebih-baru lintas reload, konflik 409→pilih browser, offline jujur).
-- **Menyusul (jujur)**: profil, leaderboard, migrasi save < VER 3 — fase 6 lanjutan.
+- **Menyusul (jujur)**: leaderboard, migrasi save < VER 3 — fase 6 lanjutan. (Profil SELESAI — lihat seksi berikut.)
+
+## Profil & pengaturan akun v3 (fase 6, subsistem 3)
+
+```
+popover pengaturan (shell.ts)
+   │ #g-corp (semua pemain)   #g-dname/#g-pass (akun saja; tamu disembunyikan)
+   ▼
+profile.open(kind) — src/app/profile.ts (modal .ov/.dlg, gaya formulir gerbang dipakai ulang)
+   │
+   ├─ 'corp'  → corpAction('rename') → renameCompany murni (game.js 707: trim + slice 28,
+   │           guard kosong tanpa mutasi; TANPA biaya/energi/berita) → save fase-5
+   │           → HUD #hudname + baris popover mengikuti state.name
+   │
+   ├─ 'dname' → guard klien (kosong / > 40, tanpa jaringan) → api.updateProfile(v)
+   │           PATCH /api/me → 200: account = user respons server + popover segar
+   │                      → galat: pesan eksak server / jaringan; sukses mustahil palsu
+   │
+   └─ 'pass'  → guard klien (lengkapi / ulangi sama / min 8, tanpa jaringan)
+              → api.changePassword(cur, nw) POST /api/me/password
+              → 401 bisnis invalid_credentials ("Password saat ini salah"):
+                 diteruskan apa adanya — sesi TIDAK dibersihkan, modal tetap terbuka
+              → 200 (server mencabut SEMUA sesi): flush live→disk (persister.save,
+                 progres tak pernah hilang) → prefs guest=false (boot berikutnya
+                 = GERBANG, bukan diam-diam tamu) → reload → login sandi baru
+```
+
+- **Tiga lapis**: `src/app/profile.ts` = UI modal murni-DOM (disuntik `state/api/account()/rename/onRenamed/onAccount/beforeGateReload/reload` — teruji node jsdom dengan mock); `src/ts/company.ts renameCompany` = mutasi murni salinan EKSAK legacy; `main.ts` = wiring (dispatcher `corpAction` + case `'rename'`; `onAccount` memperbarui identitas; Escape memprioritaskan modal profil, tanpa aksi).
+- **401 bisnis ≠ 401 autentikasi** (`src/ts/backend.ts` `authed()`): hanya `unauthorized`/`token_invalid` (kontrak server/src/app.js 100-109) yang memicu refresh sesi; `invalid_credentials` dari ganti sandi (server/src/app.js 468) diteruskan apa adanya — tanpa perbaikan ini, salah ketik sandi lama membersihkan sesi pemain.
+- Tamu: baris akun disembunyikan shell + guard `open()` no-op jujur; meter kekuatan sandi = `pwStrength` gerbang (klien petunjuk, server sumber kebenaran).
+- Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/profile.test.js` P1; daftar E1 company diperluas `renameCompany`) → `dist/index.html` byte-identik.
+- **Bukti**: `tests/profile.test.js` 22 cek (mock salinan aturan server 430-478 + `passwordProblem` 30-38: R corp, D dname, S sandi termasuk revokasi token + relogin, P arsitektur) + company C15a/b/c + browser W102–W105 (end-to-end: ganti sandi → reload gerbang → login ulang sandi baru → dunia boot akun + cloud synced versi nyata).
 
 ## Target arsitektur (spec, fase 5+)
 
