@@ -133,9 +133,12 @@ src/ts/move.ts (murni) ────────┐  src/app/moveMode.ts (mesin m
   karyawan lepas, berita kind  │  (satu sumber buildCityScene); minimap
   '' 240; aset ditolak jujur   │  moveOwned/removeOwned; __W3.sceneCheck
   v2.js 216)                   │  membuktikan paritas model vs rebuild segar
-src/app/persist.ts ── loadSave() (save pemain VER 3 bila ada, else fixture demo)
-                      makePersister() (tulis HANYA save pemain; fixture tak pernah
-                      menimpa — migrasi save lama tetap fase 6)
+src/app/persist.ts ── loadSave() (save pemain VER 3 bila ada — kini PARSAL
+                      dinormalkan migrateSave dulu; else fixture demo)
+                      makePersister() (tulis HANYA save pemain; fixture tak
+                      pernah menimpa — migrasi save lama SELESAI fase 6:
+                      src/ts/migrate.ts salinan EKSAK migrate() legacy,
+                      cadangan byte-asli …:backup:migrate)
 ```
 
 - **Rumus satu sumber**: semua biaya/energi/guard disalin EKSAK dari legacy ke modul murni (`build.ts`, `manage.ts`, `move.ts`) dengan komentar baris sumber; UI v3 tidak punya rumus sendiri. Gagal validasi = state tak tersentuh (dibuktikan banding JSON penuh di test).
@@ -386,6 +389,38 @@ src/ts/leaderboard.ts lbView() — padanan lbAll legacy (game.js 373):
 - **Kejujuran**: nilai pemain = hitungan server atas save yang diunggah, bukan klaim klien; tamu = tanpa jaringan + label "lokal" + ajakan masuk akun; gagal menyegarkan = pesan merah + data terakhir tetap tampil (dilabel); akun tanpa save terunggah = baris Kamu lokal + saran "Simpan ke cloud"; NPC diberi pill terpisah (lokal, aturan legacy).
 - **Bukti tiga lapis**: `server/test/leaderboard.test.js` 5 cek melawan PostgreSQL 16 SUNGGUHAN (docker lokal) + `tests/leaderboard.test.js` 16 cek node (mock salinan aturan EKSAK server; paritas rumus dibuktikan ≡ `worth()` missions.ts atas fixture asli) + browser W106–W108 (mock in-page: akun → nilai server + NPC + rank gabungan eksak; galat jujur; tamu tanpa jaringan).
 - **Prestasi** (tab 'pr' legacy vLeader) tidak diduplikasi — sudah tercakup seksi Misi (grup Pencapaian).
+
+## Migrasi save lama v3 (fase 6 penutup, `df04ca5`)
+
+Audit jujur dulu: `git log -S 'const VER'` — **tidak ada format save < VER 3 di sejarah repo** (game lahir `const VER=3` + key sama di commit pertama `c458b31`), jadi kelas "save lama" NYATA = save **VER 3 PARSAL** (field ternormalisasi absen, kontrak `SaveStateOnDisk` types.ts) — gap nyata jalur v3 yang memuatnya apa adanya lalu rusak (LCG NaN, entitas tanpa petak).
+
+```
+localStorage key aktif ── readRawSave/validSaveJson (v===3 + biz array)
+   ▼
+src/ts/migrate.ts migrateSave(parsed) — TIDAK masuk ts-bundle legacy:
+   salinan EKSAK migrate() legacy (game.js 746 + ensureTiles v2.js 55)
+   set||{} · mute→true · vol{amb:.4,mus:.3,sfx:.6} · seed/wseed
+   (rng suntikan, default Math.random) · tut{step:1} · speed![1,2,4]→1
+   · tipe armada tak dikenal→pickup · petak bebas utk item tanpa petak
+   → MigrateReport jujur (field yang dinormalkan; kosong = no-op)
+   ▼
+src/app/persist.ts loadSave — SEBELUM dunia boot (padanan start()
+   legacy load→migrate):
+   · berubah? → salinan ASLI byte-persis ke …:backup:migrate DULU
+     (never delete progress; terpisah dari …:backup:<userId> cloud)
+   · key aktif TAK ditulis saat load — save alami pertama (rollover/
+     aksi) yang menulis bentuk ternormalisasi
+   · versi asing v≠3/rusak → DITOLAK jujur, tak pernah ditimpa
+     (paritas start() legacy → newGame; v3 → fixture demo)
+   · parsal ekstrem (no fleet) yang MEMATIKAN boot legacy → modul
+     melempar sama (paritas), persist menangkap → fixture demo
+     TANPA menimpa save itu (deviasi terdokumentasi, > halaman mati)
+   ▼
+main.ts — LoadedSave.migrated + hook uji __W3.migrate()
+```
+
+- **Tiga lapis**: `src/ts/migrate.ts` = normalisasi murni (kebenaran = salinan EKSAK legacy, TIDAK masuk ts-bundle — dijaga `tests/migrate.test.js` E1/E2); `src/app/persist.ts` = kebijakan load/cadangan/penolakan; `main.ts` = hook + pelaporan. Save fixture demo tidak pernah diuji migrasi (hanya save pemain).
+- **Bukti**: paritas BYTE melawan `migrate()` legacy ASLI via jsdom (`Math.random` di-mock, urutan panggilan rng identik seed→wseed) + no-op atas save penuh (≡ tiap boot legacy) + integrasi P1–P6 + browser W110a–W110c (boot parsal dinormalkan & dunia dari save pemain; rollover menulis bentuk ternormalisasi dengan cadangan tetap byte-asli; v:2 ditolak jujur nol tulisan).
 
 ## Target arsitektur (spec, fase 5+)
 
