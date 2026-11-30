@@ -21,6 +21,12 @@
 // menu (buymenu game.js 665), jadwal operasional (hoursmodal/hopen/
 // hclose game.js 675/736), penugasan karyawan (staffmodal/massign
 // game.js 668-669) — angka eksak atas fixture + jam dibekukan.
+// SAPU SISA ALUR PANEL (KNOWN-ISSUES #41): rekrut kandidat (hire
+// game.js 687), pelatihan (train 688), naik level karyawan (lvlstaff
+// 689), berhentikan (fire 690 + confirmM), mulai riset (dores 697) +
+// percepat (rushres 698), klaim misi (claim 701), pinjaman/cicil
+// (loan/repay 691-692, vKeuangan 480) — seksi SDM/Riset/Misi/Keuangan,
+// paritas browser≡node atas modul src/ts/company.ts (W79d).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -81,6 +87,20 @@ function canon(v) {
   if (Array.isArray(v)) return v.map(canon);
   if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) o[k] = canon(v[k]); return o; }
   return v;
+}
+
+/** Bundel in-memory src/ts/company.ts — reproduksi node untuk paritas
+ *  aksi perusahaan browser≡node di blok W79. */
+function buildCompany() {
+  const b = esbuild.buildSync({
+    entryPoints: [path.join(ROOT, 'src/ts/company.ts')],
+    bundle: true, format: 'iife', globalName: 'JCORP', target: 'es2020', write: false, charset: 'utf8', logLevel: 'silent',
+  });
+  if (b.errors.length) { console.error(b.errors); process.exit(1); }
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(b.outputFiles[0].text, ctx, { filename: 'src/ts/company.ts' });
+  return ctx.JCORP;
 }
 
 let failed = 0;
@@ -1854,6 +1874,384 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     'tulisan save=' + fin2.stats.writes);
 
   check('W76 tanpa error halaman/konsol sepanjang suite (termasuk harga/jadwal/menu/penugasan paritas)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 5 — sapu sisa alur interaksi panel (KNOWN-ISSUES #41) ---------- */
+  // Aksi perusahaan yang tadinya jujur "menyusul": rekrut kandidat,
+  // pelatihan, naik level, berhentikan (SDM), mulai/percepat riset
+  // (Riset), klaim misi (Misi), pinjaman/cicil (Keuangan) — semua aksi
+  // NYATA lewat mesin murni src/ts/company.ts (salinan EKSAK legacy
+  // game.js 687-701) lewat dispatcher corpAction main.ts; save hanya
+  // saat sukses. Jam tetap DIBEKUKAN + state fixture murni per blok
+  // (loadState — pola W71) supaya angka eksak deterministik; pelatihan
+  // membakar RNG LCG seeded — paritas browser≡node dibuktikan penuh di
+  // W79d (banding JSON kanonik minus field waktu-nyata).
+
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.waitForTimeout(200);
+
+  // W77 seksi SDM = vSdm legacy (game.js 456-469): tim klik-able +
+  // kandidat hari ini + kartu detail.
+  await page.click('#rail [data-rail="sdm"]');
+  await page.waitForTimeout(200);
+  const sdm0 = await page.evaluate(() => ({
+    kpi: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+    staffRows: document.querySelectorAll('#ctxbody [data-selstaff]').length,
+    candRows: [...document.querySelectorAll('#ctxbody [data-corp="hire"]')].map(b =>
+      ({ arg: b.dataset.arg, d: b.disabled, t: b.textContent.trim() })),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W77a seksi SDM: 12 baris tim klik-able · KPI "12 / 16" (maxStaff ops Lv 2) · 5 kandidat "Rekrut Rp 330 rb/210 rb/270 rb" (3× gaji) aktif',
+    sdm0.staffRows === 12
+      && sdm0.kpi.some(t => t === 'Karyawan12 / 16')
+      && sdm0.candRows.length === 5
+      && JSON.stringify(sdm0.candRows.slice(0, 3)) === JSON.stringify([
+        { arg: 'x261', d: false, t: 'Rekrut Rp 330 rb' },
+        { arg: 'x262', d: false, t: 'Rekrut Rp 210 rb' },
+        { arg: 'x263', d: false, t: 'Rekrut Rp 270 rb' }])
+      && sdm0.text.includes('Kandidat baru tiap pagi'),
+    'kandidat=' + sdm0.candRows.length);
+
+  await page.click('#ctxbody [data-selstaff="x7"]');
+  await page.waitForTimeout(200);
+  const sdm1 = await page.evaluate(() => ({
+    detail: document.getElementById('ctxbody').textContent,
+    train: (() => { const b = document.querySelector('#ctxbody [data-corp="train"]'); return b ? { d: b.disabled, t: b.textContent.trim() } : null; })(),
+    lvl: (() => { const b = document.querySelector('#ctxbody [data-corp="lvlstaff"]'); return b ? { d: b.disabled, t: b.textContent.trim() } : null; })(),
+    fire: (() => { const b = document.querySelector('#ctxbody [data-corp="firestart"]'); return b ? b.textContent.trim() : null; })(),
+  }));
+  check('W77b kartu detail Pak Bowo (vSdm game.js 463-468): Koki · Lv. 5 · gaji Rp 155.000/hari · "Pelatihan · Rp 2,5 jt · 8 energi" · "Naik level · Rp 10 jt" · "Berhentikan"',
+    sdm1.detail.includes('Pak Bowo') && sdm1.detail.includes('Koki · Lv. 5')
+      && sdm1.detail.includes('Rp 155.000 / hari')
+      && sdm1.train && !sdm1.train.d && sdm1.train.t === 'Pelatihan · Rp 2,5 jt · 8 energi'
+      && sdm1.lvl && !sdm1.lvl.d && sdm1.lvl.t === 'Naik level · Rp 10,0 jt'
+      && sdm1.fire === 'Berhentikan'
+      && sdm1.detail.includes('rata-rata kemampuan minimal 75'),
+    'train="' + (sdm1.train || {}).t + '"');
+
+  // W78 rekrut NYATA (hire game.js 687): 3× gaji = PENGELUARAN Gaji.
+  await page.click('#ctxbody [data-corp="hire"][data-arg="x261"]');
+  await page.waitForTimeout(250);
+  const hire1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    candRows: document.querySelectorAll('#ctxbody [data-corp="hire"]').length,
+  }));
+  check('W78 rekrut Pak Udin NYATA: kas −330 rb → ' + hire1.hudCash + ' · today.exp 330 rb ecat Gaji · staff 13 / kandidat 4 · teks toast legacy · TERSIMPAN',
+    Math.abs(hire1.snap.cash - (658351012.919632 - 330000)) < 1
+      && hire1.hudCash === 'Rp 658.021.013'
+      && hire1.ls.today.exp === 330000 && hire1.ls.today.ecat['Gaji'] === 330000
+      && hire1.ls.staff.length === 13 && hire1.ls.cands.length === 4
+      && hire1.msg === 'Pak Udin bergabung! Tugaskan ke bisnis.'
+      && hire1.candRows === 4,
+    'snap.cash=' + hire1.snap.cash);
+
+  // W79 pelatihan + naik level + berhentikan NYATA (train/lvlstaff/fire
+  // game.js 688-690). Detail tetap menempel pada karyawan terpilih.
+  await page.click('#ctxbody [data-corp="train"]');
+  await page.waitForTimeout(250);
+  const tr1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudEnergy: document.getElementById('hudenergy').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W79a pelatihan Pak Bowo NYATA: 2,5 jt exp Pelatihan ke slot resto x1 · energi ' + tr1.hudEnergy + ' · statistik LCG deterministik [85,95,90]→[90,95,90] · today.train 1 (misi d2)',
+    Math.abs(tr1.snap.cash - (658351012.919632 - 330000 - 2.5e6)) < 1
+      && tr1.hudEnergy === '112 / 120'
+      && tr1.ls.today.biz['x1'].cost === 2500000
+      && tr1.ls.staff[0].spd === 90 && tr1.ls.staff[0].qual === 95 && tr1.ls.staff[0].svc === 90
+      && tr1.ls.today.train === 1
+      && tr1.msg === 'Pak Bowo selesai pelatihan.',
+      'stats=' + [tr1.ls.staff[0].spd, tr1.ls.staff[0].qual, tr1.ls.staff[0].svc].join('/'));
+
+  await page.click('#ctxbody [data-corp="lvlstaff"]');
+  await page.waitForTimeout(250);
+  const lv1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W79b naik level Pak Bowo NYATA (avg 91,67 ≥ 75): 10 jt exp Pelatihan · Lv 5→6 · gaji ×1,12 → 175 rb · TANPA energi · teks toast legacy',
+    Math.abs(lv1.snap.cash - (658351012.919632 - 330000 - 2.5e6 - 10e6)) < 1
+      && lv1.hudCash === 'Rp 645.521.013'
+      && lv1.ls.staff[0].lvl === 6 && lv1.ls.staff[0].sal === 175000
+      && lv1.ls.staff[0].spd === 92 && lv1.ls.staff[0].qual === 97 && lv1.ls.staff[0].svc === 92
+      && lv1.snap.energy === 112
+      && lv1.msg === 'Pak Bowo naik ke Lv 6.',
+      'sal=' + lv1.ls.staff[0].sal);
+
+  // berhentikan: kartu konfirmasi (padanan confirmM game.js 690), batal
+  // gratis, konfirmasi = pesangon 5× gaji BARU (175 rb → 875 rb).
+  await page.click('#ctxbody [data-corp="firestart"]');
+  await page.waitForTimeout(200);
+  const fc0 = await page.evaluate(() => ({
+    card: document.getElementById('ctxbody').textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W79c kartu konfirmasi berhentikan (confirmM legacy): "Berhentikan Pak Bowo?" + "Pesangon Rp 875.000 dibayar sekarang." (5× gaji baru) — state belum tersentuh',
+    fc0.card.includes('Berhentikan Pak Bowo?')
+      && fc0.card.includes('Pesangon Rp 875.000 dibayar sekarang.')
+      && fc0.ls.staff.length === 13,
+    'pesangon teks ada=' + fc0.card.includes('Pesangon Rp 875.000'));
+  await page.click('#firecancel');
+  await page.waitForTimeout(200);
+  const fc1 = await page.evaluate(() => JSON.parse(localStorage.getItem('juragan-indonesia-v3')));
+  check('W79d batal berhentikan GRATIS: localStorage identik byte-per-byte, kartu konfirmasi hilang',
+    JSON.stringify(fc1) === JSON.stringify(fc0.ls)
+      && !(await page.evaluate(() => document.getElementById('fireconfirm'))));
+
+  await page.click('#ctxbody [data-corp="firestart"]');
+  await page.waitForTimeout(150);
+  await page.click('#fireconfirm');
+  await page.waitForTimeout(250);
+  const fc2 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W79e konfirmasi berhentikan NYATA: pesangon 875 rb exp Gaji · staff 13→12 (Pak Bowo keluar) · kas → ' + fc2.hudCash + ' · TERSIMPAN',
+    Math.abs(fc2.snap.cash - (658351012.919632 - 330000 - 2.5e6 - 10e6 - 875000)) < 1
+      && fc2.hudCash === 'Rp 644.646.013'
+      && fc2.ls.staff.length === 12 && !fc2.ls.staff.some(s => s.id === 'x7')
+      && fc2.ls.today.ecat['Gaji'] === 1205000
+      && fc2.msg === 'Pesangon Rp 875.000 dibayar sekarang.',
+      'staff=' + fc2.ls.staff.length);
+
+  // W79f PARITAS browser≡node: seluruh rantai SDM di atas direplikasi
+  // dengan modul murni node atas fixture yang sama — banding JSON
+  // kanonik penuh (minus field waktu-nyata yang ditulis ticker/save).
+  {
+    const JCORP = buildCompany();
+    const ref = JSON.parse(FIXTURE_JSON);
+    JCORP.hireStaff(ref, 'x261');
+    JCORP.trainStaff(ref, 'x7');
+    JCORP.levelStaff(ref, 'x7');
+    JCORP.fireStaff(ref, 'x7');
+    const strip = s => { const t = { ...s }; delete t.lastTs; delete t.localAt; delete t.saved; return t; };
+    const same = JSON.stringify(canon(strip(fc2.ls))) === JSON.stringify(canon(strip(ref)));
+    const hired = ref.staff.find(s => s.id === 'x261');
+    check('W79f PARITAS browser≡node rantai SDM (rekrut→latih→naik level→berhentikan): state penuh identik (termasuk seed RNG 688937876 & statistik kandidat utuh)',
+      same && ref.seed === 688937876 && hired && hired.spd === 76,
+      'seed browser=' + fc2.ls.seed + ' node=' + ref.seed);
+  }
+
+  // screenshot seksi SDM hidup (tim + kandidat + pesan aksi).
+  await page.screenshot({ path: path.join(ROOT, 'build', 'world-v3-office.png') });
+  {
+    const bufOF = fs.readFileSync(path.join(ROOT, 'build', 'world-v3-office.png'));
+    check('W79g screenshot SDM nyata tersimpan ' + bufOF.readUInt32BE(16) + '×' + bufOF.readUInt32BE(20),
+      bufOF.readUInt32BE(16) === 1280 && bufOF.readUInt32BE(20) === 720);
+  }
+
+  // W80 seksi Riset = vRiset legacy (game.js 496-504): daftar klik-able,
+  // kartu biaya, mulai riset + percepat permata.
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.waitForTimeout(150);
+  await page.click('#rail [data-rail="riset"]');
+  await page.waitForTimeout(200);
+  const rs0 = await page.evaluate(() => ({
+    kpi: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+    rows: document.querySelectorAll('#ctxbody [data-selres]').length,
+    detail: document.getElementById('ctxbody').textContent,
+    start: (() => { const b = document.querySelector('#ctxbody [data-corp="dores"]'); return b ? { d: b.disabled, t: b.textContent.trim(), arg: b.dataset.arg } : null; })(),
+    activeRow: !!document.querySelector('#ctxbody [data-corp="rushres"]'),
+  }));
+  check('W80a seksi Riset: poin 7.200 · lab menganggur "—" · 7 baris riset klik-able · detail Otomatisasi Lv 2→3 · "Rp 13,0 jt"/"12 jam"/"750" · tombol "Mulai riset · 15 energi"',
+    rs0.kpi.some(t => t === 'Poin riset7.200') && rs0.kpi.some(t => t === 'Sedang berjalan—')
+      && rs0.rows === 7 && !rs0.activeRow
+      && rs0.detail.includes('Otomatisasi Operasional') && rs0.detail.includes('Lv 2 → Lv 3')
+      && rs0.start && rs0.start.arg === 'auto' && !rs0.start.d && rs0.start.t === 'Mulai riset · 15 energi'
+      && rs0.detail.includes('Rp 13,0 jt') && rs0.detail.includes('12 jam') && rs0.detail.includes('750'),
+    'baris=' + rs0.rows);
+
+  await page.click('#ctxbody [data-selres="fr"]');
+  await page.waitForTimeout(200);
+  const rsF = await page.evaluate(() => ({
+    detail: document.getElementById('ctxbody').textContent,
+    start: (() => { const b = document.querySelector('#ctxbody [data-corp="dores"]'); return b ? { d: b.disabled, t: b.textContent.trim() } : null; })(),
+  }));
+  check('W80b riset Franchise terkunci JUJUR (resLocked game.js 495): pill "Butuh Manajemen Operasional Lv 3" (ops 2<3) · tombol nonaktif persis vRiset legacy',
+    rsF.detail.includes('Franchise') && rsF.detail.includes('Butuh Manajemen Operasional Lv 3')
+      && rsF.start && rsF.start.d === true,
+    'lock=' + rsF.detail.includes('Butuh Manajemen Operasional Lv 3'));
+
+  await page.click('#ctxbody [data-selres="auto"]');
+  await page.waitForTimeout(150);
+  await page.click('#ctxbody [data-corp="dores"]');
+  await page.waitForTimeout(250);
+  const rs1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    hudEnergy: document.getElementById('hudenergy').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    active: (() => { const b = document.querySelector('#ctxbody [data-corp="rushres"]'); return b ? b.textContent.trim() : null; })(),
+    startAfter: (() => { const b = document.querySelector('#ctxbody [data-corp="dores"]'); return b ? { d: b.disabled, t: b.textContent.trim() } : null; })(),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W80c mulai riset Otomatisasi NYATA (dores game.js 697): 13 jt exp Riset · 750 poin (7200→6450) · 15 energi → ' + rs1.hudEnergy + ' · lab 12 jam · tombol jadi nonaktif "Lab sedang dipakai"',
+    Math.abs(rs1.snap.cash - (658351012.919632 - 13e6)) < 1
+      && rs1.hudCash === 'Rp 645.351.013' && rs1.hudEnergy === '105 / 120'
+      && rs1.ls.rp === 6450 && JSON.stringify(rs1.ls.active) === JSON.stringify({ id: 'auto', left: 12, tot: 12 })
+      && rs1.ls.today.ecat['Riset'] === 13e6
+      && rs1.msg === 'Riset Otomatisasi Operasional dimulai, selesai dalam 12 jam.'
+      && rs1.active === 'Selesaikan · 48 permata'
+      && rs1.startAfter && rs1.startAfter.d === true && rs1.startAfter.t === 'Lab sedang dipakai'
+      && rs1.text.includes('Sisa 12 jam'),
+      'rp=' + rs1.ls.rp + ' active="' + rs1.active + '"');
+
+  await page.click('#ctxbody [data-corp="rushres"]');
+  await page.waitForTimeout(250);
+  const rs2 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    text: document.getElementById('ctxbody').textContent,
+    active: !!document.querySelector('#ctxbody [data-corp="rushres"]'),
+  }));
+  check('W80d percepat riset NYATA (rushres game.js 698 + finishRes 200): 48 permata (3625→3577) · res.auto 2→3 · lab legang · berita good di kepala + umpan panel',
+    rs2.snap.gems === 3577 && rs2.ls.res.auto === 3 && rs2.ls.active === null
+      && rs2.ls.news[0].t === 'Riset Otomatisasi Operasional naik ke Lv 3.' && rs2.ls.news[0].k === 'good'
+      && rs2.msg === 'Riset Otomatisasi Operasional naik ke Lv 3.'
+      && !rs2.active && rs2.text.includes('Lv 3/5'),
+      'gems=' + rs2.snap.gems + ' res.auto=' + rs2.ls.res.auto);
+
+  // W81 seksi Misi = tombol klaim vMisi legacy (game.js 540/701).
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.waitForTimeout(150);
+  await page.click('#rail [data-rail="misi"]');
+  await page.waitForTimeout(200);
+  const ms0 = await page.evaluate(() => ({
+    kpi: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+    claim: [...document.querySelectorAll('#ctxbody [data-corp="claim"]')].map(b =>
+      ({ arg: b.dataset.arg, d: b.disabled })),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W81a seksi Misi: "Siap diklaim 3" (m8/a1/a2 fixture — konsisten hud.test) · tombol Klaim aktif tepat untuk ketiganya, 17 lainnya nonaktif jujur',
+    ms0.kpi.some(t => t === 'Siap diklaim3')
+      && ms0.claim.filter(c => !c.d).length === 3
+      && ['m8', 'a1', 'a2'].every(id => ms0.claim.some(c => c.arg === id && !c.d))
+      && ms0.claim.filter(c => c.d).length === 17,
+    'aktif=' + ms0.claim.filter(c => !c.d).map(c => c.arg).join(','));
+
+  await page.click('#ctxbody [data-corp="claim"][data-arg="m8"]');
+  await page.waitForTimeout(250);
+  const ms1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W81b klaim m8 NYATA: +200 permata dan +20 jt LANGSUNG ke kas → ' + ms1.hudCash + ' · buku harian pendapatan TIDAK tersentuh (today.inc 0) · claimed permanen · teks toast legacy',
+    ms1.snap.gems === 3825
+      && ms1.hudCash === 'Rp 678.351.013'
+      && ms1.ls.today.inc === 0 && ms1.ls.claimed['m8'] === 1
+      && ms1.msg === 'Hadiah diklaim: 200 permata dan Rp 20,0 jt.',
+      'gems=' + ms1.snap.gems);
+
+  await page.click('#ctxbody [data-corp="claim"][data-arg="a1"]');
+  await page.waitForTimeout(200);
+  await page.click('#ctxbody [data-corp="claim"][data-arg="a2"]');
+  await page.waitForTimeout(250);
+  const ms2 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    kpi: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+    pills: [...document.querySelectorAll('#ctxbody .pill.gr')].map(p => p.textContent.trim()),
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W81c klaim a1+a2 beruntun: permata 3625→4175 · "Siap diklaim 0" · pill "Diklaim" 3× (m8/a1/a2) · XP naik tanpa level-up (aturan addXp legacy)',
+    ms2.snap.gems === 4175
+      && ms2.kpi.some(t => t === 'Siap diklaim0')
+      && ms2.pills.filter(t => t === 'Diklaim').length === 3
+      && Math.abs(ms2.ls.xp - 14088.535622886768) < 1e-6 && ms2.ls.lvl === 31
+      && ms2.ls.claimed['a1'] === 1 && ms2.ls.claimed['a2'] === 1,
+    'gems=' + ms2.snap.gems);
+
+  // W82 seksi Keuangan = blok pinjaman vKeuangan legacy (game.js 480).
+  await page.click('#rail [data-rail="keuangan"]');
+  await page.waitForTimeout(200);
+  const fin0 = await page.evaluate(() => ({
+    text: document.getElementById('ctxbody').textContent,
+    kpi: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+    loan: [...document.querySelectorAll('#ctxbody [data-corp="loan"]')].map(b =>
+      ({ arg: b.dataset.arg, d: b.disabled, t: b.textContent.trim() })),
+    repay: [...document.querySelectorAll('#ctxbody [data-corp="repay"]')].map(b =>
+      ({ arg: b.dataset.arg, d: b.disabled, t: b.textContent.trim() })),
+  }));
+  check('W82a blok pinjaman legacy: "Rp 40.000.000" berjalan · bunga "Rp 32.000/hari" · plafon "Rp 491 jt" · Pinjam 10/25/50 jt aktif · Bayar 10/25 + Lunasi semua aktif',
+    fin0.kpi.some(t => t === 'Pinjaman berjalanRp 40.000.000')
+      && fin0.kpi.some(t => t === 'BungaRp 32.000/hari')
+      && fin0.kpi.some(t => t === 'Plafon tersisaRp 491 jt')
+      && fin0.loan.length === 3 && fin0.loan.every(b => !b.d)
+      && fin0.repay.length === 3 && fin0.repay.every(b => !b.d)
+      && fin0.text.includes('Bunga 0,08% per hari (sekitar 2,4% per bulan), ditagih tiap tengah malam. Plafon 50% dari nilai aset.'),
+    'pinjam=' + fin0.loan.map(b => b.t).join('|'));
+
+  await page.click('#ctxbody [data-corp="loan"][data-arg="10000000"]');
+  await page.waitForTimeout(250);
+  const fin1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W82b pinjam 10 jt NYATA (loan game.js 691): utang 40→50 jt · kas +10 jt → ' + fin1.hudCash + ' · buku harian TIDAK tersentuh (inc/exp 0) · teks toast legacy',
+    fin1.snap.debt === 50e6
+      && fin1.hudCash === 'Rp 688.351.013'
+      && fin1.ls.today.inc === 0 && fin1.ls.today.exp === 0
+      && fin1.msg === 'Pinjaman Rp 10,0 jt cair.',
+    'utang=' + fin1.snap.debt);
+
+  await page.click('#ctxbody [data-corp="repay"][data-arg="25000000"]');
+  await page.waitForTimeout(250);
+  const finB = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W82c cicil 25 jt NYATA (repay game.js 692): utang 50→25 jt · kas → ' + finB.hudCash + ' · dibayar LANGSUNG — buku pengeluaran tetap 0 (bukan exp)',
+    finB.snap.debt === 25e6
+      && finB.hudCash === 'Rp 663.351.013'
+      && finB.ls.today.exp === 0
+      && finB.msg === 'Pinjaman dibayar Rp 25,0 jt.',
+    'utang=' + finB.snap.debt);
+
+  await page.click('#ctxbody [data-corp="repay"][data-arg="all"]');
+  await page.waitForTimeout(250);
+  const finC = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    repay: [...document.querySelectorAll('#ctxbody [data-corp="repay"]')].map(b => ({ d: b.disabled, t: b.textContent.trim() })),
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W82d lunasi semua NYATA: utang 25 jt → 0 · kas → ' + finC.hudCash + ' · Bayar/Lunasi kini nonaktif JUJUR (padanan tombol legacy)',
+    finC.snap.debt === 0 && finC.hudCash === 'Rp 638.351.013'
+      && finC.repay.length === 3 && finC.repay.every(b => b.d)
+      && finC.ls.today.exp === 0,
+    'utang=' + finC.snap.debt);
+
+  // W83 stempel akhir localStorage: seluruh aksi perusahaan tersimpan.
+  const finOf = await page.evaluate(() => ({
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    hudCash: document.getElementById('hudcash').textContent,
+    stats: window.__W3.save(),
+  }));
+  check('W83 localStorage stempel aksi perusahaan: gems 4175 (klaim) · claimed m8/a1/a2 · utang 0 · res.auto kembali 2 + rp 7200 (loadState W81) · staff 12 murni · kas ' + finOf.hudCash,
+    finOf.ls.gems === 4175
+      && finOf.ls.claimed['m8'] === 1 && finOf.ls.claimed['a1'] === 1 && finOf.ls.claimed['a2'] === 1
+      && finOf.ls.debt === 0
+      && finOf.ls.res.auto === 2 && finOf.ls.rp === 7200
+      && finOf.ls.staff.length === 12 && finOf.ls.cands.length === 5
+      && Math.abs(finOf.ls.cash - 638351012.919632) < 1,
+    'tulisan save=' + finOf.stats.writes);
+
+  check('W84 tanpa error halaman/konsol sepanjang suite (termasuk aksi perusahaan SDM/riset/misi/pinjaman)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

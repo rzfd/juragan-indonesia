@@ -20,6 +20,13 @@
 // game.js 675 + change hopen/hclose game.js 736), tab Karyawan =
 // staffmodal/massign (game.js 668-669). Angka diperbarui TANPA re-render
 // saat slider digeser (padanan listener input legacy).
+// Fase 5 (sapu sisa alur interaksi panel — KNOWN-ISSUES #41): seksi SDM
+// = vSdm legacy (game.js 456-469 — kandidat Rekrut, kartu detail
+// pelatihan/naik level, konfirmasi berhentikan), seksi Riset = vRiset
+// (game.js 496-504 — daftar + kartu biaya + mulai/percepat), seksi Misi
+// = tombol klaim vMisi (game.js 540), seksi Keuangan = blok pinjaman
+// vKeuangan ftab pinj (game.js 480) — semua aksi lewat mesin murni
+// src/ts/company.ts (salinan EKSA game.js 687-701).
 import type { Asset, Biz, CityId, SaveState, Staff } from '../../ts/types';
 import { CITY, CURVE, MENU, T } from '../../ts/data';
 import {
@@ -36,6 +43,11 @@ import {
 } from '../../ts/manage';
 import { dfac, homeCity, logCost, bumbuPrice, menuMult, priceF, supMod, type Shipment } from '../../ts/economy';
 import { ROUTE_OPT_COST, ROUTE_OPT_ENERGY, serviceCost } from '../../ts/fleet';
+import {
+  FIRE_SEVERANCE_DAYS, LOAN_STEPS, MAX_STAFF_LV, REPAY_STEPS, RESEARCH_ENERGY,
+  RUSH_GEMS_PER_HOUR, TRAIN_ENERGY, loanLimit, lvlUpAvgNeed, lvlUpCost,
+  maxStaff, resCost, resLocked, trainCost,
+} from '../../ts/company';
 import type { CityTool, MoveUIState, PickedInfo } from '../moveMode';
 
 export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun' | 'pindah';
@@ -115,6 +127,12 @@ export interface PanelDeps {
    *  src/ts/fleet.ts (servis/buyveh/route legacy). Hasil ditampilkan
    *  sebagai umpan balik panel (sukses hijau/gagal merah). */
   onFleetAction(action: string, arg?: string): { ok: boolean; msg: string };
+  /** Aksi perusahaan fase 5 (sapu sisa alur panel — KNOWN-ISSUES #41):
+   *  rekrut/pelatihan/naik level/berhentikan karyawan, mulai/percepat
+   *  riset, klaim misi, pinjaman/cicil — rumus murni src/ts/company.ts
+   *  (hire/train/lvlstaff/fire/dores/rushres/claim/loan/repay legacy).
+   *  Hasil = umpan balik panel; save hanya saat sukses (main.ts). */
+  onCorpAction(action: string, arg?: string): { ok: boolean; msg: string };
   /** Jurnal pengiriman nyata terakhir (ring lapisan aplikasi) — baris
    *  muatan rute panel Logistik (Shipment src/ts/economy.ts). */
   ships(): Shipment[];
@@ -169,14 +187,6 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   const sub = root.querySelector('#ctxsub') as HTMLElement;
   const tabsEl = root.querySelector('#ctxtabs') as HTMLElement;
   const body = root.querySelector('#ctxbody') as HTMLElement;
-
-  const staffRows = (list: Staff[]): string => list.map(s => {
-    const b = s.biz ? state.biz.find(x => x.id === s.biz) : null;
-    return `<div class="row">${face(deps, s)}<div class="grow"><b>${esc(s.name)}</b>
-      <div class="small mut">${s.role} · Lv ${s.lvl} · ${b ? esc(bizName(b)) : 'Belum ditugaskan'}</div></div>
-      <div style="width:24%">${bar(s.stam, s.stam < 25 ? 'rd' : s.stam < 50 ? 'or' : '')}</div>
-      <b class="small nw">${Math.round(s.stam)}%</b></div>`;
-  }).join('');
 
   const histRows = (bid: string, n = 5): string => {
     const days = state.hist.slice(-n);
@@ -267,9 +277,59 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   function sectionSdm(): string {
     const tired = state.staff.filter(s => s.stam < 25).length;
     const un = state.staff.filter(s => !s.biz).length;
-    return staffRows(state.staff)
-      + `<div class="kpin">${kpi('Karyawan', String(state.staff.length))}${kpi('Kelelahan', String(tired), tired ? 'rd' : '')}${kpi('Belum ditugaskan', String(un), un ? 'or' : '')}</div>`
-      + '<p class="note">Penugasan/rotasi kini NYATA: buka bangunan lalu tab Karyawan (aturan legacy massign — gratis, seketika). Rekrut kandidat/pelatihan/berhentikan masih menyusul bersama alur SDM penuh.</p>';
+    const max = maxStaff(state);
+    // Daftar tim (padanan vSdm tab tim game.js 461): baris klik-able →
+    // kartu detail dengan tombol Pelatihan/Naik level/Berhentikan.
+    const rows = state.staff.map(s => {
+      const b = s.biz ? state.biz.find(x => x.id === s.biz) : null;
+      return `<div class="row click ${s.id === selStaff ? 'on' : ''}" data-selstaff="${s.id}" tabindex="0">
+        ${face(deps, s)}<div class="grow"><b>${esc(s.name)}</b>
+          <div class="small mut">${s.role}, Lv ${s.lvl} · ${b ? esc(bizName(b)) : 'Belum ditugaskan'}</div></div>
+        <div style="width:24%">${bar(s.stam, s.stam < 25 ? 'rd' : s.stam < 50 ? 'or' : '')}</div>
+        <b class="small nw">${Math.round(s.stam)}%</b></div>`;
+    }).join('');
+    // Kandidat hari ini (padanan vSdm tab rekrut game.js 462 — teks
+    // salinan EKSA): Rekrut = 3× gaji pertama, nonaktif jujur saat slot
+    // penuh (padanan guard hire game.js 687).
+    const cands = state.cands.map(c => `<div class="row">${face(deps, c)}
+      <div class="grow"><b>${esc(c.name)}</b>
+        <div class="small mut">${c.role}, Lv ${c.lvl} · gaji ${rps(c.sal)}/hari</div>
+        <div class="small">Kec ${c.spd} · Kual ${c.qual} · Lay ${c.svc}</div></div>
+      <button class="btn sm pri" data-corp="hire" data-arg="${c.id}" ${state.staff.length >= max ? 'disabled' : ''}>Rekrut ${rps(c.sal * 3)}</button></div>`).join('')
+      || '<div class="empty">Kandidat habis. Datang lagi besok.</div>';
+    // Kartu detail karyawan terpilih (padanan vSdm det game.js 463-468 —
+    // bar kemampuan, gaji, tombol aksi) ATAU kartu konfirmasi berhentikan
+    // (padanan confirmM fire game.js 690 — batal gratis).
+    const sel = selStaff ? state.staff.find(x => x.id === selStaff) : null;
+    const fire = firePending ? state.staff.find(x => x.id === firePending) : null;
+    let detail = '';
+    if (fire) {
+      detail = `<h4>Berhentikan ${esc(fire.name)}?</h4>
+        <p class="note">Pesangon ${rp(fire.sal * FIRE_SEVERANCE_DAYS)} dibayar sekarang.</p>
+        <div class="acts2"><button class="btn" id="firecancel">Batal</button><button class="btn red" id="fireconfirm">Berhentikan</button></div>
+        <p class="note">Padanan modal konfirmasi legacy (game.js 690). Membatalkan bebas biaya; pesangon dicatat sebagai pengeluaran gaji.</p>`;
+    } else if (sel) {
+      const statRow = (l: string, v: number): string =>
+        `<div class="row"><span style="width:7em">${l}</span>${bar(v, l === 'Stamina' && v < 25 ? 'rd' : '')}<b class="small nw">${Math.round(v)}</b></div>`;
+      const maxL = sel.lvl >= MAX_STAFF_LV;
+      detail = `<h4>${esc(sel.name)}</h4>
+        <div class="mut b">${sel.role} · Lv. ${sel.lvl}</div>`
+        + statRow('Kecepatan', sel.spd) + statRow('Kualitas', sel.qual)
+        + statRow('Pelayanan', sel.svc) + statRow('Stamina', sel.stam)
+        + `<div class="row"><span class="grow">Gaji</span><b>${rp(sel.sal)} / hari</b></div>
+        <div class="acts2">
+          <button class="btn" data-corp="train" data-arg="${sel.id}">Pelatihan · ${rps(trainCost(sel))} · ${TRAIN_ENERGY} energi</button>
+          <button class="btn pri" data-corp="lvlstaff" data-arg="${sel.id}" ${maxL ? 'disabled' : ''}>Naik level · ${rps(lvlUpCost(sel))}</button>
+          <button class="btn red full" data-corp="firestart" data-arg="${sel.id}">Berhentikan</button>
+        </div>
+        <p class="note">Naik level butuh rata-rata kemampuan minimal ${lvlUpAvgNeed(sel)}. Peran yang cocok dengan jenis bisnis memberi bonus efisiensi 10%.</p>`;
+    }
+    return corpMsgHTML()
+      + rows
+      + `<div class="kpin">${kpi('Karyawan', state.staff.length + ' / ' + max)}${kpi('Kelelahan', String(tired), tired ? 'rd' : '')}${kpi('Belum ditugaskan', String(un), un ? 'or' : '')}</div>`
+      + `<h4>Kandidat hari ini</h4><p class="note">Kandidat baru tiap pagi.</p>` + cands
+      + detail
+      + '<p class="note">Rekrut (3× gaji), pelatihan, naik level, berhentikan — aturan legacy SDM penuh; penugasan tetap lewat tab Karyawan bangunan (massign, gratis). Rekrut menambah kandidat baru tiap pagi endDay.</p>';
   }
 
   function sectionKeuangan(): string {
@@ -279,26 +339,73 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     const rows = days.map(d => `<div class="row"><span class="mut small nw">Hari ${d.day}</span>
       <span class="grow small">${rps(d.inc)}</span><span class="small nw">${rps(d.exp)}</span>
       <b class="small nw ${d.inc - d.exp < 0 ? 'rd' : 'gn'}">${rps(d.inc - d.exp)}</b></div>`).join('') || '<div class="empty">Belum ada riwayat.</div>';
-    return `<div class="kpin">${kpiLive('Kas', 'fin-cash', rp(state.cash), state.cash < 0 ? 'rd' : 'gn')}${kpi('Utang', rps(state.debt), state.debt ? 'rd' : '')}${kpi('Kekayaan bersih', rps(worth(state)))}</div>`
+    return corpMsgHTML()
+      + `<div class="kpin">${kpiLive('Kas', 'fin-cash', rp(state.cash), state.cash < 0 ? 'rd' : 'gn')}${kpi('Utang', rps(state.debt), state.debt ? 'rd' : '')}${kpi('Kekayaan bersih', rps(worth(state)))}</div>`
       + `<h4>Hari ini</h4>
       <div class="row"><span class="grow">Pendapatan</span><b class="gn nw" id="fin-inc">${rps(t.inc)}</b></div>
       <div class="row"><span class="grow">Pengeluaran</span><b class="rd nw" id="fin-exp">${rps(t.exp)}</b></div>
       <div class="row"><span class="grow">Laba bersih</span><b class="nw ${t.inc - t.exp < 0 ? 'rd' : 'gn'}" id="fin-net">${rps(t.inc - t.exp)}</b></div>`
       + (y ? `<h4>Kemarin (hari ${y.day})</h4><div class="row"><span class="grow">Laba bersih</span><b class="nw ${y.inc - y.exp < 0 ? 'rd' : 'gn'}">${rps(y.inc - y.exp)}</b></div>` : '')
       + `<h4>7 hari terakhir</h4>${rows}`
+      + loanBlock()
       + '<p class="note">Kolom hari: pendapatan · pengeluaran · laba. Angka hari ini BERJALAN nyata per jam dunia (ekonomi v3 fase 5, rumus legacy simHour) dan diisi ulang tiap ½ detik; tutup buku tengah malam (endDay) memindahkannya ke riwayat.</p>';
+  }
+
+  /** Blok pinjaman (padanan vKeuangan ftab 'pinj' game.js 480 — teks
+   *  & nominal salinan EKSA): KPI utang/bunga/plafon + Pinjam 10/25/50 jt
+   *  (nonaktif jujur di atas plafon) + Bayar 10/25 jt & Lunasi semua
+   *  (nonaktif jujur saat tanpa utang). Pinjam/cicil TIDAK menyentuh
+   *  buku harian (aturan legacy loan/repay — langsung ke kas/utang). */
+  function loanBlock(): string {
+    const lim = loanLimit(state);
+    const noDebt = state.debt <= 0;
+    return `<h4>Pinjaman</h4>
+      <div class="kpin">${kpi('Pinjaman berjalan', rp(state.debt), state.debt ? 'rd' : '')}${kpi('Bunga', rp(state.debt * .0008) + '/hari')}${kpi('Plafon tersisa', rps(lim))}</div>
+      <div class="acts2">${LOAN_STEPS.map(v =>
+        `<button class="btn" data-corp="loan" data-arg="${v}" ${v > lim ? 'disabled' : ''}>Pinjam ${rps(v)}</button>`).join('')}</div>
+      <div class="acts2">${REPAY_STEPS.map(v =>
+        `<button class="btn pri" data-corp="repay" data-arg="${v}" ${noDebt ? 'disabled' : ''}>Bayar ${rps(v)}</button>`).join('')}
+        <button class="btn pri full" data-corp="repay" data-arg="all" ${noDebt ? 'disabled' : ''}>Lunasi semua</button></div>
+      <p class="note">Bunga 0,08% per hari (sekitar 2,4% per bulan), ditagih tiap tengah malam. Plafon 50% dari nilai aset.</p>`;
   }
 
   function sectionRiset(): string {
     const a = state.active;
+    // Riset berjalan + percepat permata (padanan vRiset game.js 499:
+    // bar progres + tombol "Selesaikan · ceil(left×4) permata").
+    const activeRow = a ? `<div class="row"><span class="grow"><b>${RES[a.id].n} → Lv ${(state.res[a.id] || 0) + 1}</b>
+        <div class="small mut">Sisa ${Math.round(a.left)} jam</div></span>
+      <div style="width:30%">${bar((1 - a.left / a.tot) * 100, 'or')}</div>
+      <button class="btn sm pri" data-corp="rushres">Selesaikan · ${Math.ceil(a.left * RUSH_GEMS_PER_HOUR)} permata</button></div>` : '';
+    // Daftar riset (padanan treeHTML game.js 371): label Lv x/y atau
+    // "Terbuka di Lv. N" saat terkunci level, penanda kunci/berjalan.
     const list = Object.entries(RES).map(([k, r]) => {
       const lv = state.res[k] || 0;
-      return `<div class="row"><div class="grow"><b>${r.n}</b><div class="small mut">${r.fx}</div></div>
-        <span class="pill ${lv >= r.max ? 'gr' : ''} nw">Lv ${lv}/${r.max}</span>
-        ${a && a.id === k ? `<span class="pill or nw">${Math.round(a.left)} jam</span>` : ''}</div>`;
+      const lock = resLocked(state, k);
+      return `<div class="row click ${k === selRes ? 'on' : ''}" data-selres="${k}" tabindex="0">
+        <div class="grow"><b>${r.n}</b>
+          <div class="small mut">${lock && r.lv && state.lvl < r.lv ? 'Terbuka di Lv. ' + r.lv : 'Lv ' + lv + '/' + r.max}</div></div>
+        ${a && a.id === k ? `<span class="pill or nw">${Math.round(a.left)} jam</span>` : ''}
+        ${lock ? '<span class="pill rd nw">🔒</span>' : lv >= r.max ? '<span class="pill gr nw">Maks</span>' : ''}</div>`;
     }).join('');
-    return `<div class="kpin">${kpi('Poin riset', fmt(state.rp))}${kpi('Sedang berjalan', a ? RES[a.id].n : '—')}</div>`
-      + list + '<p class="note">Memulai riset dari panel ini (biaya/poin/energi) menyusul fase 5.</p>';
+    // Kartu riset terpilih (padanan vRiset game.js 501-503): KPI
+    // biaya/lama/poin + tombol Mulai riset dengan label nonaktif jujur
+    // ('Lab sedang dipakai'/'Sudah maksimal') persis legacy.
+    const r = RES[selRes] || RES.auto;
+    const lv = state.res[selRes] || 0;
+    const c = resCost(state, selRes);
+    const lk = resLocked(state, selRes);
+    const max = lv >= r.max;
+    const detail = `<h4>${r.n}</h4>
+      <div class="mut b">Lv ${lv} → ${max ? 'maksimal' : 'Lv ' + (lv + 1)}</div>
+      <p class="note">${r.fx}</p>
+      <div class="kpin">${kpi('Biaya riset', rps(c.m))}${kpi('Lama riset', c.h + ' jam')}${kpi('Poin riset', fmt(c.p))}</div>
+      ${lk ? `<p><span class="pill rd">${lk}</span></p>` : ''}
+      <div class="acts2"><button class="btn pri full" data-corp="dores" data-arg="${selRes}" ${lk || max || a ? 'disabled' : ''}>${a ? 'Lab sedang dipakai' : max ? 'Sudah maksimal' : 'Mulai riset · ' + RESEARCH_ENERGY + ' energi'}</button></div>
+      <p class="note">Poin riset bertambah tiap hari, lebih banyak bila bisnismu banyak. Selesaikan cepat memakai permata; riset selesai normal tiap jam dunia (simHour).</p>`;
+    return corpMsgHTML()
+      + `<div class="kpin">${kpi('Poin riset', fmt(state.rp))}${kpi('Sedang berjalan', a ? RES[a.id].n : '—')}${kpi('Permata', fmt(state.gems))}</div>`
+      + activeRow + list + detail;
   }
 
   function sectionMisi(): string {
@@ -306,13 +413,20 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     const html = groups.map(([label, list]) => `<h4>${label}</h4>` + list.map(m => {
       const p = missionProgress(state, m);
       const done = isDone(state, m);
-      const claimedToday = m.id.startsWith('d') ? !!todayOf(state).claimed[m.id] : !!state.claimed[m.id];
+      const claimed = m.id.startsWith('d') ? !!todayOf(state).claimed[m.id] : !!state.claimed[m.id];
+      // Klaim (padanan vMisi game.js 540): pill "Diklaim" bila sudah,
+      // tombol aktif bila selesai, nonaktif jujur bila belum — atribut
+      // aksi tetap terpasang seperti markup legacy.
+      const claimState = claimed
+        ? '<span class="pill gr nw">Diklaim</span>'
+        : `<button class="btn sm ${done ? 'pri' : ''}" data-corp="claim" data-arg="${m.id}" ${done ? '' : 'disabled'}>Klaim</button>`;
       return `<div class="row"><div class="grow"><b>${esc(m.n)}</b>
         <div class="small mut">${fmt(p.cur)} / ${fmt(p.tot)}</div>${bar(p.cur / Math.max(1, p.tot) * 100, done ? '' : 'or')}</div>
-        ${claimedToday ? '<span class="pill gr nw">Sudah diklaim</span>' : done ? '<span class="pill nw">Siap diklaim</span>' : `<span class="pill gr nw">+${m.g} permata</span>`}</div>`;
+        <span class="pill bl nw">+${m.g} permata</span>${claimState}</div>`;
     }).join('')).join('');
-    return `<div class="kpin">${kpi('Siap diklaim', String(claimableOf(state)), 'gn')}${kpi('Permata', fmt(state.gems))}</div>` + html
-      + '<p class="note">Progres dihitung dengan definisi misi legacy (salinan EXAK) dari save yang sama. Tombol klaim menyusul fase 5.</p>';
+    return corpMsgHTML()
+      + `<div class="kpin">${kpi('Siap diklaim', String(claimableOf(state)), 'gn')}${kpi('Permata', fmt(state.gems))}</div>` + html
+      + '<p class="note">Progres dihitung dengan definisi misi legacy (salinan EXAK) dari save yang sama. Hadiah: permata + bonus kas LangSUNG tanpa masuk buku harian (aturan legacy claim); misi harian reset tiap tutup buku.</p>';
   }
 
   function sectionEvent(): string {
@@ -640,6 +754,17 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     ? `<p class="note ${actMsg.ok ? 'gn' : 'rd'}">${esc(actMsg.msg)}</p>` : '';
   /** Umpan balik aksi armada (seksi Logistik) — pola yang sama. */
   let fleetMsg: { ok: boolean; msg: string } | null = null;
+  /** Umpan balik aksi perusahaan (seksi SDM/Riset/Misi/Keuangan fase 5). */
+  let corpMsg: { ok: boolean; msg: string } | null = null;
+  const corpMsgHTML = (): string => corpMsg
+    ? `<p class="note ${corpMsg.ok ? 'gn' : 'rd'}">${esc(corpMsg.msg)}</p>` : '';
+  /** Karyawan terpilih di seksi SDM (padanan U.sdm legacy vSdm game.js 457). */
+  let selStaff: string | null = null;
+  /** Karyawan yang menunggu konfirmasi berhentikan (padanan confirmM
+   *  fire legacy game.js 690 — konfirmasi = lapisan panel, gratis batal). */
+  let firePending: string | null = null;
+  /** Riset terpilih di seksi Riset (padanan U.res:'auto' legacy game.js 55). */
+  let selRes = 'auto';
 
   function renderTabs(tab: BuildingTab | null): void {
     tabsEl.innerHTML = tab
@@ -682,6 +807,48 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         fleetMsg = deps.onFleetAction(el.dataset.fleet!, el.dataset.arg);
         openSection('logistik', true);
       }));
+    // aksi perusahaan (fase 5 sapu sisa alur panel): mesin murni
+    // src/ts/company.ts via main.ts (hire/train/lvlstaff/fire/dores/
+    // rushres/claim/loan/repay) — umpan balik + re-render seksi TERBUKA.
+    // 'firestart' = kartu konfirmasi lokal (gratis batal, tanpa mutasi).
+    body.querySelectorAll<HTMLElement>('[data-corp]').forEach(el =>
+      el.addEventListener('click', () => {
+        if (mode.kind !== 'section' || !mode.id) return;
+        if (el.dataset.corp === 'firestart') {
+          firePending = el.dataset.arg || null;
+          openSection('sdm', true);
+          return;
+        }
+        corpMsg = deps.onCorpAction(el.dataset.corp!, el.dataset.arg);
+        if (el.dataset.corp === 'fire') firePending = null;
+        openSection(mode.id as SectionId, true);
+      }));
+    // pilih karyawan (padanan selstaff vSdm game.js 657) → kartu detail.
+    body.querySelectorAll<HTMLElement>('[data-selstaff]').forEach(el =>
+      el.addEventListener('click', () => {
+        selStaff = el.dataset.selstaff || null;
+        firePending = null;
+        openSection('sdm', true);
+      }));
+    // pilih riset (padanan selres vRiset game.js 696) → kartu detail.
+    body.querySelectorAll<HTMLElement>('[data-selres]').forEach(el =>
+      el.addEventListener('click', () => {
+        selRes = el.dataset.selres || 'auto';
+        openSection('riset', true);
+      }));
+    // konfirmasi berhentikan (padanan confirmM fire game.js 690):
+    // batal gratis; konfirmasi → fireStaff murni via dispatcher.
+    const fireCancel = body.querySelector('#firecancel');
+    if (fireCancel) (fireCancel as HTMLElement).addEventListener('click', () => {
+      firePending = null;
+      openSection('sdm', true);
+    });
+    const fireConfirm = body.querySelector('#fireconfirm');
+    if (fireConfirm) (fireConfirm as HTMLElement).addEventListener('click', () => {
+      corpMsg = deps.onCorpAction('fire', firePending || undefined);
+      firePending = null;
+      openSection('sdm', true);
+    });
     // jadwal operasional (fase 5 paritas): select change → setHours murni
     // (game.js 736) via onBizAction; re-render tab = padanan renderModal
     // legacy (kedua select diisi ulang dari state setelah penyesuaian).
@@ -712,7 +879,8 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   }
 
   function openSection(id: SectionId, keepMsg = false): void {
-    if (!keepMsg) { actMsg = null; fleetMsg = null; }
+    if (!keepMsg) { actMsg = null; fleetMsg = null; corpMsg = null; }
+    if (!keepMsg || id !== 'sdm') firePending = null;   // konfirmasi berhentikan hanya hidup di seksi SDM
     mode = { kind: 'section', id, tab: null };
     const s = SECTIONS[id];
     title.textContent = s.label;

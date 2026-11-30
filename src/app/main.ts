@@ -34,6 +34,11 @@
 // 736), pembelian item menu (buymenu game.js 665), penugasan karyawan
 // (massign game.js 669) — semua lewat dispatcher bizAction yang sama
 // (modul murni src/ts/manage.ts; save hanya saat sukses).
+// Fase 5 (sapu sisa alur interaksi panel — KNOWN-ISSUES #41): aksi
+// perusahaan NYATA di seksi rail — rekrut/pelatihan/naik level/
+// berhentikan karyawan, mulai/percepat riset, klaim misi, pinjaman/
+// cicil (dispatcher corpAction → modul murni src/ts/company.ts,
+// salinan EKSA game.js 687-701; save hanya saat sukses).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -59,6 +64,10 @@ import {
 } from '../ts/manage';
 import { simHour, type Shipment } from '../ts/economy';
 import { buyVeh, optimizeRoutes, serviceVeh } from '../ts/fleet';
+import {
+  claimMission, fireStaff, hireStaff, levelStaff, repayLoan,
+  rushResearch, startResearch, takeLoan, trainStaff, type CompanyResult,
+} from '../ts/company';
 import { offlinePending } from '../ts/offline';
 import { createOffline, type OfflineUI } from './offline';
 import { createCityStage, type CityStage } from './world/cityStage';
@@ -278,6 +287,37 @@ async function main(): Promise<void> {
     return { ok: r.ok, msg: r.msg };
   }
 
+  /**
+   * Dispatcher aksi perusahaan seksi rail (SDM/Riset/Misi/Keuangan) →
+   * modul murni src/ts/company.ts (salinan EKSAK hire/train/lvlstaff/
+   * fire/dores/rushres/claim/loan/repay legacy game.js 687-701).
+   * SUKSES: save mengikuti kebijakan fase 5 (hanya save pemain; demo
+   * fixture tidak pernah menimpa) + HUD disegarkan seketika. GAGAL:
+   * state tak tersentuh sama sekali (dibuktikan tests/company.test.js
+   * banding JSON penuh termasuk seed RNG) — cukup pesan merah, tanpa save.
+   */
+  function corpAction(action: string, arg?: string): { ok: boolean; msg: string } {
+    let r: CompanyResult;
+    switch (action) {
+      case 'hire': r = hireStaff(state, arg || ''); break;
+      case 'train': r = trainStaff(state, arg || ''); break;
+      case 'lvlstaff': r = levelStaff(state, arg || ''); break;
+      case 'fire': r = fireStaff(state, arg || ''); break;
+      case 'dores': r = startResearch(state, arg || ''); break;
+      case 'rushres': r = rushResearch(state); break;
+      case 'claim': r = claimMission(state, arg || ''); break;
+      case 'loan': r = takeLoan(state, Number(arg || 0)); break;
+      case 'repay': r = arg === 'all' ? repayLoan(state, 'all') : repayLoan(state, Number(arg || 0)); break;
+      default: return { ok: false, msg: 'Aksi tidak dikenal.' };
+    }
+    if (r.ok) {
+      const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
+      if (origin === 'fixture' && !wrote) console.info('Aksi perusahaan tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    }
+    return { ok: r.ok, msg: r.msg };
+  }
+
   /* ---------- panel kontekstual ---------- */
 
   const panel: CtxPanel = createPanel({
@@ -306,6 +346,7 @@ async function main(): Promise<void> {
     },
     onMoveConfirmSell() { mm?.confirmSell(); },
     onFleetAction(action, arg) { return fleetAction(action, arg); },
+    onCorpAction(action, arg) { return corpAction(action, arg); },
     ships: () => shipLog,
   });
 
@@ -686,6 +727,8 @@ async function main(): Promise<void> {
         fleet: state.fleet.length,
         routeOpt: state.routeOpt,
         ships: shipLog.length,
+        staff: state.staff.length, cands: state.cands.length,
+        gems: state.gems, rp: state.rp, debt: state.debt,
       }),
       debug: {
         setHour(h: number) {
