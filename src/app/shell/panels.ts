@@ -34,6 +34,7 @@ import {
   opexPerDay, rp, rps, todayOf, upCost,
 } from '../../ts/hud';
 import { ACH, DAILY, MAIN, type Mission, claimableOf, isDone, missionProgress, worth } from '../../ts/missions';
+import { lbView, type LbState } from '../../ts/leaderboard';
 import { bizOps, deliveryOps, type ActorSys } from '../../ts/actors';
 import { cityItems, spriteKeyOf } from '../../ts/world';
 import { BUILDABLE, BUILD_ENERGY, canAfford, type BuildUIState } from '../../ts/build';
@@ -50,7 +51,7 @@ import {
 } from '../../ts/company';
 import type { CityTool, MoveUIState, PickedInfo } from '../moveMode';
 
-export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'event' | 'bangun' | 'pindah';
+export type SectionId = 'bisnis' | 'produksi' | 'logistik' | 'sdm' | 'keuangan' | 'riset' | 'misi' | 'peringkat' | 'event' | 'bangun' | 'pindah';
 export type BuildingTab = 'ringkas' | 'operasi' | 'karyawan' | 'inventaris' | 'harga' | 'pemasaran' | 'perawatan' | 'keuangan';
 
 export const BUILDING_TABS: [BuildingTab, string][] = [
@@ -136,6 +137,14 @@ export interface PanelDeps {
   /** Jurnal pengiriman nyata terakhir (ring lapisan aplikasi) — baris
    *  muatan rute panel Logistik (Shipment src/ts/economy.ts). */
   ships(): Shipment[];
+  /** Snapshot leaderboard (fase 6 subsistem 4 — src/ts/leaderboard.ts):
+   *  status jujur (idle/loading/ok/error, guest) + data server terakhir.
+   *  Panel di-render ulang oleh main.ts saat hasil tiba (event, bukan
+   *  per frame). */
+  leaderboard(): LbState;
+  /** Klik "Muat ulang" seksi Peringkat → ambil ulang async (jujur saat
+   *  gagal; tamu = tanpa jaringan). */
+  onLeaderboardRefresh(): void;
 }
 
 interface PanelMode {
@@ -429,6 +438,47 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       + '<p class="note">Progres dihitung dengan definisi misi legacy (salinan EXAK) dari save yang sama. Hadiah: permata + bonus kas LangSUNG tanpa masuk buku harian (aturan legacy claim); misi harian reset tiap tutup buku.</p>';
   }
 
+  /** Seksi Peringkat (fase 6 subsistem 4 — padanan vLeader tab 'lb'
+   *  game.js 552-554): daftar gabungan lbView (NPC lokal + pemain server
+   *  + KAMU, sort legacy), KPI peringkat/total/kekayaan dengan label
+   *  sumber jujur (server|lokal), tombol muat ulang (akun saja). Nilai
+   *  pemain = hitungan SERVER atas save VER 3 terunggah — bukan klaim
+   *  klien (spec §Cloud persistence). Prestasi legacy (tab 'pr') sudah
+   *  tercakup seksi Misi (grup Pencapaian). */
+  function sectionPeringkat(): string {
+    const lb = deps.leaderboard();
+    const v = lbView(state.rivals, lb.data, { n: state.name, lv: state.lvl, w: worth(state) });
+    // Baris = salinan bentuk baris leaderboard legacy (game.js 553):
+    // nomor urut · nama · pill jenis · Lv · kekayaan; baris KAMU disorot
+    // (.on = padanan .sel legacy).
+    const rows = v.rows.map((r, i) => `<div class="row ${r.kind === 'Kamu' ? 'on' : ''}">
+      <b class="nw" style="width:2em">${i + 1}</b>
+      <div class="grow"><b>${esc(r.n)}</b></div>
+      <span class="pill ${r.kind === 'NPC' ? 'gr' : ''}">${r.kind}</span>
+      <span class="small mut nw">Lv ${r.lv}</span>
+      <b class="nw" style="min-width:7em">${rps(r.w)}</b></div>`).join('');
+    const srcPill = v.meRow.src === 'server'
+      ? '<span class="pill">server</span>' : '<span class="pill gr">lokal</span>';
+    const kpis = `<div class="kpin">
+      <div class="kpi"><small>Peringkat kamu</small><b>#${v.rank}</b></div>
+      <div class="kpi"><small>Perusahaan</small><b>${fmt(v.rows.length)}</b></div>
+      <div class="kpi"><small>Kekayaan bersih (Kamu)</small><b class="nw">${rps(v.meRow.w)} ${srcPill}</b></div></div>`;
+    let notes: string;
+    if (lb.guest) {
+      notes = '<p class="note">Kamu bermain sebagai tamu — peringkat pemain lain tidak dimuat dan baris Kamu memakai kekayaan lokalmu (belum diunggah). Masuk / daftar akun untuk ikut peringkat yang dihitung server dari save cloud. NPC adalah pesaing simulasi lokal (aturan legacy lbAll).</p>';
+    } else if (lb.status === 'loading') {
+      notes = '<p class="note">Memuat peringkat server… menampilkan peringkat lokal sementara itu.</p>';
+    } else if (lb.status === 'error') {
+      notes = `<p class="note rd">Peringkat server gagal dimuat: ${esc(lb.error || 'galat tak dikenal')}. ${lb.data ? 'Menampilkan data terakhir yang berhasil (bisa basi).' : 'Menampilkan peringkat lokal (NPC + kamu) — pemain lain belum termuat.'}</p>`;
+    } else if (lb.status === 'ok') {
+      notes = `<p class="note">Peringkat pemain dihitung SERVER dari save VER 3 yang diunggah (rumus kekayaan bersih legacy worth() — bukan klaim klien).${lb.data && !lb.data.me ? ' Save akunmu belum terunggah — baris Kamu masih memakai nilai lokal; unggah lewat "Simpan ke cloud".' : ''} NPC adalah pesaing simulasi lokal. Peringkat kamu = posisi di daftar gabungan (semantik legacy lbAll).</p>`;
+    } else {
+      notes = '<p class="note">Peringkat server belum dimuat — menampilkan peringkat lokal (NPC + kamu).</p>';
+    }
+    const refresh = lb.guest ? '' : '<div class="acts2"><button class="btn full" data-lb="refresh">Muat ulang peringkat server</button></div>';
+    return kpis + '<h4>Peringkat kekayaan bersih</h4>' + rows + notes + refresh;
+  }
+
   function sectionEvent(): string {
     const news = state.news.slice(0, 8).map(n => `<div class="row">
       <span class="mut small nw">H${n.d} ${String(n.h).padStart(2, '0')}:00</span>
@@ -523,6 +573,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     keuangan: { label: 'Keuangan', render: sectionKeuangan },
     riset: { label: 'Riset', render: sectionRiset },
     misi: { label: 'Misi', render: sectionMisi },
+    peringkat: { label: 'Peringkat', render: sectionPeringkat },
     event: { label: 'Event', render: sectionEvent },
     bangun: { label: 'Bangun', render: sectionBangun },
     pindah: { label: 'Pindah', render: sectionPindah },
@@ -822,6 +873,14 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         corpMsg = deps.onCorpAction(el.dataset.corp!, el.dataset.arg);
         if (el.dataset.corp === 'fire') firePending = null;
         openSection(mode.id as SectionId, true);
+      }));
+    // leaderboard (fase 6 subsistem 4): muat ulang manual — async di
+    // main.ts; panel di-render ulang saat hasil tiba (event, bukan
+    // per frame; gagal = pesan jujur, data lama tetap dilabel).
+    body.querySelectorAll<HTMLElement>('[data-lb]').forEach(el =>
+      el.addEventListener('click', () => {
+        if (mode.kind !== 'section' || mode.id !== 'peringkat') return;
+        deps.onLeaderboardRefresh();
       }));
     // pilih karyawan (padanan selstaff vSdm game.js 657) → kartu detail.
     body.querySelectorAll<HTMLElement>('[data-selstaff]').forEach(el =>

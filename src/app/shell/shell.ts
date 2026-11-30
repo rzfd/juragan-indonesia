@@ -22,6 +22,8 @@ const IC: Record<string, string> = {
   riset: '<path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/>',
   misi: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   event: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/>',
+  // Ikon piala = salinan IC.leaderboard legacy (game.js baris 318).
+  peringkat: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4"/><path d="M12 13v4M8 21h8M9.5 17h5v4h-5z"/>',
 };
 const I_CASH = '<svg class="i" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="12" rx="2" fill="#2e9d5a"/><rect x="4" y="5" width="20" height="12" rx="2" fill="#45c07a"/><circle cx="14" cy="11" r="3" fill="#bdf0d1"/></svg>';
 const I_BOLT = '<svg class="i" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#ffad1f" stroke="#d98300" stroke-width=".8"/></svg>';
@@ -37,6 +39,7 @@ export const RAIL: RailItem[] = [
   { id: 'keuangan', label: 'Keuangan', icon: IC.keuangan },
   { id: 'riset', label: 'Riset', icon: IC.riset },
   { id: 'misi', label: 'Misi', icon: IC.misi },
+  { id: 'peringkat', label: 'Peringkat', icon: IC.peringkat },
   { id: 'event', label: 'Event', icon: IC.event },
 ];
 

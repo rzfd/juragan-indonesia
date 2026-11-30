@@ -36,6 +36,29 @@ export type PutSaveResult<T = unknown> =
   | { ok: true; slot: string; version: number; updatedAt: string }
   | { ok: false; conflict: true; current: CloudSave<T> | null };
 
+/** Entri peringkat (kontrak GET /api/leaderboard — fase 6 subsistem 4).
+ *  `worth` dihitung SERVER dari save VER 3 yang diunggah, bukan klaim klien. */
+export interface LeaderboardEntry {
+  rank: number;
+  name: string;
+  username: string;
+  level: number;
+  worth: number;
+  updatedAt?: string;
+  /** true bila baris ini milik pemanggil. */
+  mine?: boolean;
+}
+
+export interface LeaderboardData {
+  /** Jumlah akun yang diranking (punya save VER 3 di slot 'main'). */
+  total: number;
+  /** 20 teratas (padanan limit cloud legacy). */
+  entries: LeaderboardEntry[];
+  /** Baris kamu — selalu dibawa walau di luar 20 teratas; null bila
+   *  save akunmu belum pernah diunggah (tidak diranking, jujur). */
+  me: LeaderboardEntry | null;
+}
+
 export class BackendError extends Error {
   status: number;
   code: string;
@@ -301,6 +324,18 @@ export function createBackend(opts: Options) {
     async getSaveVersion<T = unknown>(version: number, slot = 'main'): Promise<{ version: number; data: T; savedAt: string } | null> {
       const r = await authed('GET', `/api/saves/${encodeURIComponent(slot)}/history/${version}`);
       if (r.status === 404) return null;
+      if (r.status !== 200) fail(r.status, r.json);
+      return r.json;
+    },
+
+    /**
+     * Peringkat pemain (fase 6 subsistem 4): dihitung server dari save
+     * VER 3 yang diunggah — bukan klaim klien (spec §Cloud persistence).
+     * Butuh login; gagal jaringan/kontrak → BackendError, tidak pernah
+     * daftar karangan.
+     */
+    async leaderboard(): Promise<LeaderboardData> {
+      const r = await authed('GET', '/api/leaderboard');
       if (r.status !== 200) fail(r.status, r.json);
       return r.json;
     },

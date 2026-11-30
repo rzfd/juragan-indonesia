@@ -72,7 +72,8 @@ import type { Biz, BizId, SaveState } from '../ts/types';
 import { buildCityScene, cityLight, pickAt, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
 import { actorEnv, actorView, bizOps, cargoOps, createActorSys, deliveryOps, spawnDelivery, stepActorSys } from '../ts/actors';
 import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
-import { claimableOf } from '../ts/missions';
+import { claimableOf, worth } from '../ts/missions';
+import { lbView, type LbState, type LeaderboardData } from '../ts/leaderboard';
 import {
   assignStaff, buyMenu, buyPorsi, promoBiz, resetHours, setHours, setPrice,
   setRecipe, shiftTarget, toggleAutoBuy, togglePause,
@@ -86,7 +87,7 @@ import {
 } from '../ts/company';
 import { offlinePending } from '../ts/offline';
 import { createOffline, type OfflineUI } from './offline';
-import { browserAuthStorage, createBackend, type BackendUser } from '../ts/backend';
+import { browserAuthStorage, createBackend, BackendError, type BackendUser } from '../ts/backend';
 import { createGate } from './auth';
 import { createCloud, cloudStatusText } from './cloud';
 import { createProfile } from './profile';
@@ -410,6 +411,49 @@ async function main(): Promise<void> {
     return { ok: r.ok, msg: r.msg };
   }
 
+  /* ---------- fase 6 subsistem 4 — leaderboard (GET /api/leaderboard) ----------
+   * Peringkat pemain = hitungan SERVER atas save VER 3 yang diunggah
+   * (bukan klaim klien — spec §Cloud persistence). Diambil SAAT seksi
+   * Peringkat dibuka / tombol "Muat ulang" (tanpa polling); tamu =
+   * tampilan lokal jujur TANPA jaringan. Gagal jaringan/kontrak →
+   * pesan jujur; data terakhir yang berhasil tetap tampil (dilabel).
+   */
+  let lbFetch: { status: LbState['status']; data: LeaderboardData | null; error: string | null; at: number } | null = null;
+
+  const lbSnapshot = (): LbState => ({
+    guest: !account,                       // live: ikut identitas akun saat ini
+    status: lbFetch?.status ?? 'idle',
+    data: lbFetch?.data ?? null,
+    error: lbFetch?.error ?? null,
+    at: lbFetch?.at ?? 0,
+  });
+
+  /** Segarkan panel Peringkat bila sedang terbuka (no-op seksi lain). */
+  function refreshLbPanel(): void {
+    const m = panel.mode();
+    if (m.kind === 'section' && m.id === 'peringkat') panel.openSection('peringkat');
+  }
+
+  async function ensureLeaderboard(): Promise<void> {
+    if (!account) return;                  // tamu: tanpa jaringan, tampilan lokal jujur
+    if (lbFetch?.status === 'loading') return;
+    const prev = lbFetch?.data ?? null;    // data lama tetap tampil saat memuat
+    lbFetch = { status: 'loading', data: prev, error: null, at: Date.now() };
+    refreshLbPanel();
+    try {
+      const data = await api.leaderboard();
+      lbFetch = { status: 'ok', data, error: null, at: Date.now() };
+    } catch (err) {
+      lbFetch = {
+        status: 'error',
+        data: prev,
+        error: err instanceof BackendError ? err.message : 'galat tak dikenal',
+        at: Date.now(),
+      };
+    }
+    refreshLbPanel();
+  }
+
   /* ---------- panel kontekstual ---------- */
 
   const panel: CtxPanel = createPanel({
@@ -440,6 +484,8 @@ async function main(): Promise<void> {
     onFleetAction(action, arg) { return fleetAction(action, arg); },
     onCorpAction(action, arg) { return corpAction(action, arg); },
     ships: () => shipLog,
+    leaderboard: () => lbSnapshot(),
+    onLeaderboardRefresh() { void ensureLeaderboard(); },
   });
 
   /* ---------- minimap ---------- */
@@ -595,6 +641,7 @@ async function main(): Promise<void> {
       if (mm?.active) mm.exit();
       if (id === 'dunia') { panel.clear(); return; }
       panel.openSection(id as SectionId);
+      if (id === 'peringkat') void ensureLeaderboard();   // fase 6 subsistem 4: ambil saat dibuka
     },
     onBottom(action) {
       const sel = selected && selected.id ? selected.id : null;
@@ -933,6 +980,19 @@ async function main(): Promise<void> {
         key: saveKey,
         account: account ? account.id : null,
       }),
+      /** Hook uji fase 6 subsistem 4 — snapshot leaderboard + baris KAMU
+       *  hasil penggabungan (lbView) atas data server terakhir. */
+      leaderboard: () => {
+        const lb = lbSnapshot();
+        const v = lbView(state.rivals, lb.data, { n: state.name, lv: state.lvl, w: worth(state) });
+        return {
+          guest: lb.guest, status: lb.status, error: lb.error,
+          total: lb.data ? lb.data.total : null,
+          entries: lb.data ? lb.data.entries.length : 0,
+          me: lb.data ? lb.data.me : null,
+          meRow: v.meRow, rank: v.rank,
+        };
+      },
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
         news: state.news.length, news0: state.news.length ? state.news[0].t : null,

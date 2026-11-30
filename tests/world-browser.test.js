@@ -44,6 +44,11 @@
 // server/src/app.js) supaya daftar+login+migrasi+push/pull+konflik+
 // offline teruji di DOM browser SUNGGUHAN atas progres tamu nyata hasil
 // suite; blok ini JUJUR berbeda dari W85–W87 (mock vs tanpa API).
+// FASE 6 SUBSISTEM 4 (W106–W108): LEADERBOARD — seksi rail "Peringkat"
+// di atas endpoint GET /api/leaderboard (nilai dihitung server dari save
+// VER 3 terunggah, rumus worth() legacy; mock aturan salinan EKSAK).
+// Kejujuran: akun → nilai server + NPC lokal; galat → pesan merah + data
+// lama dilabel; tamu → TANPA jaringan + label lokal + ajakan masuk.
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -2508,6 +2513,49 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         row.version += 1;
         return json(200, { slot: 'main', version: row.version, updatedAt: row.updatedAt });
       }
+      if (p === '/api/leaderboard') {                      // server/src/app.js (bagian Leaderboard)
+        const u = byToken(init);
+        if (!u) return json(401, { error: 'unauthorized', message: 'Butuh login' });
+        // Salinan EKSAK saveWorth server (rumus worth() legacy game.js
+        // 96-98; FLEET_COST = V game.js 21-23) — nilai dihitung "server"
+        // dari save terunggah, bukan klaim klien.
+        const FLEET_COST = { motor: 12e6, pickup: 35e6, truk: 120e6 };
+        const num = x => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+        const sw = d => {
+          if (!d || typeof d !== 'object' || d.v !== 3) return null;
+          if (typeof d.cash !== 'number' || typeof d.name !== 'string' || !d.name.trim()) return null;
+          const arr = x => (Array.isArray(x) ? x : []);
+          const inv = (d.inv && typeof d.inv === 'object') ? d.inv : {};
+          return num(d.cash)
+            + arr(d.biz).reduce((a, b) => a + num(b && b.inv) * .7, 0)
+            + arr(d.assets).reduce((a, x) => a + num(x && x.inv) * .75, 0)
+            + arr(d.fleet).reduce((a, v) => a + (FLEET_COST[v && v.type] || 0) * .7 * num(v && v.cond) / 100, 0)
+            + num(inv.daging) * 25000 + num(inv.bumbu) * 20000 + num(inv.ag) * 3000
+            - num(d.debt);
+        };
+        const scored = [];
+        for (const [uid, row] of Object.entries(M.saves)) {
+          const w = sw(row.data);
+          if (w === null) continue;
+          scored.push({
+            userId: uid, username: uid.slice(2),
+            name: String(row.data.name).slice(0, 60),
+            level: Math.max(1, Math.floor(num(row.data.lvl) || 1)),
+            worth: w, updatedAt: row.updatedAt,
+          });
+        }
+        scored.sort((a, b) => b.worth - a.worth || String(a.username).localeCompare(String(b.username)));
+        const toEntry = (e, i) => ({
+          rank: i + 1, name: e.name, username: e.username, level: e.level,
+          worth: e.worth, updatedAt: e.updatedAt, mine: e.userId === 'u-' + u.username,
+        });
+        const myIdx = scored.findIndex(e => e.userId === 'u-' + u.username);
+        return json(200, {
+          total: scored.length,
+          entries: scored.slice(0, 20).map((e, i) => toEntry(e, i)),
+          me: myIdx >= 0 ? toEntry(scored[myIdx], myIdx) : null,
+        });
+      }
       return json(404, { error: 'not_found', message: 'Endpoint tidak ditemukan.' });
     };
     const real = window.fetch.bind(window);
@@ -2850,9 +2898,143 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         && relog.saveVer >= 10,
         'auth.user="' + relog.auth.user.username + '" · hud="' + relog.hud + '" · cloud v' + relog.cloud.status.v + ' (save v' + relog.saveVer + ')');
     }
+
+    /* ---------- fase 6 subsistem 4 — LEADERBOARD (W106–W108) ----------
+     * Endpoint GET /api/leaderboard kini ADA (server/src/app.js): nilai
+     * dihitung server dari save VER 3 terunggah — aturan mock salinan
+     * EKSAK (worth legacy game.js 96-98, skip non-VER3/rusak, top 20 +
+     * `me` di luar top, tie-break username). UI: seksi rail "Peringkat"
+     * (padanan NAV leaderboard legacy, tab 'lb' — tab 'pr' Prestasi
+     * sudah tercakup seksi Misi). Kejujuran: tamu = tanpa jaringan +
+     * ajakan masuk; galat server = pesan merah + data lama dilabel;
+     * tidak pernah daftar karangan. */
+    await page.click('#bbar [data-speed="0"]');      // bekukan ekonomi → nilai save stabil
+    await page.waitForTimeout(250);
+    // seed pemain lain + save rusak (jujur tak diranking) ke mock.
+    await page.evaluate(() => {
+      const M = window.__MOCKAPI;
+      const mk = (name, data) => { M.saves['u-' + name] = { version: 1, data, updatedAt: '2026-11-29T00:00:00Z' }; };
+      mk('sariwang', { v: 3, name: 'Sari Wangi Group', lvl: 40, cash: 3e9, debt: 0, biz: [{ inv: 1e9 }], assets: [], fleet: [], inv: {} });
+      mk('tokokecil', { v: 3, name: 'Toko Kecil', lvl: 5, cash: 5e6, debt: 0, biz: [], assets: [], fleet: [], inv: {} });
+      mk('rusak', { v: 3, cash: 'banyak', name: 'Rusak' });
+      M.saveSeed();
+    });
+    await page.click('#rail [data-rail="peringkat"]');
+    await page.waitForFunction(() => window.__W3.leaderboard().status === 'ok', null, { timeout: 8000 });
+    {
+      const lb = await page.evaluate(() => ({
+        hook: window.__W3.leaderboard(),
+        // atomik dengan hook: data yang barusan dipakai "server" mock
+        mine: window.__MOCKAPI.saves['u-budicloud'].data,
+        calls: window.__MOCKAPI.calls.filter(c => c.path === '/api/leaderboard').length,
+        title: document.getElementById('ctxtitle').textContent,
+        rows: document.querySelectorAll('#ctxbody .row').length,
+        kamu: (document.querySelector('#ctxbody .row.on') || {}).textContent || '',
+        kpis: [...document.querySelectorAll('#ctxbody .kpi b')].map(b => b.textContent.trim()),
+        note: (document.querySelector('#ctxbody .note') || {}).textContent || '',
+        refresh: !!document.querySelector('#ctxbody [data-lb="refresh"]'),
+      }));
+      // worth server atas data yang SAMA (kalkulasi node, rumus salinan).
+      const num = x => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      const worthOf = d => {
+        const inv = d.inv || {};
+        return num(d.cash)
+          + (d.biz || []).reduce((a, b) => a + num(b.inv) * .7, 0)
+          + (d.assets || []).reduce((a, x) => a + num(x.inv) * .75, 0)
+          + (d.fleet || []).reduce((a, v) => a + ({ motor: 12e6, pickup: 35e6, truk: 120e6 }[v.type] || 0) * .7 * num(v.cond) / 100, 0)
+          + num(inv.daging) * 25000 + num(inv.bumbu) * 20000 + num(inv.ag) * 3000 - num(d.debt);
+      };
+      const meWorth = worthOf(lb.mine);
+      const rivalWs = (lb.mine.rivals || []).map(r => r.w);
+      const all = [...rivalWs, 3.7e9, 5e6, meWorth].sort((a, b) => b - a);
+      const expRank = all.indexOf(meWorth) + 1;
+      check('W106a seksi Peringkat AKUN: GET /api/leaderboard dipanggil → status ok · nilai KAMU = hitungan SERVER atas save terunggah (bukan klaim klien) · save rusak jujur tak diranking (total 3)',
+        lb.calls >= 1 && lb.hook.status === 'ok' && lb.hook.guest === false
+        && lb.hook.total === 3 && lb.hook.me.username === 'budicloud' && lb.hook.me.mine === true
+        && Math.abs(lb.hook.meRow.w - meWorth) < 1e-6 && lb.hook.meRow.src === 'server',
+        'server-worth=' + lb.hook.meRow.w + ' vs node ' + meWorth);
+      check('W106b tampilan: 12 baris (9 NPC + 2 pemain + KAMU disorot) · KPI peringkat #' + expRank + ' (posisi gabungan legacy lbAll) · pill server · catatan "dihitung SERVER" · tombol muat ulang',
+        lb.title === 'Peringkat' && lb.rows === 12
+        && lb.kpis[0] === '#' + expRank && lb.kpis[1] === '12'
+        && /server$/.test(lb.kpis[2]) && lb.kamu.includes('Kamu')
+        && /dihitung SERVER/.test(lb.note) && lb.refresh === true
+        && lb.hook.rank === expRank,
+        'kpi=' + lb.kpis.join(' | '));
+    }
+
+    // W107 — galat jujur saat menyegarkan: server mati → pesan merah,
+    // data lama TETAP tampil (dilabel), tanpa daftar karangan; hidup lagi.
+    await page.evaluate(() => { window.__MOCKAPI.dead = true; });
+    await page.click('#ctxbody [data-lb="refresh"]');
+    await page.waitForFunction(() => window.__W3.leaderboard().status === 'error', null, { timeout: 8000 });
+    {
+      const err = await page.evaluate(() => ({
+        hook: window.__W3.leaderboard(),
+        note: (document.querySelector('#ctxbody .note.rd') || {}).textContent || '',
+        rows: document.querySelectorAll('#ctxbody .row').length,
+      }));
+      check('W107 muat ulang saat server mati → pesan merah "gagal dimuat" jujur + data terakhir TETAP tampil (12 baris, dilabel basi)',
+        err.hook.status === 'error' && /gagal dimuat/.test(err.note) && /data terakhir/.test(err.note)
+        && err.rows === 12 && err.hook.error === 'Tidak bisa terhubung ke server');
+    }
+    await page.evaluate(() => { window.__MOCKAPI.dead = false; });
+    await page.click('#ctxbody [data-lb="refresh"]');
+    await page.waitForFunction(() => window.__W3.leaderboard().status === 'ok', null, { timeout: 8000 });
+
+    // W108 — TAMU jujur: tanpa sesi + tanpa jaringan — peringkat lokal
+    // (NPC + kamu, label lokal) + ajakan masuk akun; TIDAK ada panggilan
+    // /api/leaderboard. Keluar via hapus sesi + reload → gerbang → tamu.
+    await page.evaluate(() => {
+      localStorage.removeItem('juragan-auth');
+      localStorage.removeItem('juragan-indonesia-v3:prefs');
+      const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
+      s.lastTs = Date.now();
+      localStorage.setItem('juragan-indonesia-v3', JSON.stringify(s));
+    });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#gate', { timeout: 20000 });
+    await page.click('#g-guest');
+    await page.waitForFunction(() => {
+      const c = document.querySelector('#stage canvas');
+      const f = (document.getElementById('fps') || {}).textContent || '';
+      return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f));
+    }, null, { timeout: 20000 });
+    await page.click('#rail [data-rail="peringkat"]');
+    await page.waitForTimeout(400);
+    {
+      const guest = await page.evaluate(() => ({
+        hook: window.__W3.leaderboard(),
+        rows: document.querySelectorAll('#ctxbody .row').length,
+        note: (document.querySelector('#ctxbody .note') || {}).textContent || '',
+        refresh: !!document.querySelector('#ctxbody [data-lb="refresh"]'),
+        kpis: [...document.querySelectorAll('#ctxbody .kpi b')].map(b => b.textContent.trim()),
+        // save tamu lokal — sumber nilai baris KAMU (label lokal)
+        save: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        calls: window.__MOCKAPI.calls.some(c => c.path === '/api/leaderboard'),
+      }));
+      const num = x => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      const worthOf = d => {
+        const inv = d.inv || {};
+        return num(d.cash)
+          + (d.biz || []).reduce((a, b) => a + num(b.inv) * .7, 0)
+          + (d.assets || []).reduce((a, x) => a + num(x.inv) * .75, 0)
+          + (d.fleet || []).reduce((a, v) => a + ({ motor: 12e6, pickup: 35e6, truk: 120e6 }[v.type] || 0) * .7 * num(v.cond) / 100, 0)
+          + num(inv.daging) * 25000 + num(inv.bumbu) * 20000 + num(inv.ag) * 3000 - num(d.debt);
+      };
+      const localWorth = worthOf(guest.save);
+      const rivals = guest.save.rivals || [];
+      const expRank = [...rivals.map(r => r.w), localWorth].sort((a, b) => b - a).indexOf(localWorth) + 1;
+      check('W108 tamu jujur: TANPA panggilan /api/leaderboard · 10 baris (9 NPC + KAMU lokal) · label "lokal" · ajakan masuk akun · tanpa tombol muat ulang',
+        guest.hook.guest === true && guest.hook.status === 'idle' && guest.calls === false
+        && guest.rows === 10 && guest.hook.meRow.src === 'lokal'
+        && Math.abs(guest.hook.meRow.w - localWorth) < 1e-6 && guest.hook.rank === expRank
+        && /tamu/.test(guest.note) && /Masuk \/ daftar akun/.test(guest.note) && guest.refresh === false
+        && /lokal$/.test(guest.kpis[2]),
+        'lokal-worth=' + guest.hook.meRow.w + ' rank#' + guest.hook.rank);
+    }
   }
 
-  check('W101 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan fase 6 subsistem 2–3)',
+  check('W109 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + LEADERBOARD fase 6 subsistem 2–4)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

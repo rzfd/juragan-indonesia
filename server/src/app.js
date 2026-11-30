@@ -612,6 +612,65 @@ export async function buildApp(cfg, { pool, mailer, logger } = {}) {
     return { version: r.version, gameVersion: r.game_version, data: r.data, savedAt: r.saved_at };
   });
 
+  // ---------- Leaderboard ----------
+  // Spec §Cloud persistence: "Server-verify competitive leaderboard" —
+  // nilai kekayaan dihitung SERVER dari save VER 3 yang sudah diunggah
+  // (tabel saves, slot 'main'), bukan klaim klien. Rumus = salinan worth()
+  // legacy (game.js 96-98 == src/ts/missions.ts): kas + bisnis (inv×0,7)
+  // + aset (inv×0,75) + armada (harga×0,7×kondisi/100) + persediaan − utang.
+  // Save non-VER3 / kolom inti bukan angka TIDAK diranking (jujur, tidak
+  // difabrikasi). Hanya username, nama perusahaan (dari save), level, worth
+  // yang dibocorkan — tanpa email / user id.
+  const FLEET_COST = { motor: 12e6, pickup: 35e6, truk: 120e6 };   // salinan V game.js 21-23
+  const lbNum = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+
+  /** Kekayaan bersih atas data save; null = tidak bisa diranking jujur. */
+  function saveWorth(data) {
+    if (!data || typeof data !== 'object' || data.v !== 3) return null;
+    if (typeof data.cash !== 'number' || typeof data.name !== 'string' || !data.name.trim()) return null;
+    const arr = (x) => (Array.isArray(x) ? x : []);
+    const inv = (data.inv && typeof data.inv === 'object') ? data.inv : {};
+    return lbNum(data.cash)
+      + arr(data.biz).reduce((a, b) => a + lbNum(b && b.inv) * .7, 0)
+      + arr(data.assets).reduce((a, x) => a + lbNum(x && x.inv) * .75, 0)
+      + arr(data.fleet).reduce((a, v) => a + (FLEET_COST[v && v.type] || 0) * .7 * lbNum(v && v.cond) / 100, 0)
+      + lbNum(inv.daging) * 25000 + lbNum(inv.bumbu) * 20000 + lbNum(inv.ag) * 3000
+      - lbNum(data.debt);
+  }
+
+  app.get('/api/leaderboard', { preHandler: requireAuth }, async (req) => {
+    const { rows } = await pool.query(
+      `SELECT s.user_id, s.data, s.updated_at, u.username
+         FROM saves s JOIN users u ON u.id = s.user_id
+        WHERE s.slot = 'main'`,
+    );
+    const scored = [];
+    for (const r of rows) {
+      const w = saveWorth(r.data);
+      if (w === null) continue;
+      scored.push({
+        userId: String(r.user_id),
+        username: r.username,
+        name: String(r.data.name).slice(0, 60),
+        level: Math.max(1, Math.floor(lbNum(r.data.lvl) || 1)),
+        worth: w,
+        updatedAt: r.updated_at,
+      });
+    }
+    // Urut: kekayaan menurun; seri → username naik (deterministik).
+    scored.sort((a, b) => b.worth - a.worth || String(a.username).localeCompare(String(b.username)));
+    const toEntry = (e, i) => ({
+      rank: i + 1, name: e.name, username: e.username, level: e.level,
+      worth: e.worth, updatedAt: e.updatedAt, mine: e.userId === String(req.userId),
+    });
+    const myIdx = scored.findIndex((e) => e.userId === String(req.userId));
+    return {
+      total: scored.length,
+      entries: scored.slice(0, 20).map((e, i) => toEntry(e, i)),
+      me: myIdx >= 0 ? toEntry(scored[myIdx], myIdx) : null,
+    };
+  });
+
   // Endpoint /api yang tidak dikenal selalu JSON 404, walau static file aktif.
   app.all('/api/*', async () => { throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan'); });
 
