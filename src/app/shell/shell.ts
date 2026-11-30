@@ -67,6 +67,9 @@ export interface ShellDeps {
   onCloudPush?(): void;
   /** Fase 6 subsistem 2 — klik "Muat dari cloud" (pull + konflik ditawarkan). */
   onCloudPull?(): void;
+  /** Fase 6 subsistem 3 — profil & pengaturan akun: nama perusahaan
+   *  (rename legacy), nama tampilan akun, ganti kata sandi. */
+  onProfile?(kind: 'corp' | 'dname' | 'pass'): void;
 }
 
 export interface ShellInfo {
@@ -74,6 +77,8 @@ export interface ShellInfo {
   clock: string; wx: string; temp: number;
   cash: string; energy: string; xpPct: number;
   fps: string; badge: number;
+  /** Nama perusahaan (rename fase 6 — HUD mengikuti state.name). */
+  name: string;
 }
 
 export interface Shell {
@@ -83,7 +88,7 @@ export interface Shell {
   setAudio(muted: boolean): void;
   /** Fase 6 — blok akun popover pengaturan: null = tamu (klik buka
    *  gerbang), akun = identitas + tombol keluar. */
-  setAccount(acc: { username: string; email: string; verified: boolean } | null): void;
+  setAccount(acc: { username: string; displayName: string; email: string; verified: boolean } | null): void;
   /** Fase 6 subsistem 2 — status sinkron cloud (null/tamu: baris cloud
    *  disembunyikan; teks dari cloudStatusText src/app/cloud.ts). */
   setCloud(info: { sub: string; pill: string; bad?: boolean } | null): void;
@@ -173,10 +178,13 @@ export function createShell(d: ShellDeps): Shell {
   gear.hidden = true;
   gear.innerHTML = `
     <div class="prow" id="g-account"><span class="grow"><b id="g-acc-who">Masuk / daftar akun</b><span class="mut small" id="g-acc-sub">progres hanya tersimpan di perangkat ini</span></span><span class="pill gr" id="g-acc-pill">Tamu</span></div>
+    <div class="prow click" id="g-dname" hidden><span class="grow">Nama tampilan akun<small class="mut" id="g-dname-sub"></small></span><span aria-hidden="true">✎</span></div>
+    <div class="prow click" id="g-pass" hidden><span class="grow">Ganti kata sandi<small class="mut">semua sesi dikeluarkan setelah diganti</small></span><span aria-hidden="true">🔑</span></div>
     <div class="prow click" id="g-logout" hidden><span class="grow">Keluar akun<span class="mut small" id="g-acc-mail"></span></span><span aria-hidden="true">⎋</span></div>
     <div class="prow" id="g-cloudrow" hidden><span class="grow">Sinkron cloud<span class="mut small" id="g-cloud-sub">—</span></span><span class="pill" id="g-cloud-pill">—</span></div>
     <div class="prow click" id="g-push" hidden><span class="grow">Simpan ke cloud<small class="mut">unggah progres akun (versi atomik)</small></span><span aria-hidden="true">↑</span></div>
     <div class="prow click" id="g-pull" hidden><span class="grow">Muat dari cloud<small class="mut">ganti progres lokal dengan simpanan akun</small></span><span aria-hidden="true">↓</span></div>
+    <div class="prow click" id="g-corp"><span class="grow">Nama perusahaan<small class="mut" id="g-corp-sub"></small></span><span aria-hidden="true">✎</span></div>
     <div class="prow click" id="g-audio"><span class="grow">Bisukan audio<span class="mut small" id="g-audionote">mesin suara menyusul fase 7</span></span><span class="pill gr" id="g-audiostate">mati</span></div>
     <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>`;
 
@@ -223,6 +231,10 @@ export function createShell(d: ShellDeps): Shell {
   // Sinkron cloud (fase 6 subsistem 2): hanya masuk akun (baris disembunyikan saat tamu).
   (gear.querySelector('#g-push') as HTMLElement).addEventListener('click', () => d.onCloudPush?.());
   (gear.querySelector('#g-pull') as HTMLElement).addEventListener('click', () => d.onCloudPull?.());
+  // Profil & pengaturan akun (fase 6 subsistem 3): modal src/app/profile.ts.
+  (gear.querySelector('#g-corp') as HTMLElement).addEventListener('click', () => d.onProfile?.('corp'));
+  (gear.querySelector('#g-dname') as HTMLElement).addEventListener('click', () => d.onProfile?.('dname'));
+  (gear.querySelector('#g-pass') as HTMLElement).addEventListener('click', () => d.onProfile?.('pass'));
 
   const sumtoggle = sum.querySelector('#sumtoggle') as HTMLElement;
   sumtoggle.addEventListener('click', () => {
@@ -237,6 +249,7 @@ export function createShell(d: ShellDeps): Shell {
 
   return {
     update(info) {
+      $('hudname').textContent = info.name;   // rename fase 6 — HUD mengikuti state.name
       $('hudlvl').textContent = `Lv ${state.lvl}`;
       ($('hudxp') as HTMLElement).style.width = Math.max(2, Math.min(100, info.xpPct)).toFixed(1) + '%';
       $('hudcash').textContent = info.cash;
@@ -270,9 +283,13 @@ export function createShell(d: ShellDeps): Shell {
       const sub = gear.querySelector('#g-acc-sub') as HTMLElement;
       const out = gear.querySelector('#g-logout') as HTMLElement;
       const mail = gear.querySelector('#g-acc-mail') as HTMLElement;
-      // baris sinkron cloud (fase 6 subsistem 2) hanya saat masuk akun
+      // baris sinkron cloud + profil akun (fase 6 subsistem 2/3) hanya saat masuk akun
+      const accRows = ['#g-dname', '#g-pass'].map(id => gear.querySelector(id) as HTMLElement);
       const cloudRows = ['#g-cloudrow', '#g-push', '#g-pull'].map(id => gear.querySelector(id) as HTMLElement);
+      accRows.forEach(el => { el.hidden = !acc; });
       cloudRows.forEach(el => { el.hidden = !acc; });
+      // nama perusahaan (fase 6 subsistem 3) dari state — segarkan tiap kali blok akun dicat
+      (gear.querySelector('#g-corp-sub') as HTMLElement).textContent = state.name;
       if (!acc) {
         (row.querySelector('#g-acc-who') as HTMLElement).textContent = 'Masuk / daftar akun';
         sub.textContent = 'progres hanya tersimpan di perangkat ini';
@@ -287,6 +304,7 @@ export function createShell(d: ShellDeps): Shell {
       pill.textContent = 'Akun';
       pill.className = 'pill';
       row.classList.remove('click');             // akun: baris identitas, bukan tombol
+      (gear.querySelector('#g-dname-sub') as HTMLElement).textContent = acc.displayName;
       out.hidden = false;
       mail.textContent = 'sesi berakhir & kembali ke gerbang';
     },

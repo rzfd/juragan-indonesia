@@ -405,11 +405,35 @@ check('C14 urutan nyata rekrut→latih→naik level→berhentikan→riset: exp 2
       && !s.staff.some(x => x.id === 'x7');
   })());
 
+/* ---------- C15. ganti nama perusahaan (rename game.js 707 — fase 6 subsistem 3) ---------- */
+
+check('C15a rename sukses: trim + slice(0,28) persis legacy (input 41 karakter spasi-kiri → 28 terpotong), S.name diganti TANPA biaya/energi/berita, teks padanan toast legacy',
+  (() => {
+    const s = clone();
+    const r = C.renameCompany(s, '   ' + 'N'.repeat(41));
+    return r.ok === true && r.msg === 'Nama disimpan.'
+      && s.name === 'N'.repeat(28)
+      && s.cash === CASH0 && s.energy === ENERGY0 && s.news.length === NEWS0
+      && s.today.exp === 0 && s.today.capex === 0;
+  })());
+
+check('C15b guard kosong (legacy diam bila trim kosong → v3 tolak jujur TANPA mutasi): reason "kosong" + banding JSON penuh',
+  (() => {
+    const s = clone();
+    const before = JSON.stringify(s);
+    const r = C.renameCompany(s, '    ');
+    return r.ok === false && r.reason === 'kosong' && r.msg === 'Nama tidak boleh kosong.'
+      && JSON.stringify(s) === before;
+  })());
+
+check('C15c konstanta batas legacy: NAME_MAX = 28 (markup vSet game.js 567 maxlength + slice aksinya 707)',
+  C.NAME_MAX === 28);
+
 /* ---------- E. penjaga arsitektur ---------- */
 
 const bundle = fs.readFileSync(path.join(__dirname, '..', 'build', 'ts-bundle.js'), 'utf8');
 check('E1 modul fase 5 tidak bocor ke ts-bundle legacy',
-  !/hireStaff|trainStaff|levelStaff|fireStaff|startResearch|rushResearch|claimMission|takeLoan|repayLoan|resCost|resLocked|loanLimit|maxStaff/.test(bundle));
+  !/hireStaff|trainStaff|levelStaff|fireStaff|startResearch|rushResearch|claimMission|takeLoan|repayLoan|renameCompany|resCost|resLocked|loanLimit|maxStaff/.test(bundle));
 check('E2 entry ts-bundle tidak mengimpor modul company',
   !/company/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'ts', 'index.ts'), 'utf8')));
 

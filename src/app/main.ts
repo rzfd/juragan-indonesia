@@ -50,6 +50,11 @@
 // 409 ditawarkan ke pemain (pakai cloud/pakai lokal/tanpa aksi), save
 // lokal yang digantikan disalin ke key cadangan, push otomatis
 // rollover (throttle) saat bermain sebagai akun.
+// Fase 6 (subsistem 3): profil & pengaturan akun (src/app/profile.ts)
+// — ganti nama perusahaan (sapu rename legacy game.js 707 lewat
+// corpAction → renameCompany), ganti nama tampilan akun
+// (PATCH /api/me), ganti kata sandi (POST /api/me/password — semua
+// sesi dicabut → jujur reload ke gerbang, tanpa sukses palsu).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -77,13 +82,14 @@ import { simHour, type Shipment } from '../ts/economy';
 import { buyVeh, optimizeRoutes, serviceVeh } from '../ts/fleet';
 import {
   claimMission, fireStaff, hireStaff, levelStaff, repayLoan,
-  rushResearch, startResearch, takeLoan, trainStaff, type CompanyResult,
+  renameCompany, rushResearch, startResearch, takeLoan, trainStaff, type CompanyResult,
 } from '../ts/company';
 import { offlinePending } from '../ts/offline';
 import { createOffline, type OfflineUI } from './offline';
 import { browserAuthStorage, createBackend, type BackendUser } from '../ts/backend';
 import { createGate } from './auth';
 import { createCloud, cloudStatusText } from './cloud';
+import { createProfile } from './profile';
 import { accountSaveKey, SAVE_KEY_BASE } from '../ts/types';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
@@ -391,6 +397,9 @@ async function main(): Promise<void> {
       case 'claim': r = claimMission(state, arg || ''); break;
       case 'loan': r = takeLoan(state, Number(arg || 0)); break;
       case 'repay': r = arg === 'all' ? repayLoan(state, 'all') : repayLoan(state, Number(arg || 0)); break;
+      // fase 6 subsistem 3 — sapu aksi legacy rename (game.js 707):
+      // nama perusahaan dari popover pengaturan (UI src/app/profile.ts).
+      case 'rename': r = renameCompany(state, arg || ''); break;
       default: return { ok: false, msg: 'Aksi tidak dikenal.' };
     }
     if (r.ok) {
@@ -479,9 +488,40 @@ async function main(): Promise<void> {
    *  guard shellRef (status terakhir dibaca ulang saat shell siap). */
   function refreshAccountUI(): void {
     if (!shellRef) return;
-    shellRef.setAccount(account ? { username: account.username, email: account.email, verified: account.emailVerified } : null);
+    shellRef.setAccount(account ? { username: account.username, displayName: account.displayName, email: account.email, verified: account.emailVerified } : null);
     shellRef.setCloud(account ? cloudStatusText(cloud.status()) : null);
   }
+
+  /* ---------- fase 6 subsistem 3 — profil & pengaturan akun ----------
+   * Modal di src/app/profile.ts di atas baris popover pengaturan:
+   * - 'corp'   : ganti nama perusahaan → corpAction('rename') →
+   *              renameCompany murni (game.js 707: trim/slice 28) +
+   *              save kebijakan fase 5 + HUD #hudname segar;
+   * - 'dname'  : PATCH /api/me {displayName} — kontrak 1–40 karakter;
+   *              sukses → identitas akun lokal = respons server;
+   * - 'pass'   : POST /api/me/password — kontrak: SEMUA sesi dicabut
+   *              server → flush live → disk dulu (progres tak pernah
+   *              hilang), prefs tamu dibersihkan (boot berikutnya
+   *              menampilkan GERBANG, bukan diam-diam jadi tamu), lalu
+   *              reload — jujur kembali ke gerbang, tanpa sukses palsu.
+   */
+  const profile = createProfile({
+    state,
+    api,
+    account: () => account,
+    rename: v => corpAction('rename', v),
+    onRenamed: () => refreshAccountUI(),       // baris popover mengikuti state.name
+    onAccount(user) {
+      account = user;                           // displayName baru dari respons server
+      refreshAccountUI();
+    },
+    beforeGateReload() {
+      if (origin === 'local') persister.save(state);   // never lose progress
+      savePrefs({ ...loadPrefs(), guest: false });     // boot berikutnya = gerbang
+    },
+    reload: () => location.reload(),
+  });
+  document.body.append(profile.root);
 
   let gateOpen = false;
   /** Gerbang DI ATAS dunia hidup (pemain tamu ingin masuk, dari popover
@@ -607,6 +647,7 @@ async function main(): Promise<void> {
     onLogout() { void logoutAccount(); },
     onCloudPush() { void cloudPush(); },
     onCloudPull() { void cloudPull(); },
+    onProfile(kind) { shell.openGear(false); profile.open(kind); },
   });
   shellRef = shell;                                 // fase 6: onStatus cloud kini bisa mengecat
   shell.setAudio(muted);
@@ -677,13 +718,16 @@ async function main(): Promise<void> {
     if (!t.closest('#gear') && !t.closest('#gearpop')) shell.openGear(false);
   });
   // Escape: tutup modal offline bila terbuka (lapisan cangkang), lalu
-  // modal cloud (konflik/migrasi — tanpa aksi), lalu batalkan konfirmasi
-  // (gratis), lalu keluar mode kota aktif.
+  // modal cloud (konflik/migrasi — tanpa aksi), lalu modal profil
+  // (fase 6 subsistem 3 — profile.ts menangani sendiri, tanpa aksi),
+  // lalu batalkan konfirmasi (gratis), lalu keluar mode kota aktif.
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
     if (offline && offline.isOpen()) { offline.close(); return; }
     const cov = document.getElementById('cloudov');
     if (cov && !cov.hidden) return;               // cloud.ts menangani sendiri (tanpa aksi)
+    const pfv = document.getElementById('profov');
+    if (pfv && !pfv.hidden) return;               // profile.ts menangani sendiri (tanpa aksi)
     if (bm && bm.active) {
       if (bm.snapshot().pending) bm.cancel();
       else bm.exit();
@@ -712,6 +756,7 @@ async function main(): Promise<void> {
       xpPct: (state.xp / need(state.lvl)) * 100,
       fps: Math.round(fps) + ' fps',
       badge: alerts.length,
+      name: state.name,
     });
     if (sys) panel.updateLive(sys);
     // laba hari berjalan di kepala ringkasan (kolaps maupun terbuka) —
@@ -878,7 +923,7 @@ async function main(): Promise<void> {
       /** Hook uji fase 6 — identitas akun gerbang (null = tamu) + gerbang overlay terbuka? */
       auth: () => ({
         mode: account ? 'account' : 'guest',
-        user: account ? { username: account.username, email: account.email, verified: account.emailVerified } : null,
+        user: account ? { username: account.username, email: account.email, displayName: account.displayName, verified: account.emailVerified } : null,
         gateOpen,
       }),
       /** Hook uji fase 6 subsistem 2 — status/meta sinkron cloud + key save aktif. */

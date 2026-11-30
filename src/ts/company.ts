@@ -47,9 +47,12 @@
 // Kejujuran yang sama dengan fase 5 sebelumnya (KNOWN-ISSUES #39): legacy
 // memanggil tut('worker') pada hire (game.js 687) — v3 belum memanggilnya
 // karena mesin tutorial v3 menyusul fase 7; mutasi state tetap identik.
-// gemshop/rename/newgame (game.js 704-709) TIDAK ada di jalur UI v3
-// (cangkang shell v3 tanpa tombol permata/nama/game-baru) — tidak
-// dipalsukan di sini; menyusul bersama profil/pengaturan fase 6/7.
+// gemshop/newgame (game.js 704-709) TIDAK ada di jalur UI v3 (cangkang
+// shell v3 tanpa tombol permata/game-baru) — tidak dipalsukan di sini;
+// menyusul bersama toko permata fase 6/7 dan meta/progression fase 7.
+// rename (game.js 707) kini NYATA di fase 6 subsistem 3: renameCompany
+// di bawah (dipanggil dispatcher corpAction main.ts; UI-nya di popover
+// pengaturan src/app/profile.ts — padanan vSet game.js 567).
 // Semua fungsi murni atas state masukan; GAGAL validasi = state tak
 // tersentuh sama sekali (dibuktikan tests/company.test.js banding JSON
 // penuh termasuk seed RNG).
@@ -350,4 +353,21 @@ export function repayLoan(state: SaveState, v: number | 'all'): CompanyResult {
   state.cash -= amt;                                     // langsung, tanpa exp() — persis legacy
   state.debt -= amt;
   return { ok: true, msg: 'Pinjaman dibayar ' + rps(amt) + '.' };
+}
+
+/** Batas panjang nama perusahaan (markup legacy vSet maxlength="28",
+ *  game.js 567 + slice(0,28) di aksinya 707). */
+export const NAME_MAX = 28;
+
+/** Ganti nama perusahaan (rename game.js 707 tanpa toast/render):
+ *  `const v=$('#pname').value.trim().slice(0,28); if(v){S.name=v;…}` —
+ *  trim + slice(0,28) + guard kosong PERSIS legacy (legacy diam bila
+ *  kosong → v3 menolak jujur 'kosong' TANPA mutasi); SUKSES: S.name
+ *  diganti TANPA biaya/energi/berita, persis legacy (save/render =
+ *  lapisan pemanggil). */
+export function renameCompany(state: SaveState, raw: string): CompanyResult {
+  const v = String(raw).trim().slice(0, NAME_MAX);
+  if (!v) return fail('kosong', 'Nama tidak boleh kosong.');
+  state.name = v;
+  return { ok: true, msg: 'Nama disimpan.' };
 }

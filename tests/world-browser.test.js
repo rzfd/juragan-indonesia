@@ -2405,12 +2405,13 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   /* ---------- fase 6 subsistem 2 — cloud save + migrasi tamu (W94–W101) ----------
    * Intersep fetch SEBELUM aplikasi boot (addInitScript → navigasi
    * berikutnya) dengan mock per kontrak docs/BACKEND.md (health, register,
-   * me, GET/PUT /api/saves/main dengan aturan baseVersion 409 eksak dari
-   * server/src/app.js) supaya jalur login + migrasi + konflik SUNGGUHAN
-   * teruji di DOM browser nyata — blok W85–W87 sebelumnya memang tanpa API
-   * (jalur jujur). Mock di-seed dari localStorage agar lintas reload.
-   * Save tamu yang dimigrasikan = progres NYATA hasil suite (key dasar),
-   * bukan fixture karangan. */
+   * login, me GET/PATCH, me/password, GET/PUT /api/saves/main dengan aturan
+   * baseVersion 409 eksak dari server/src/app.js) supaya jalur login +
+   * migrasi + konflik + PROFIL/pengaturan SUNGGUHAN teruji di DOM browser
+   * nyata — blok W85–W87 sebelumnya memang tanpa API (jalur jujur). Mock
+   * di-seed dari localStorage agar lintas reload. Save tamu yang
+   * dimigrasikan = progres NYATA hasil suite (key dasar), bukan fixture
+   * karangan. Blok W102–W105 (fase 6 subsistem 3) memakai mock yang sama. */
   const guestSnap = await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('juragan-indonesia-v3'));
     return { day: s.day, cash: s.cash, biz: s.biz.length };
@@ -2424,8 +2425,14 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     } catch { /* seed rusak → mock kosong jujur */ }
     M.saveSeed = () => { try { localStorage.setItem(SEED_KEY, JSON.stringify({ users: M.users, saves: M.saves })); } catch { } };
     const json = (status, body) => ({ status, text: async () => JSON.stringify(body ?? null) });
-    const dto = u => ({ id: 'u-' + u.username, username: u.username, email: u.email, displayName: u.username, emailVerified: u.verified, createdAt: '2026-11-30T00:00:00Z' });
-    const byToken = init => M.users.find(v => 'a.' + v.username === (((init && init.headers) || {}).Authorization || '').replace('Bearer ', ''));
+    const dto = u => ({ id: 'u-' + u.username, username: u.username, email: u.email, displayName: u.displayName ?? u.username, emailVerified: u.verified, createdAt: '2026-11-30T00:00:00Z' });
+    // Ganti sandi (W105) mencabut semua sesi: sessDead=true → token lama
+    // 401 'token_invalid' (padanan revokasi refresh_tokens server 475);
+    // login baru menghidupkan sesi lagi.
+    const byToken = init => {
+      const u = M.users.find(v => 'a.' + v.username === (((init && init.headers) || {}).Authorization || '').replace('Bearer ', ''));
+      return u && !u.sessDead ? u : undefined;
+    };
     M.handle = async (method, p, body, init) => {
       M.calls.push({ method, path: p, body });
       if (M.dead) throw new TypeError('fetch failed');
@@ -2438,9 +2445,40 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         // verifikasi tak wajib (kontrak: session? opsional) → sesi langsung
         return json(201, { user: dto(M.users[M.users.length - 1]), needsVerification: false, session: { accessToken: 'a.' + body.username, refreshToken: 'r.' + body.username, expiresIn: 900, tokenType: 'Bearer' } });
       }
-      if (p === '/api/me') {
+      if (p === '/api/auth/login') {
+        const u = M.users.find(v => v.email === body.login || v.username === body.login);
+        if (!u || u.password !== body.password) return json(401, { error: 'invalid_credentials', message: 'Email/nama pengguna atau kata sandi salah.' });
+        u.sessDead = false;
+        M.saveSeed();
+        return json(200, { user: dto(u), session: { accessToken: 'a.' + u.username, refreshToken: 'r.' + u.username, expiresIn: 900, tokenType: 'Bearer' } });
+      }
+      if (p === '/api/me' && method === 'GET') {
         const u = byToken(init);
-        return u ? json(200, { user: dto(u) }) : json(401, { error: 'unauthorized', message: 'Butuh login.' });
+        return u ? json(200, { user: dto(u) }) : json(401, { error: 'token_invalid', message: 'Sesi tidak valid atau kedaluwarsa' });
+      }
+      if (p === '/api/me' && method === 'PATCH') {          // server/src/app.js 430-448
+        const u = byToken(init);
+        if (!u) return json(401, { error: 'token_invalid', message: 'Sesi tidak valid atau kedaluwarsa' });
+        if (typeof body.displayName !== 'string' || body.displayName.length < 1 || body.displayName.length > 40)
+          return json(400, { error: 'invalid_request', message: 'Nama tampilan harus 1–40 karakter.' });
+        const name = body.displayName.trim();
+        if (!name) return json(400, { error: 'invalid_request', message: 'Nama tampilan tidak boleh kosong' });
+        u.displayName = name;
+        M.saveSeed();
+        return json(200, { user: dto(u) });
+      }
+      if (p === '/api/me/password' && method === 'POST') {  // server/src/app.js 450-478
+        const u = byToken(init);
+        if (!u) return json(401, { error: 'token_invalid', message: 'Sesi tidak valid atau kedaluwarsa' });
+        if (u.password !== body.currentPassword) return json(401, { error: 'invalid_credentials', message: 'Password saat ini salah' });
+        const nw = String(body.newPassword || '');
+        if (nw.length < 8) return json(400, { error: 'weak_password', message: 'Password minimal 8 karakter' });
+        if (nw.toLowerCase() === u.username.toLowerCase() || nw.toLowerCase() === u.email.toLowerCase())
+          return json(400, { error: 'weak_password', message: 'Password tidak boleh sama dengan username atau email' });
+        u.password = nw;
+        u.sessDead = true;                     // semua sesi dicabut (server 475)
+        M.saveSeed();
+        return json(200, { ok: true, message: 'Password diganti. Semua sesi lain dikeluarkan; silakan login lagi.' });
       }
       if (p === '/api/saves/main' && method === 'GET') {
         const u = byToken(init);
@@ -2696,7 +2734,125 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     await page.evaluate(() => { window.__MOCKAPI.dead = false; });
   }
 
-  check('W101 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik fase 6 subsistem 2)',
+  /* ---------- fase 6 subsistem 3 — profil & pengaturan akun (W102–W105) ----------
+   * Di atas mock API yang sama (sekarang hidup kembali): baris popover
+   * Nama perusahaan / Nama tampilan akun / Ganti kata sandi → modal
+   * src/app/profile.ts. Ganti sandi → kontrak: SEMUA sesi dicabut →
+   * reload → GERBANG → login ulang dengan sandi baru (end-to-end). */
+  {
+    // W102 — ganti nama perusahaan (sapu rename legacy game.js 707).
+    await page.click('#gear');
+    await page.click('#g-corp');
+    await page.waitForSelector('#profov h2', { timeout: 8000 });
+    const corpOpen = await page.evaluate(() => ({
+      h2: document.querySelector('#profov h2').textContent,
+      val: document.getElementById('pf-name').value,
+      max: document.getElementById('pf-name').getAttribute('maxlength'),
+    }));
+    await page.fill('#pf-name', 'PT Suka Maju Nusantara');
+    await page.click('#pf-save');
+    await page.waitForFunction(() => !document.getElementById('pf-ok').hidden, null, { timeout: 8000 });
+    const corp = await page.evaluate(() => ({
+      ok: document.getElementById('pf-ok').textContent,
+      hud: document.getElementById('hudname').textContent,
+      sub: document.getElementById('g-corp-sub').textContent,
+      ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3:u-budicloud')).name,
+    }));
+    check('W102 ganti nama perusahaan NYATA (rename legacy): modal terisi nama lama + maxlength 28 → Simpan → HUD #hudname + baris popover + localStorage key akun semuanya "' + corp.hud + '" (save kebijakan fase 5)',
+      corpOpen.h2 === 'Nama perusahaan' && corpOpen.val === 'Budi Cloud' && corpOpen.max === '28'
+      && corp.ok === 'Nama disimpan.'
+      && corp.hud === 'PT Suka Maju Nusantara' && corp.sub === 'PT Suka Maju Nusantara'
+      && corp.ls === 'PT Suka Maju Nusantara');
+
+    // W103 — ganti nama tampilan akun (PATCH /api/me, kontrak 1–40).
+    await page.click('#profov [data-prof="close"]');
+    await page.click('#gear');
+    await page.click('#g-dname');
+    await page.waitForSelector('#profov h2', { timeout: 8000 });
+    const dnOpen = await page.evaluate(() => document.getElementById('pf-name').value);
+    await page.fill('#pf-name', 'Budi Sang Juragan');
+    await page.click('#pf-save');
+    await page.waitForFunction(() => !document.getElementById('pf-ok').hidden, null, { timeout: 8000 });
+    const dn = await page.evaluate(() => ({
+      patch: window.__MOCKAPI.calls.filter(c => c.method === 'PATCH').map(c => c.body.displayName),
+      sub: document.getElementById('g-dname-sub').textContent,
+      hook: (window.__W3.auth() || {}).user,
+      seeded: window.__MOCKAPI.users.find(u => u.username === 'budicloud').displayName,
+    }));
+    check('W103 ganti nama tampilan NYATA: PATCH /api/me {displayName:"Budi Sang Juragan"} → identitas akun (hook auth) + baris popover + seed mock (lintas reload) mengikuti respons server',
+      dnOpen === 'budicloud' && dn.patch[dn.patch.length - 1] === 'Budi Sang Juragan'
+      && dn.sub === 'Budi Sang Juragan' && dn.hook.displayName === 'Budi Sang Juragan'
+      && dn.seeded === 'Budi Sang Juragan');
+
+    // W104 — ganti sandi: currentPassword salah → pesan eksak server,
+    // modal tetap terbuka, sesi TIDAK dibersihkan (bug klien lama diperbaiki).
+    await page.click('#profov [data-prof="close"]');
+    await page.click('#gear');
+    await page.click('#g-pass');
+    await page.waitForSelector('#pf-cur', { timeout: 8000 });
+    await page.fill('#pf-cur', 'SALAH-sekali');
+    await page.fill('#pf-new', 'Rahasia-Baru-88');
+    await page.fill('#pf-new2', 'Rahasia-Baru-88');
+    await page.click('#pf-save');
+    await page.waitForFunction(() => document.getElementById('pf-err').textContent === 'Password saat ini salah', null, { timeout: 8000 });
+    const pwBad = await page.evaluate(() => ({
+      err: document.getElementById('pf-err').textContent,
+      open: !document.getElementById('profov').hidden,
+      session: !!localStorage.getItem('juragan-auth'),
+      prefs: JSON.parse(localStorage.getItem('juragan-indonesia-v3:prefs') || '{}'),
+    }));
+    check('W104 currentPassword salah → pesan EKSAK server "Password saat ini salah" · modal tetap terbuka · sesi TIDAK dibersihkan (401 bisnis ≠ 401 autentikasi) · prefs tamu tetap kosong',
+      pwBad.err === 'Password saat ini salah' && pwBad.open
+      && pwBad.session === true && pwBad.prefs.guest === undefined);
+
+    // W105 — ganti sandi sukses: SEMUA sesi dicabut → reload → GERBANG →
+    // login ulang dengan sandi BARU → dunia boot sebagai akun.
+    await page.fill('#pf-cur', 'Rahasia-Kuat-77');
+    await page.fill('#pf-new', 'Rahasia-Baru-88');
+    await page.fill('#pf-new2', 'Rahasia-Baru-88');
+    await page.click('#pf-save');
+    await page.waitForSelector('#gate', { timeout: 20000 });   // reload → gerbang jujur
+    {
+      const after = await page.evaluate(() => ({
+        session: localStorage.getItem('juragan-auth'),
+        prefs: JSON.parse(localStorage.getItem('juragan-indonesia-v3:prefs') || '{}'),
+        saveName: JSON.parse(localStorage.getItem('juragan-indonesia-v3:u-budicloud')).name,
+      }));
+      check('W105a ganti sandi sukses: kontrak "semua sesi dicabut" → sesi klien terhapus · prefs tamu dibersihkan (boot = GERBANG, bukan diam-diam tamu) · flush live→disk mempertahankan nama baru',
+        after.session === null && after.prefs.guest === false
+        && after.saveName === 'PT Suka Maju Nusantara');
+    }
+    await page.fill('#g-login-id', 'budicloud');
+    await page.fill('#g-login-pw', 'Rahasia-Baru-88');
+    await page.click('#g-do-login');
+    await page.waitForFunction(() => {
+      const c = document.querySelector('#stage canvas');
+      const f = (document.getElementById('fps') || {}).textContent || '';
+      return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f));
+    }, null, { timeout: 20000 });
+    {
+      const relog = await page.evaluate(() => ({
+        auth: window.__W3.auth(),
+        cloud: window.__W3.cloud(),
+        hud: document.getElementById('hudname').textContent,
+        saveVer: window.__MOCKAPI.saves['u-budicloud'].version,
+        meta: JSON.parse(localStorage.getItem('juragan-indonesia-v3:cloudmeta'))['u-budicloud'].v,
+      }));
+      // Dunia berjalan 1x setelah login → auto-push rollover sah menaikkan
+      // versi (≥ v10); asersi jujur: status synced PADA versi cloud nyata,
+      // meta sepakat, versi hanya pernah naik.
+      check('W105b login ulang dengan sandi BARU (sandi lama dicabut server): dunia boot sebagai akun · status cloud TERSINKRON pada versi nyata (tanpa modal konflik) · nama perusahaan + tampilan hasil flush tersimpan',
+        relog.auth.mode === 'account' && relog.auth.user.username === 'budicloud'
+        && relog.auth.user.displayName === 'Budi Sang Juragan'
+        && relog.hud === 'PT Suka Maju Nusantara'
+        && relog.cloud.status.kind === 'synced'
+        && relog.cloud.status.v === relog.saveVer && relog.meta === relog.saveVer
+        && relog.saveVer >= 10,
+        'auth.user="' + relog.auth.user.username + '" · hud="' + relog.hud + '" · cloud v' + relog.cloud.status.v + ' (save v' + relog.saveVer + ')');
+    }
+  }
+
+  check('W101 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan fase 6 subsistem 2–3)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

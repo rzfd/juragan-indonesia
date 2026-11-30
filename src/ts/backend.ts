@@ -163,7 +163,13 @@ export function createBackend(opts: Options) {
     }
   }
 
-  /** Request terautentikasi; refresh otomatis bila access token habis. */
+  /** Request terautentikasi; refresh otomatis bila access token habis.
+   *  HANYA 401 tingkat-autentikasi (unauthorized/token_invalid — kontrak
+   *  server/src/app.js 100-109) yang memicu refresh & ulangi. 401 BISNIS
+   *  (mis. invalid_credentials dari POST /api/me/password — token tetap
+   *  valid, "Password saat ini salah" server 468) diteruskan apa adanya:
+   *  pesan eksak server sampai ke pemain DAN sesi TIDAK dibersihkan gara2
+   *  salah ketik sandi lama. */
   async function authed(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
     let current = auth;
     if (!current) throw new BackendError(401, 'unauthorized', 'Butuh login');
@@ -172,7 +178,8 @@ export function createBackend(opts: Options) {
       if (!current) throw new BackendError(401, 'unauthorized', 'Sesi berakhir, silakan login lagi');
     }
     let r = await raw(method, path, body, current.session.accessToken);
-    if (r.status === 401) {
+    const authLevel401 = r.status === 401 && (r.json?.error === 'unauthorized' || r.json?.error === 'token_invalid');
+    if (authLevel401) {
       current = await refresh();
       if (!current) throw new BackendError(401, 'unauthorized', 'Sesi berakhir, silakan login lagi');
       r = await raw(method, path, body, current.session.accessToken);
