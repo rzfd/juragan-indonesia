@@ -239,6 +239,39 @@ anti-duplikat: klaim reset lastTs lalu save → boot berikutnya pending 0;
 - **Penyimpangan jujur dari legacy** (KNOWN-ISSUES #38): legacy `visibilitychange`→`save()` saat sembunyi (game.js 739); v3 tidak — save-rollover tiap ≤24 dtk saat bermain menjaga `lastTs` terpersist, dan Chromium men-fires `visibilitychange` hidden saat reload (save-on-unload merusak jalur uji seed-reload). Jarak waktu pergi saat kembali tetap eksak dari lastTs beku DI MEMORI.
 - **Bukti**: `tests/offline.test.js` (16 cek node) — konstanta/tabel offlinePending, h<1 tanpa mutasi, guard kas di awal, jangkar 24 jam fixture (kas 658.351.012,92→668.490.054,73; produksi 775,71; 16 kiriman 141 kg), `runOffline` ≡ loop manual legacy byte-per-byte, earlyStop tengah 9/24 tanpa rollover, jurnal observasi murni, event identitas objek, determinisme, E1. Browser W64–W70: tawaran boot clamp 24 teks legacy, **paritas klaim browser≡node byte-per-byte**, anti-duplikat reload, menutup-tanpa-klaim mempertahankan hak, rekonsiliasi kembali-tanpa-reload (patch sisi browser + handler asli), nol error konsol.
 
+## Aksi perusahaan v3 (fase 5 — sapu sisa alur panel)
+
+```
+src/ts/company.ts (murni) ──┬→ src/app/main.ts corpAction() dispatcher 9 aksi
+  hireStaff    (hire    687) │   (sukses → persister.save + HUD segar;
+  trainStaff   (train   688) │    gagal  → pesan merah, state tak tersentuh)
+  levelStaff   (lvlstaff 689)│      │
+  fireStaff    (fire    690) │      ↓ onCorpAction
+  startResearch(dores  697)  │  src/app/shell/panels.ts seksi rail:
+  rushResearch (rushres 698) │   SDM       = vSdm 456-469 (tim klik-able →
+  claimMission (claim  701)  │              kartu detail Pelatihan/Naik level/
+  takeLoan/repayLoan         │              Berhentikan + kandidat Rekrut +
+    (loan/repay 691-692)     │              kartu konfirmasi confirmM 690)
+  resCost/resLocked (494/495)│   Riset     = vRiset 496-504 (7 baris klik-able,
+  maxStaff (64), loanLimit   │              baris aktif + Selesaikan permata,
+    (vKeuangan 480)          │              kartu Biaya/Lama/Poin + tombol
+  helper salinan terdokumen- │              label nonaktif legacy)
+  tasi (pola bs() dua modul  │   Misi      = tombol Klaim vMisi 540 +
+  murni): rand/ri/pickOf     │              pill Diklaim
+  (LCG v2.js 3, game.js      │   Keuangan  = loanBlock vKeuangan ftab pinj
+  11-12), news 240, addXp    │              480 (Pinjam 10/25/50 + Bayar +
+  106, finishRes 200,        │              Lunasi, nonaktif jujur)
+  exp 102, bs 61             │  state pelihat: selStaff/firePending/selRes
+                             │  (padanan U.sdm/U.res legacy)
+```
+
+- **Pembukuan jujur warisan legacy**: rekrut/pesangon = exp kategori `Gaji` (BUKAN capex — beda dari upgrade/beli aset fase 5.1/5.2); pelatihan/naik level = exp `Pelatihan` ke slot bisnis karyawan bila ditugaskan (semantik `bizById(s.biz)`); riset = exp `Riset`; klaim misi + pinjaman/cicil = **kas LANGSUNG tanpa inc()/exp()** — buku harian tak tersentuh (persis `claim`/`loan`/`repay` legacy). Pesangon TANPA guard dana: kas boleh minus (persis `fire` legacy).
+- **Determinisme**: pelatihan memakai 2× panggilan LCG (`pick` + `ri(2,4)`) atas `S.seed` — salinan eksak `rand()` v2.js 3; urutan guard energi-sebelum-dana = urutan `useE`/`pay` legacy; hasil teruji deterministik node + browser (W79a/W79f banding seed 688937876).
+- **Guard jujur = padanan tombol nonaktif view legacy** (aksi legacy mengandalkan tombol/pill): `lvlstaff 'maks'` (Lv 10, game.js 467), `dores 'maks'/'aktif'`, `claim 'sudah'/'belum'` (pill Diklaim + tombol nonaktif vMisi 540), `loan 'plafon'`/`repay 'kosong'` (tombol vKeuangan 480), `rushres 'tidakada'` (aksi legacy melempar saat lab kosong). `hire 'penuh'` tetap teks toast legacy karena aksinya memang ada.
+- **Yang TIDAK dipalsukan**: `gemshop`/`rename`/`newgame` (+`assetshop`/`sellfr`/pasar manual bumbu-daging/`reserve`) tidak punya tombol di cangkang v3 — dicatat jujur KNOWN-ISSUES #43, menyusul fase 6/7.
+- Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/company.test.js` E1/E2) → `dist/index.html` byte-identik.
+- **Bukti**: `tests/company.test.js` (35 cek node — banding JSON penuh saat gagal termasuk seed RNG, rantai penuh exp 26.705.000 kategori terpisah capex 0) + browser W77–W84 (label/kartu eksak, aksi NYATA dengan angka HUD/localStorage, **paritas browser≡node rantai SDM penuh W79f**, nol error konsol).
+
 ## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB/Supabase untuk persistensi, Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

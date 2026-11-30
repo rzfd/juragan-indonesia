@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 5 paritas penuh — alur Kelola terakhir jadi nyata: test:manage 24→34 cek M11–M14 buyMenu/setPrice/setHours/assignStaff atomik; browser 109→124 cek W71–W76 slider harga + item menu + jadwal + penugasan dengan angka eksak; total rantai `npm test` 167→177 cek). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 5 sapu sisa alur interaksi panel — aksi perusahaan jadi nyata: **test:company baru 35 cek** C1–C14 hire/train/lvlstaff/fire/dores/rushres/claim/loan/repay atomik + deterministik LCG; browser 124→147 cek W77–W84 SDM/riset/misi/pinjaman + **paritas browser≡node W79f**; total rantai `npm test` 177→212 cek). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 5 paritas penuh — alur Kelola terakhir ja
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + **`test:offline`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + **`test:company`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -112,7 +112,23 @@ Rekonsiliasi waktu pergi murni (`src/ts/offline.ts` — salinan EKSAK v2.js 225-
 - **O10 determinisme** (1): dua run atas state sama → state + laporan identik byte-per-byte.
 - **E1 penjaga arsitektur** (1): `runOffline/offlinePending/OFF_MS` tidak bocor ke `build/ts-bundle.js` legacy (entry `src/ts/index.ts` tak mengimpornya).
 
-## test:world:browser — PASS (124 baris check: W1–W76; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:company — PASS (baru, fase 5 sapu sisa alur panel: 35 cek, masuk rantai `npm test`)
+
+Aksi tingkat perusahaan murni (`src/ts/company.ts` — salinan EKSAK hire 687 / train 688 / lvlstaff 689 / fire 690 / dores 697 / rushres 698 / claim 701 / loan 691 / repay 692 + resCost 494 / resLocked 495 / maxStaff 64 / loanLimit 480), dicek terhadap nilai legacy yang dihitung dari fixture:
+
+- **C1 konstanta & biaya** (4): rekrut 3× gaji · pelatihan 8 energi · pesangon 5× · level maks 10 · riset 15 energi · percepat 4 permata/jam · pinjam 10/25/50 jt · cicil 10/25 jt; fixture maxStaff 16 (10+3×ops Lv 2), trainCost Pak Bowo 2,5 jt, lvlUpCost 10 jt, syarat avg 75; resCost eksak `auto` Lv 2 → 13 jt/12 jam/750 poin, `menu` Lv 1 → 7,1 jt/8 jam/500, `fr` Lv 0 → 2,5 jt/4 jam/250 (round(2,5×3^1,5)=130); resLocked teks eksak `fr` → "Butuh Manajemen Operasional Lv 3".
+- **C2/C3 rekrut** (3): Pak Udin (gaji 110 rb) → 330 rb PENGELUARAN Gaji (exp/ecat/total, capex 0) tanpa energi, kandidat 5→4 staff 12→13, statistik kandidat utuh di staff; guard slot penuh (teks legacy) / dana / id asing — tanpa mutasi.
+- **C4/C5 pelatihan** (4): 2,5 jt exp Pelatihan ke slot bisnis x1 (ditugaskan) / tanpa slot bila tak ditugaskan; energi −8; `today.train` 1; **deterministik atas seed fixture 681695045: dua pick LCG jatuh spd +3/spd +2 → [85,95,90]→[90,95,90], seed jadi 688937876** (dihitung LCG v2.js 3, bukan dari modul); guard energi→dana nol mutasi TERMASUK seed.
+- **C6/C7 naik level** (3): avg 90 ≥ 75 → 10 jt exp Pelatihan, Lv 5→6, +2 tiap kemampuan, gaji ×1,12 bulat 5 rb → 175 rb, tanpa energi; guard rata (teks legacy eksak) / maks / dana.
+- **C8 berhentikan** (2): pesangon 775 rb exp Gaji, staff 12→11; **TANPA guard dana — kas 100 rb boleh minus (−575 rb) dengan buku tetap jujur** (persis legacy).
+- **C9/C10 riset** (3): Otomatisasi Lv 2 → 13 jt exp Riset (capex 0), 750 poin (7200→6450), 15 energi, lab 12 jam, TANPA news saat mulai; guard berlapis terkunci/aktif/maks/poin (teks eksak)/energi/dana — tanpa mutasi.
+- **C11 percepat** (2): 48 permata (ceil 12×4) → res.auto 2→3, lab legang, berita good di kepala; guard permata kurang / tanpa riset berjalan (aksi legacy melempar).
+- **C12 klaim misi** (6): m8 → +200 permata DAN +20 jt **LANGSUNG ke kas tanpa inc() — today.inc 0**; addXp 2000 tanpa level-up (need Lv 31 = 26.060); a1+a2 beruntun → gems 4175; guard sudah/belum/asing; klaim level-up (+25 permata + energi penuh + berita); misi harian d5 → `today.claimed` (reset endDay), bukan claimed permanen.
+- **C13 pinjaman** (5): pinjam 10 jt → utang 40→50 jt, kas LANGSUNG, buku tak tersentuh (inc/exp/capex 0); guard plafon 490,66 jt (600 jt ditolak tanpa mutasi); cicil 25 jt LANGSUNG tanpa exp; lunasi + `min(v,debt)` (cicil 60 jt atas utang 50 jt → dibayar 50 jt); guard kosong/dana.
+- **C14 rantai penuh** (1): rekrut→latih→naik level→berhentikan→riset → exp 26.705.000 kategori terpisah (Gaji 1.205.000 = 330 rb rekrut + 875 rb pesangon **5× gaji BARU 175 rb** · Pelatihan 12,5 jt · Riset 13 jt), capex 0.
+- **E1/E2 penjaga arsitektur** (2): modul tidak bocor ke `build/ts-bundle.js` legacy; entry `src/ts/index.ts` tak mengimpornya.
+
+## test:world:browser — PASS (147 baris check: W1–W84; fase 4/5 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -210,6 +226,31 @@ Fase 5 paritas penuh menambah (semua PASS, dua run berturut-turut 124/124; jam t
 - **W74a–c penugasan karyawan** (staffmodal/massign game.js 668-669): 12 baris toggle, kepala "Resto Ayam Sukamaju: 3/4 slot terisi. Peran cocok: Koki, Pelayan, Kasir."; lepas Pak Bowo → `biz null` tersimpan + teks toast jalur select legacy, tombol berubah "Tugaskan"; rotasi Mbak Ayu + Mas Yoga mengisi slot 4/4 → tombol "Tugaskan" berikut **nonaktif jujur** (slot penuh), kas/energi tak tersentuh.
 - **W75 stempel akhir paritas**: localStorage price 1,25 · menu 4 (paket+madu) · inv 277 jt · jadwal [10,22] · x7 lepas + x18/x11 di resto · capex 13 jt · HUD `Rp 645.351.013`.
 - **W76 tanpa error halaman/konsol sepanjang suite** (termasuk harga/jadwal/menu/penugasan paritas).
+
+Fase 5 sapu sisa alur panel menambah (semua PASS, dua run berturut-turut 147/147; jam tetap dibekukan + state fixture murni via `loadState` → angka eksak; pelatihan membakar RNG LCG seeded):
+
+- **W77a seksi SDM** (vSdm legacy 456-469): 12 baris tim klik-able, KPI `12 / 16` (maxStaff ops Lv 2), 5 kandidat label `Rekrut Rp 330 rb/210 rb/270 rb` (3× gaji) aktif.
+- **W77b kartu detail Pak Bowo**: Koki · Lv. 5 · gaji `Rp 155.000 / hari`, tombol `Pelatihan · Rp 2,5 jt · 8 energi` / `Naik level · Rp 10,0 jt` / `Berhentikan`, teks syarat rata-rata 75.
+- **W78 rekrut Pak Udin NYATA** (`hire` 687): kas −330 rb → HUD `Rp 658.021.013`, `today.exp` 330 rb ecat Gaji, staff 13 / kandidat 4, teks toast legacy, TERSIMPAN.
+- **W79a pelatihan NYATA** (`train` 688): 2,5 jt exp Pelatihan ke slot resto x1, energi 112/120, **statistik LCG deterministik [85,95,90]→[90,95,90]**, `today.train` 1 (umpan misi d2).
+- **W79b naik level NYATA** (`lvlstaff` 689): avg 91,67 ≥ 75 → 10 jt exp Pelatihan, Lv 5→6, gaji ×1,12 → 175 rb, TANPA energi, teks toast legacy.
+- **W79c/d kartu konfirmasi berhentikan** (`confirmM` 690): teks `Berhentikan Pak Bowo?` + `Pesangon Rp 875.000 dibayar sekarang.` (5× gaji BARU) — state belum tersentuh; batal GRATIS: localStorage byte-identik, kartu hilang.
+- **W79e konfirmasi NYATA** (`fire` 690): pesangon 875 rb exp Gaji (ecat 1.205.000), staff 13→12, HUD `Rp 644.646.013`, TERSIMPAN.
+- **W79f PARITAS browser≡node**: seluruh rantai SDM (rekrut→latih→naik level→berhentikan) direplikasi modul murni node atas fixture sama → **state JSON kanonik identik penuh** termasuk seed RNG 688937876 & statistik kandidat utuh.
+- **W79g screenshot SDM nyata** `build/world-v3-office.png` 1280×720.
+- **W80a seksi Riset** (vRiset 496-504): poin 7.200, lab menganggur "—", 7 baris klik-able, detail Otomatisasi Lv 2→3 `Rp 13,0 jt`/`12 jam`/`750`, tombol `Mulai riset · 15 energi`.
+- **W80b riset Franchise terkunci JUJUR** (resLocked 495): pill `Butuh Manajemen Operasional Lv 3` (ops 2<3), tombol nonaktif persis vRiset legacy.
+- **W80c mulai riset NYATA** (`dores` 697): 13 jt exp Riset, poin 7200→6450, energi 105/120, lab 12 jam `Sisa 12 jam`, tombol berubah nonaktif `Lab sedang dipakai`.
+- **W80d percepat riset NYATA** (`rushres` 698 + `finishRes` 200): 48 permata (3625→3577), res.auto 2→3, lab legang, berita good di kepala + umpan panel `Lv 3/5`.
+- **W81a seksi Misi** (vMisi 540): KPI `Siap diklaim 3` = tepat m8/a1/a2 (konsisten hud.test), tombol Klaim aktif ketiganya, 17 lainnya nonaktif jujur.
+- **W81b klaim m8 NYATA** (`claim` 701): +200 permata dan +20 jt LANGSUNG → HUD `Rp 678.351.013`, `today.inc` 0 (buku tak tersentuh), claimed permanen, teks toast legacy.
+- **W81c klaim a1+a2 beruntun**: gems 3625→4175, `Siap diklaim 0`, pill `Diklaim` 3×, XP 14.088,53 tanpa level-up (aturan addXp legacy).
+- **W82a blok pinjaman legacy** (vKeuangan ftab pinj 480): `Rp 40.000.000` berjalan · bunga `Rp 32.000/hari` · plafon `Rp 491 jt` · Pinjam 10/25/50 jt aktif · Bayar 10/25 + Lunasi semua aktif.
+- **W82b pinjam 10 jt NYATA** (`loan` 691): utang 40→50 jt, kas +10 jt → `Rp 688.351.013`, buku TIDAK tersentuh (inc/exp 0).
+- **W82c cicil 25 jt NYATA** (`repay` 692): utang 50→25 jt → `Rp 663.351.013`, dibayar LANGSUNG — buku pengeluaran tetap 0 (bukan exp).
+- **W82d lunasi semua NYATA**: utang 25 jt → 0 → `Rp 638.351.013`, Bayar/Lunasi kini nonaktif JUJUR.
+- **W83 stempel akhir localStorage**: gems 4175 · claimed m8/a1/a2 · utang 0 · res.auto kembali 2 + rp 7200 (loadState segar W81) · staff 12 murni · kas `Rp 638.351.013`.
+- **W84 tanpa error halaman/konsol sepanjang suite** (termasuk aksi perusahaan SDM/riset/misi/pinjaman).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
