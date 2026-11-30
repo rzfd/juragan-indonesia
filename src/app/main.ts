@@ -22,6 +22,13 @@
 // Logistik; simHour mencatat pengiriman NYATA per jam (jurnal Shipment)
 // → kurir dunia hidup spawn per pengiriman (src/ts/actors.ts
 // spawnDelivery — bukan target dekoratif), muatan & status rute hidup.
+// Fase 5 (subsistem 3 langkah 3): idle/offline report — rekonsiliasi
+// waktu pergi sesuai aturan legacy (src/ts/offline.ts salinan EKSAK
+// v2.js 225-231: 1 jam game per 2 menit nyata, cap 24 jam, guard kas),
+// modal "Selamat datang kembali"/"Hasil saat offline" (src/app/offline.ts),
+// lastTs dicatat tiap detik selama tab terlihat (padanan loop() game.js
+// 742) sehingga jaraknya = waktu pergi murni — tab tersembunyi/ aplikasi
+// tertutup direkonsiliasi saat kembali (KNOWN-ISSUES #34 selesai).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -46,6 +53,8 @@ import {
 } from '../ts/manage';
 import { simHour, type Shipment } from '../ts/economy';
 import { buyVeh, optimizeRoutes, serviceVeh } from '../ts/fleet';
+import { offlinePending } from '../ts/offline';
+import { createOffline, type OfflineUI } from './offline';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
@@ -111,21 +120,44 @@ async function main(): Promise<void> {
   let buildLayer: BuildLayer | null = null;
   let bm: BuildMode | null = null;
   let mm: MoveMode | null = null;
+  let offline: OfflineUI | null = null;
 
   /** Jurnal pengiriman NYATA terakhir (ring 64 — observasi simHour):
    *  menggerakkan kurir dunia hidup (spawnDelivery per kiriman) + baris
    *  muatan rute di panel Logistik. Tidak pernah masuk save game. */
   const shipLog: Shipment[] = [];
 
-  /** Sebar jurnal satu jam: catat ring + spawn kurir per kiriman nyata
+  /** Antrean visual kiriman tertunda (armada layar penuh / portal ramai saat
+   *  jam berganti): pengiriman SUDAH tercatat di sim (jurnal + stok bergerak
+   *  — aturan legacy); kurir visualnya menyusul begitu ada slot, di-drain
+   *  tiap frame ticker (murah — hampir selalu kosong). Batas 48: buang
+   *  tertua (lapisan kosmetik, bukan sim). Tanpa ini penolakan spawn
+   *  permanen: lalu lintas ambient menjaga pool di MAX_VEH dan kiriman
+   *  logistik (entri terakhir per jam) selalu kalah slot (akar flake
+   *  KNOWN-ISSUES #37 — terbukti diagnostik node 0/13 vs 6/7 sys segar). */
+  const shipPending: { to: string; amt: number }[] = [];
+
+  function drainShipPending(): void {
+    for (let i = 0; i < shipPending.length; ) {
+      const p = shipPending[i];
+      if (sys && sys.doors[p.to] && spawnDelivery(sys, p.to, p.amt)) shipPending.splice(i, 1);
+      else i++;
+    }
+  }
+
+  /** Sebar jurnal satu jam: catat ring + antre kurir per kiriman nyata
    *  (hanya bila target ada di kota scene ini — kiriman kota lain tetap
    *  tercatat di sim, tanpa visual di scene ini). */
   function pushShips(ships: Shipment[]): void {
     for (const s of ships) {
       shipLog.push(s);
-      if (sys && sys.doors[s.to]) spawnDelivery(sys, s.to, s.amt);
+      if (sys && sys.doors[s.to]) {
+        if (shipPending.length >= 48) shipPending.shift();
+        shipPending.push({ to: s.to, amt: s.amt });
+      }
     }
     if (shipLog.length > 64) shipLog.splice(0, shipLog.length - 64);
+    drainShipPending();
   }
 
   /**
@@ -371,6 +403,57 @@ async function main(): Promise<void> {
   shell.setAudio(muted);
   shell.setSpeed(1, false);
 
+  /* ---------- idle/offline (fase 5 subsistem 3 langkah 3) ---------- */
+
+  /** Sinkronkan cangkang setelah klaim offline: jam dunia mengikuti state
+   *  hasil simulasi (clock = tampilan, state = sumber — lockstep dipulihkan
+   *  seperti setHour/setDay), panel yang sedang terbuka di-render ulang
+   *  (angkanya melompat banyak jam sekaligus — padanan render() penuh
+   *  claimOffline legacy), HUD/panel hidup menyusul pada kadens 2 Hz. */
+  function syncAfterOffline(): void {
+    clock.setDay(state.day);
+    clock.setHour(state.hour);
+    envHour = clock.hour;
+    env = actorEnv(state, CITY_ID, envHour);
+    const light = cityLight(envHour);
+    stage?.setTint(light.opacity, light.color);
+    const m = panel.mode();
+    if (m.kind === 'building' && m.id) panel.openBuilding(m.id, m.tab || undefined);
+    else if (m.kind === 'section' && m.id) panel.openSection(m.id as SectionId);
+    if (sumOpen()) fillSummary();
+    if (pixiApp) updateHud(pixiApp.ticker.FPS);
+  }
+
+  const offlineUI = createOffline({ state, persister, onSync: syncAfterOffline });
+  offline = offlineUI;
+  document.body.append(offlineUI.root);
+  // Tawaran waktu pergi saat boot (padanan offerOffline() game.js 782,
+  // jalur dingin saja) — HANYA untuk save pemain (origin 'local'): demo
+  // fixture tidak pernah menulis save, klaimnya tak bisa dijamin sekali;
+  // padanan newGame legacy memberi lastTs segar (game.js 114). Anti-
+  // duplikat/anti-refresh-exploit = warisan legacy: klaim me-reset lastTs
+  // lalu save → boot berikutnya offlinePending 0; menutup tawaran TANPA
+  // klaim tidak me-reset → waktu pergi bisa diklaim di boot berikutnya.
+  if (origin === 'local') offlineUI.offer(offlinePending(state, Date.now()));
+
+  // Tab tersembunyi lalu KEMBALI tanpa reload (KNOWN-ISSUES #34 — inti
+  // langkah ini): rAF berhenti selama tersembunyi → jam dunia + ekonomi beku
+  // DAN lastTs di memori beku di detik terakhir terlihat (ticker tsAcc di
+  // bawah) → durasi tersembunyi dihitung SAMA persis dengan legacy yang
+  // berjalan terus di background (setTimeout) — lalu TAWARAN rekonsiliasi
+  // muncul saat kembali (padanan offerOffline game.js 782, tanpa reload):
+  // offlinePending atas lastTs beku, offer() no-op bila < 1 jam. Modal yang
+  // sedang terbuka tidak ditawari ulang; klaim tetap sekali-shoot lewat
+  // tangkapan sesi (sessionH, padanan U.offH v2.js 228). Demo fixture tidak
+  // pernah menawarkan (kebijakan W64). CATATAN jujur penyimpangan: legacy
+  // ikut save() saat sembunyi (game.js 739) — v3 tidak; save-rollover tiap
+  // ≤24 dtk saat bermain membuat lastTs terpersist paling tua 1 jendela
+  // rollover, dan save-on-unload justru merusak jalur uji seed-reload.
+  document.addEventListener('visibilitychange', () => {
+    if (origin !== 'local' || document.hidden) return;
+    if (!offlineUI.isOpen()) offlineUI.offer(offlinePending(state, Date.now()));
+  });
+
   // kolom kanan: ringkasan + panel + minimap mengalir vertikal (flex).
   const rcol = document.createElement('div');
   rcol.id = 'rcol';
@@ -383,9 +466,11 @@ async function main(): Promise<void> {
     if (!t.closest('#bell') && !t.closest('#notes')) shell.openNotes(false);
     if (!t.closest('#gear') && !t.closest('#gearpop')) shell.openGear(false);
   });
-  // Escape: batalkan konfirmasi (gratis), lalu keluar mode kota aktif.
+  // Escape: tutup modal offline bila terbuka (lapisan cangkang), lalu
+  // batalkan konfirmasi (gratis), lalu keluar mode kota aktif.
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
+    if (offline && offline.isOpen()) { offline.close(); return; }
     if (bm && bm.active) {
       if (bm.snapshot().pending) bm.cancel();
       else bm.exit();
@@ -570,6 +655,13 @@ async function main(): Promise<void> {
         return { equal: norm(scene.sprites) === norm(fresh.sprites), live: scene.entities.length, fresh: fresh.entities.length };
       },
       save: () => persister.stats(),
+      /** Hook uji — modal offline: pending (menit→jam game, cap 24),
+       *  sedang terbuka?, laporan klaim terakhir (null bila belum pernah). */
+      offline: () => ({
+        pending: offline ? offline.pending() : 0,
+        open: !!offline && offline.isOpen(),
+        report: offline ? offline.lastReport() : null,
+      }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
         news: state.news.length, news0: state.news.length ? state.news[0].t : null,
@@ -629,6 +721,7 @@ async function main(): Promise<void> {
           const target = state as unknown as Record<string, unknown>;
           for (const k of Object.keys(fresh)) target[k] = fresh[k];
           shipLog.length = 0;                 // jurnal pengiriman milik state lama — buang
+          shipPending.length = 0;             // kurir visual tertundanya juga milik state lama
           clock.setDay(state.day);
           clock.setHour(state.hour);
           envHour = clock.hour;
@@ -672,6 +765,7 @@ async function main(): Promise<void> {
     //   "tumbuh" meski waktu dijeda;
     // - HUD/panel diperbarui 2 Hz, bukan tiap frame.
     let acc = 0;
+    let tsAcc = 0;                     // kadens lastTs (lihat komentar di ticker)
     app.ticker.add(t => {
       const dt = Math.min(t.deltaMS / 1000, 0.1);
       const simDt = clock.paused ? 0 : dt * clock.speed;
@@ -679,6 +773,7 @@ async function main(): Promise<void> {
       act.sync(actorView(world));
       amb.update(dt, env.rain, stg.trees);
       stg.stepSpawn(dt);
+      drainShipPending();                       // kurir tertunda menyusul begitu slot legang
 
       const ev = clock.tick(dt);
       if (ev === 'hour' || ev === 'day') {
@@ -694,6 +789,19 @@ async function main(): Promise<void> {
       if (acc >= 500) {
         acc = 0;
         updateHud(app.ticker.FPS);
+      }
+
+      // lastTs segar tiap ±1 dtk NYATA selama ticker hidup = tab terlihat
+      // (padanan loop() game.js 742 yang menulis lastTs tiap tick, jeda/modal
+      // pun: cabang else-nya `S.lastTs=Date.now()`): saat tab tersembunyi /
+      // aplikasi tertutup rAF berhenti → lastTs beku di waktu terakhir
+      // terlihat → jarak waktu pergi direkonsiliasi saat kembali/boot
+      // berikutnya (tawaran offline — KNOWN-ISSUES #34 selesai). Tanpa
+      // save, persis legacy yang hanya menulis lastTs pada event save().
+      tsAcc += t.deltaMS;
+      if (tsAcc >= 1000) {
+        tsAcc = 0;
+        state.lastTs = Date.now();
       }
     });
   } catch (e) {

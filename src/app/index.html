@@ -150,6 +150,22 @@
     .face{width:34px;height:38px;overflow:hidden;flex:none;border-radius:8px;background:#f1ead9}
     .face .spr{margin-left:-29px;margin-top:-4px}
 
+    /* ---------- modal cangkang (laporan offline fase 5; padanan
+       .ov/.dlg showModal legacy game.js 636-638) ---------- */
+    .ov{position:fixed;inset:0;z-index:80;background:rgba(52,58,54,.45);
+      display:flex;align-items:center;justify-content:center;padding:16px}
+    .ov[hidden]{display:none}
+    .dlg{background:var(--surface);border:1px solid var(--line);border-radius:14px;
+      width:min(440px,94vw);max-height:88vh;overflow:auto;padding:14px 16px;
+      box-shadow:0 14px 40px rgba(52,58,54,.22)}
+    .dlg .hd{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+    .dlg .hd h2{margin:0;font-size:16px;flex:1}
+    .ib{border:1px solid var(--line);background:var(--surface);border-radius:9px;
+      padding:3px 9px;font-size:13px;line-height:1.4}
+    .dlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+    .dlg p{margin:8px 0}
+    .pill.bad{background:#c74438}
+
     /* ---------- mobile (matriks penuh dites fase 8) ---------- */
     @media (max-width:720px){
       #hud{flex-wrap:wrap;height:auto;max-height:108px;gap:6px}

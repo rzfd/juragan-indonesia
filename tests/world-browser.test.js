@@ -11,7 +11,12 @@
 // (KNOWN-ISSUES #29), angka berjalan HUD/panel/kartu, jeda membekukan
 // ekonomi; LOGISTIK NYATA: panel armada + servis/beli/optimasi rute
 // (game.js 445/683-685) + kurir dunia per pengiriman NYATA (jurnal
-// Shipment simHour → spawnDelivery — bukan target dekoratif).
+// Shipment simHour → spawnDelivery — bukan target dekoratif);
+// IDLE/OFFLINE REPORT: tawaran waktu pergi saat boot (offerOffline
+// game.js 782, hanya save pemain), klaim = runOffline murni (paritas
+// browser≡node), anti-duplikat lastTs, menutup tanpa klaim tetap
+// menyimpan hak, rekonsiliasi KEMBALI-tanpa-reload (visibilitychange →
+// tawaran saat kembali — KNOWN-ISSUES #34).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -29,6 +34,14 @@ const esbuild = require('esbuild');
 const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist-v3');
 const FIXTURE_JSON = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3.json'), 'utf8');
+/** Fixture dengan lastTs segar — boot tanpa tawaran offline (pemain yang
+ *  baru saja menutup game). Tanpa ini, boot fixture akan menawarkan klaim
+ *  offline pada TIAP reload karena lastTs fixture membeku di waktu
+ *  pembuatannya; tawaran waktu-pergi nyata diuji blok W64+ dengan lastTs
+ *  tua yang disengaja. Fungsi (bukan konstanta): lastTs dihitung SAAT
+ *  dipakai — suite berjalan menit-menit sehingga nilai yang dibekukan di
+ *  awal proses akan menjadi "waktu pergi" saat boot berikutnya. */
+const freshJson = () => JSON.stringify({ ...JSON.parse(FIXTURE_JSON), lastTs: Date.now() });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
 
 /** Bundel in-memory src/ts/economy.ts (pola tests/manage.test.js) —
@@ -43,6 +56,20 @@ function buildEconomy() {
   vm.createContext(ctx);
   vm.runInContext(b.outputFiles[0].text, ctx, { filename: 'src/ts/economy.ts' });
   return ctx.JECON;
+}
+
+/** Bundel in-memory src/ts/offline.ts — reproduksi node untuk paritas
+ *  klaim offline browser≡node di blok W65. */
+function buildOffline() {
+  const b = esbuild.buildSync({
+    entryPoints: [path.join(ROOT, 'src/ts/offline.ts')],
+    bundle: true, format: 'iife', globalName: 'JOFF', target: 'es2020', write: false, charset: 'utf8', logLevel: 'silent',
+  });
+  if (b.errors.length) { console.error(b.errors); process.exit(1); }
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(b.outputFiles[0].text, ctx, { filename: 'src/ts/offline.ts' });
+  return ctx.JOFF;
 }
 
 /** JSON kanonik (kunci terurut) — banding bebas urutan kunci. */
@@ -564,11 +591,12 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     ', tulisan=' + saveMode.stats.writes + ', localStorage ' + (saveMode.ls === null ? 'kosong' : 'ADA') + ')',
     saveMode.stats.origin === 'fixture' && saveMode.stats.writes === 0 && saveMode.ls === null);
 
-  // W36 jalur save sungguhan: seed localStorage dengan save VER 3 (fixture),
-  // reload, bangun, lalu save pemain terbarui dengan bisnis + kas baru.
+  // W36 jalur save sungguhan: seed localStorage dengan save VER 3 (fixture,
+  // lastTs segar supaya boot bersih tanpa tawaran offline), reload, bangun,
+  // lalu save pemain terbarui dengan bisnis + kas baru.
   await page.evaluate(
     j => localStorage.setItem('juragan-indonesia-v3', j),
-    FIXTURE_JSON);
+    freshJson());
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => {
     const c = document.querySelector('#stage canvas');
@@ -1096,8 +1124,9 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
 
   // W50 boot segar dari fixture: k jam dunia berjalan selama boot (jam
   // tertutup — hanya stamina yang bergeser) sebelum freeze; k dicatat dan
-  // dihapus dari perhitungan W51 (total selalu 48 jam).
-  await page.evaluate(j => localStorage.setItem('juragan-indonesia-v3', j), FIXTURE_JSON);
+  // dihapus dari perhitungan W51 (total selalu 48 jam). lastTs segar →
+  // tanpa tawaran offline (tawaran nyata diuji blok W64+).
+  await page.evaluate(j => localStorage.setItem('juragan-indonesia-v3', j), freshJson());
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => {
     const c = document.querySelector('#stage canvas');
@@ -1379,6 +1408,210 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     'ls fleet=' + finls.ls.fleet.length + ' serv=' + finls.ls.today.serv);
 
   check('W63 tanpa error halaman/konsol sepanjang suite (termasuk logistik nyata)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 5 — subsistem 3 langkah 3: idle/offline report ---------- */
+  // Tawaran waktu pergi saat boot (padanan offerOffline game.js 782) hanya
+  // untuk save PEMAIN — demo fixture tidak menawarkan (tidak pernah menulis
+  // save, klaimnya tak bisa dijamin sekali). Klaim nyata = runOffline murni
+  // atas state fixture (deterministik: jeda + loadState + klik klaim dalam
+  // SATU evaluate — tak ada ticker jam di antaranya) → paritas browser≡node.
+
+  // W64 demo fixture tanpa tawaran: hapus save pemain → boot demo → modal
+  // offline tidak pernah terbuka (kebijakan jujur).
+  await page.evaluate(() => localStorage.removeItem('juragan-indonesia-v3'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  {
+    const off0 = await page.evaluate(() => ({
+      origin: window.__W3.save().origin,
+      open: window.__W3.offline().open,
+    }));
+    check('W64 demo fixture TIDAK menawarkan offline (origin=' + off0.origin +
+      ', modal ' + (off0.open ? 'TERBUKA' : 'tertutup') + ')',
+      off0.origin === 'fixture' && off0.open === false);
+  }
+
+  // W65 klaim nyata + paritas: seed save pemain dengan lastTs 26 jam nyata
+  // lalu → offlinePending clamp 24 (batas maksimal) → tawaran otomatis di
+  // boot; lalu SATU evaluate: jeda + injeksi fixture murni + klik klaim
+  // (deterministik penuh — tanpa ticker jam di antara).
+  const AWAY_MS = 26 * 120000;          // 26 jam nyata → clamp 24 jam game
+  const awaySave = JSON.parse(FIXTURE_JSON);
+  awaySave.lastTs = Date.now() - AWAY_MS;
+  await page.evaluate(j => localStorage.setItem('juragan-indonesia-v3', JSON.stringify(j)), awaySave);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  {
+    const offer = await page.evaluate(() => ({
+      open: window.__W3.offline().open,
+      pending: window.__W3.offline().pending,
+      title: (document.querySelector('#offov h2') || {}).textContent,
+      text: (document.querySelector('#offov .dlg') || {}).textContent,
+    }));
+    check('W65a tawaran otomatis saat boot (26 jam nyata → clamp 24): teks legacy "Selamat datang kembali · 52 menit · 24 jam game (batas maksimal 24 jam)"',
+      offer.open === true && offer.pending === 24
+      && offer.title === 'Selamat datang kembali'
+      && /52 menit/.test(offer.text) && /24 jam game/.test(offer.text)
+      && /batas maksimal 24 jam/.test(offer.text)
+      && /1 jam game per 2 menit nyata/.test(offer.text)
+      && /berhenti lebih awal kalau kas habis/.test(offer.text),
+      'title="' + offer.title + '" pending=' + offer.pending);
+  }
+  await page.evaluate(j => {
+    document.querySelector('#bbar [data-speed="0"]').click();     // jeda (el.click() menembus overlay)
+    window.__W3.debug.loadState(j);                               // state fixture murni — deterministik
+    document.querySelector('#offov [data-off="claim"]').click(); // klaim → runOffline 24 jam + save + sync
+  }, FIXTURE_JSON);
+  await page.waitForTimeout(300);
+  const off = await page.evaluate(() => ({
+    open: window.__W3.offline().open,
+    report: window.__W3.offline().report,
+    title: (document.querySelector('#offov h2') || {}).textContent,
+    kpis: [...document.querySelectorAll('#offov .kpi')].map(k =>
+      ((k.querySelector('small') || {}).textContent || '') + ' ' + ((k.querySelector('b') || {}).textContent || '')),
+    clock: window.__W3.clock(),
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    stats: window.__W3.save(),
+  }));
+  const O2 = buildOffline();
+  const exp = JSON.parse(FIXTURE_JSON);
+  const expShips = [];
+  const expRep = O2.runOffline(exp, 24, expShips);
+  const stripStamps = s => { for (const o of [s]) { delete o.saved; delete o.localAt; delete o.lastTs; } return s; };
+  const sameState = JSON.stringify(canon(stripStamps(off.ls))) === JSON.stringify(canon(stripStamps(exp)));
+  check('W65b PARITAS browser≡node: klaim 24 jam atas fixture murni → localStorage ≡ runOffline node (hari ' + off.ls.day + ', kas ' + Math.round(off.ls.cash / 1e6) + ' jt, tulisan save ' + off.stats.writes + ')',
+    sameState
+    && off.ls.day === 63 && Math.abs(off.ls.cash - 668490054.7339644) < 1e-6
+    && off.stats.writes === 1,
+    sameState ? '' : 'browser d' + off.ls.day + '/h' + off.ls.hour + '/kas ' + off.ls.cash.toFixed(2) +
+      ' vs node d' + exp.day + '/h' + exp.hour + '/kas ' + exp.cash.toFixed(2) +
+      ' · news ' + off.ls.news.length + ' vs ' + exp.news.length);
+  const kpi = re => off.kpis.some(t => re.test(t));
+  check('W65c laporan ≡ node + KPI spec §Idle: jam 24 · kas +Rp 10.139.042 · pendapatan Rp 38.243.141 · pengeluaran Rp 28.104.099 · laba 969 pelanggan · 16 kiriman 141 kg',
+    JSON.stringify(canon(off.report)) === JSON.stringify(canon(expRep))
+    && off.title === 'Hasil saat offline' && off.open === true
+    && kpi(/Jam diproses 24$/) && !off.report.earlyStop
+    && kpi(/Perubahan kas Rp 10\.139\.042/)
+    && kpi(/Pendapatan Rp 38\.243\.141/)
+    && kpi(/Pengeluaran Rp 28\.104\.099/)
+    && kpi(/Laba bersih Rp 10\.139\.042/)
+    && kpi(/Pelanggan terlayani 969/)
+    && kpi(/Produksi 776 kg\/unit/)
+    && kpi(/Pengiriman 16 kiriman · 0 porsi · 141 kg/)
+    && kpi(/Tak terlayani 405 pelanggan/)
+    && kpi(/Jam stok habis 0/),
+    'kpis=' + off.kpis.slice(0, 3).join(' | '));
+  check('W65d jam dunia mengikuti hasil klaim (lockstep pulih) + HUD segar: clock hari ' + off.clock.day + ' jam ' + off.clock.hour + ' jeda=' + off.clock.paused + ', HUD ' + off.hudCash,
+    off.clock.day === 63 && off.clock.hour === 0 && off.clock.paused === true
+    && off.snap.day === 63 && off.snap.hour === 0
+    && off.hudCash === 'Rp 668.490.055');
+  await page.keyboard.press('Escape');   // tutup laporan (lapisan cangkang)
+
+  // W66 anti-duplikat: klaim me-reset lastTs lalu save → boot berikutnya
+  // TIDAK menawarkan lagi (offlinePending 0) — mencegah klaim ganda/refresh.
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  {
+    const off2 = await page.evaluate(() => ({
+      open: window.__W3.offline().open,
+      pending: window.__W3.offline().pending,
+      day: JSON.parse(localStorage.getItem('juragan-indonesia-v3')).day,
+    }));
+    check('W66 anti-duplikat: reload setelah klaim → tanpa tawaran (pending ' + off2.pending +
+      ', modal tertutup), localStorage = hasil klaim hari ' + off2.day,
+      off2.open === false && off2.pending === 0 && off2.day === 63);
+  }
+
+  // W67 menutup tanpa klaim TIDAK membuang hak (bukan exploit refresh):
+  // seed lastTs tua lagi → tawaran → tutup via ✕ (lastTs tak tersentuh) →
+  // reload → tawaran MUNCUL LAGI.
+  const away2 = JSON.parse(FIXTURE_JSON);
+  away2.lastTs = Date.now() - AWAY_MS;
+  await page.evaluate(j => localStorage.setItem('juragan-indonesia-v3', JSON.stringify(j)), away2);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  {
+    const t1 = await page.evaluate(() => ({ open: window.__W3.offline().open }));
+    await page.click('#offov [data-off="close"]');
+    const t2 = await page.evaluate(() => ({
+      open: window.__W3.offline().open,
+      lastTs: JSON.parse(localStorage.getItem('juragan-indonesia-v3')).lastTs,
+    }));
+    check('W67a tutup via ✕ tanpa klaim: modal terbuka→tertutup, lastTs TIDAK direset (hak klaim tetap)',
+      t1.open === true && t2.open === false && t2.lastTs === away2.lastTs);
+  }
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas');
+    const f = (document.getElementById('fps') || {}).textContent || '';
+    const cash = (document.getElementById('hudcash') || {}).textContent || '';
+    return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f) && /^Rp /.test(cash));
+  }, null, { timeout: 15000 });
+  {
+    const t3 = await page.evaluate(() => ({ open: window.__W3.offline().open, pending: window.__W3.offline().pending }));
+    check('W67b reload: tawaran MUNCUL LAGI (pending ' + t3.pending + ') — menutup ≠ klaim, waktu pergi bisa diambil nanti',
+      t3.open === true && t3.pending === 24);
+  }
+
+  // W69 rekonsiliasi saat KEMBALI ke tab TANPA reload (KNOWN-ISSUES #34 —
+  // inti langkah ini): legacy berjalan terus di tab tersembunyi (setTimeout),
+  // v3 beku (rAF) → durasi tersembunyi ditawarkan saat kembali. Uji
+  // mensimulasikan SISI BROWSER saja (patch document.hidden + dispatch
+  // event nyata yang sama dengan yang di-fire browser); handler main.ts
+  // yang diuji tetap jalur nyata. Jam dijeda dulu supaya tidak ada
+  // rollover-save liar di antara tangkapan angka.
+  await page.keyboard.press('Escape');            // tutup tawaran W67b (bukan klaim)
+  await page.click('#bbar [data-speed="0"]');    // jeda → beku
+  {
+    const t = await page.evaluate(j => {
+      window.__W3.debug.loadState(j);            // lastTs beku 26 jam (tab tersembunyi lama)
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      return {
+        open: window.__W3.offline().open,
+        pending: window.__W3.offline().pending,
+        title: (document.querySelector('#offov h2') || {}).textContent,
+      };
+    }, JSON.stringify({ ...JSON.parse(FIXTURE_JSON), lastTs: Date.now() - AWAY_MS }));
+    check('W69a KEMBALI tanpa reload setelah lama tersembunyi → tawaran otomatis clamp 24 jam (modal ' +
+      (t.open ? 'TERBUKA' : 'tertutup') + ', pending ' + t.pending + ')',
+      t.open === true && t.pending === 24 && t.title === 'Selamat datang kembali');
+    await page.keyboard.press('Escape');         // tutup tanpa klaim
+  }
+  {
+    const t = await page.evaluate(j => {
+      window.__W3.debug.loadState(j);            // baru kembali (lastTs segar) → tanpa waktu pergi
+      document.dispatchEvent(new Event('visibilitychange'));
+      return { open: window.__W3.offline().open };
+    }, JSON.stringify({ ...JSON.parse(FIXTURE_JSON), lastTs: Date.now() }));
+    check('W69b kembali tanpa waktu pergi → tanpa tawaran (offer no-op h<1)',
+      t.open === false);
+  }
+
+  check('W70 tanpa error halaman/konsol sepanjang suite (termasuk offline report + rekonsiliasi visibility)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();
