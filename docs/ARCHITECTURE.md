@@ -436,8 +436,9 @@ src/ts/tutorial.ts (murni) ──→ src/app/shell/shell.ts paintTutorial — KA
   tut.step save lama 0..6        + HOST TOAST #toasts (padanan toast()
   tetap bermakna)               v2.js 22: chip + judul jenis + pesan +
   tutEvent = tut() v2.js 31:     ✕, maks 3 tumpuk, auto-hilang 4,2 dtk;
-  guard berurutan → no-op        sfx jujur TIDAK dipanggil — mesin
-  total; step++ · gems+20 ·      audio = tugas fase 7 berikutnya)
+  guard berurutan → no-op        sfx kini dipanggil di ujung toast()
+  total; step++ · gems+20 ·      persis legacy — fase 7 subsistem 2,
+                                 lihat "Mesin audio v3" di bawah)
   berita penutup news() murni   + baris "Ulangi tutorial" popover
   tutSkip (game.js 717) ·       pengaturan → onTutReset → tutReset
   tutReset (game.js 718)          │
@@ -461,6 +462,44 @@ src/ts/tutorial.ts (murni) ──→ src/app/shell/shell.ts paintTutorial — KA
 - **Skippable-replayable**: `Lewati` pada kartu = `tutskip` (kartu hilang, kemajuan TIDAK direset — persis legacy); `Ulangi tutorial` di popover pengaturan = `tutreset` (`S.tut={step:0}`, skip ikut hilang). Escape tetap milik modal — menutup kartu bukan jalur Escape.
 - **Bukti**: `tests/tutorial.test.js` 15 cek (paritas byte melawan sumber asli + guard no-op + kemajuan eksak + berita penutup + skip/reset + model kartu + penjaga arsitektur) + browser W112a–W112i dua run berturut-turut (aksi NYATA di setiap langkah: bangun, slider harga, drag kamera, upgrade, beli otomatis, klaim offline — bukan panggilan hook sintetis).
 - **Penyimpangan terdokumentasi** (KNOWN-ISSUES #45): posisi kartu atas-mengambang vs strip bar bawah legacy (dunia tetap interaktif); v3 men-save kemajuan segera (kelas #42); 'camera' input-saja by design; `skipDay` legacy (`tut('afk')`, game.js 644) tanpa padanan v3 sejak fase 4.
+
+## Mesin audio v3 (fase 7, subsistem 2)
+
+```
+src/ts/audio.ts (murni, createAudio) ──→ main.ts wiring:
+  AU {ctx,g:{amb,mus,sfx},amb,next}     · pointerdown dokumen (game.js 739):
+  auInit  = v2.js 36 (AudioContext +      if(!state.set.mute) audio.init()
+    3 gain→destination + noise 2 dtk      + audio.resume() — tambahan
+    integrator bocor ×3 → lowpass 500      jujur v3 (#46): handle ctx
+    → loop selamanya + interval musik      tertahan 'suspended'
+    250 ms; ctor tak ada → diam;         · onAudioToggle = A_ACT.mute 719:
+    kegagalan → ctx=null fail-soft         toggle set.mute → bila membunyi-
+  auApply = v2.js 40 (.18/.12/.25 ×       kan auInit → auApply (+save,
+    vol × (mute?0:1), fallback default)    kelas #42)
+  tone    = v2.js 42 (osc + amplop)      · onVolume = input data-vol 738:
+  auMusic = v2.js 43 (loop 16 langkah      vol[k]=raw/100 → auInit →
+    .33 dtk, melodi segitiga + bass 98,    auApply (+save) — slider
+    look-ahead .6, catch-up now+.1,        popover = vSet 571 label EKSAK,
+    guard ctx/mute/mus=0/hidden)           tersinkron dari state tiap
+  sfx     = v2.js 44 (ok 880+1320 sine ·   popover dibuka
+    err 220 square · coin 1568+2093      · sfx per tempat legacy:
+    square · default UI 660 sine)           toast() v2.js 27 → ok/err
+  + resume() saat ctx 'suspended'          (dep onSfx shell — SATU
+  + calls() diagnostik uji (#46)            kebijakan semua toast);
+                                           kconfirm 716 → coin (urutan
+                                           news→coin→tut→save); klik
+                                           aksi 729 → tap (CAPTURE
+                                           listener atas button/.prow.
+                                           click/.row.click — bunyi
+                                           SEBELUM aksi; disabled hening)
+```
+
+- **Satu sumber, nol file eksternal**: seluruh mesin = salinan EKSAK blok audio legacy `src/v2.js` 34–44 dengan komentar baris sumber — ambient kota (buffer noise 2 detik hasil integrator bocor, amplitudo ×3, lowpass 500, loop), musik loop 16-langkah, dan SFX ok/err/coin/UI disintesis langsung WebAudio; **tanpa aset/berkas musik** (lisensi-aman, spec §Audio). Paritas dibuktikan `tests/audio.test.js`: blok sumber legacy ASLI dibaca dari `src/v2.js` lalu di-eval di VM atas mock AudioContext perekam + RNG ber-urutan sama → **trace operasi node identik byte-per-byte dua-duanya** (termasuk isi buffer noise).
+- **Sumber kebenaran mute/vol = SAVE**: tombol audio bar bawah + baris popover mengelola `state.set.mute` (salinan `A_ACT.mute` 719), slider mengelola `state.set.vol` (listener `input data-vol` 738) — field yang sejak fase 6 selalu ternormalisasi `migrate()`. Stopgap `prefs.muted` fase 4 ditinggalkan jujur (key lama dibiarkan di localStorage, tidak dipakai — KNOWN-ISSUES #25 selesai). Legacy tidak mem-persist di aksi ini (menunggu save alami); v3 men-save segera — kelas penyimpangan #42, urutan mutasi identik.
+- **Respect autoplay**: ctx dibuat DI DALAM handler gesture (`pointerdown` — padanan implisit legacy game.js 739) sehingga kebijakan autoplay browser terpenuhi; tambahan jujur `resume()` bila ctx tertahan `'suspended'` (legacy tidak pernah menangani tertahan-ulang). Mesin tidak pernah dibuat sebelum gesture pertama saat pemain bermute (W113a) — dan kegagalan total (ctor lempar/absen) = fail-soft `ctx=null`, dunia tetap hidup (A5).
+- **Fail-soft by design**: audio adalah lapisan penyumbang, bukan prasyarat — `auInit/auApply/sfx/auMusic` no-op total tanpa ctx; ctor dicari per panggilan sehingga lingkungan yang kemudian menyediakan WebAudio tetap bisa hidup di gesture berikutnya.
+- **Bukti**: `tests/audio.test.js` 20 cek (A0a–A6 + E1/E2: paritas trace/isi noise/matriks apply/jangkar frekuensi-jenis/guard/fail-soft/resume) + browser W113a–W113f dua run berturut-turut atas WebAudio chromium headless ASLI (gain node nyata float32; autoplay sejak boot; sfx tap/ok/coin di tempatnya). Modul TIDAK masuk `ts-bundle.js` legacy (dijaga E1) → `dist/index.html` byte-identik.
+- **Penyimpangan terdokumentasi** (KNOWN-ISSUES #46): `resume()` + `calls()` tambahan; save-on-toggle/slider (kelas #42); cakupan tap = padanan kontrol cangkang v3 (legacy delegasi `[data-a]`); aksi `music` legacy (720) yatim tanpa tombol → jujur tidak dipot.
 
 ## Target arsitektur (spec, fase 5+)
 

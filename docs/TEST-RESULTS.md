@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 7 subsistem 1 — tutorial kontekstual nyata: **test:tutorial baru 15 cek** di atas `src/ts/tutorial.ts` — **paritas BYTE dibuktikan melawan literal `TUT` di sumber legacy asli `src/v2.js`** (test membaca + menge-eval literal itu sendiri) + guard no-op total (banding JSON penuh) + kemajuan eksak `step`+`gems` + berita penutup teks legacy + tutskip/tutreset + model kartu + penjaga E1/E2; browser 181→**190 cek** W112a–W112i — aksi NYATA tiap langkah (bangun warung, slider harga, drag kamera vs reset programatik, upgrade, beli otomatis selesai + berita penutup, klaim offline atas save pemain tepat 2 tulisan) **DUA run berturut-turut hijau**; total rantai `npm test` 340→**355 cek**. Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 7 subsistem 2 — mesin audio sintetis nyata: **test:audio baru 20 cek** di atas `src/ts/audio.ts` — **paritas TRACE dibuktikan melawan blok audio `src/v2.js` 34–44 ASLI yang dibaca lalu di-eval di VM** atas mock AudioContext perekam + urutan RNG sama: seluruh operasi node (ctor/gain/connect/buffer noise ISI-NYA/lowpass/loop/interval/osilator+amplop) identik byte-per-byte dua-duanya + matriks auApply + guard + fail-soft + resume; browser 190→**196 cek** W113a–W113f atas WebAudio chromium headless SUNGGUHAN — autoplay dihormati sejak boot, gain node asli float32, sfx tap/ok/err/coin per tempat legacy — **DUA run berturut-turut hijau**; total rantai `npm test` 355→**375 cek**. Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -9,7 +9,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 7 subsistem 1 — tutorial kontekstual nyat
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + `test:cloud` + `test:profile` + `test:leaderboard` + `test:migrate` + **`test:tutorial`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8) dan `server/ npm test` (butuh `TEST_DATABASE_URL`).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + `test:cloud` + `test:profile` + `test:leaderboard` + `test:migrate` + `test:tutorial` + **`test:audio`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8) dan `server/ npm test` (butuh `TEST_DATABASE_URL`).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -202,6 +202,19 @@ Modul murni `src/ts/tutorial.ts` dibundel esbuild in-memory (pola `migrate.test.
 - **K8 model kartu** (2): fixture step 1 → label `Tutorial (2/9)` · judul/hint langkah stock legacy · pct 1/9×100; null atas diskip/selesai/tanpa-tut; step 0 → `(1/9)` pct 0.
 - **E1–E2 penjaga arsitektur** (2): `tutEvent`/teks tutorial TIDAK bocor ke `build/ts-bundle.js`; `src/ts/index.ts` tidak mengimpor modul tutorial.
 
+## test:audio — PASS (baru, fase 7 subsistem 2: 20 cek, masuk rantai `npm test`)
+
+Modul murni `src/ts/audio.ts` dibundel esbuild in-memory; **paritas dibuktikan melawan blok audio legacy ASLI — test membaca `const AU=…` s/d `sfx` dari `src/v2.js` 34–44 lalu menge-eval-nya di VM** dengan mock AudioContext perekam (semua op node direkam berurutan → trace JSON bisa dibandingkan byte-per-byte) + RNG ber-urutan sama untuk isi buffer noise. Run pada `7d1d548`:
+
+- **A0a blok legacy ditemukan** (1): `AU/auInit/auApply/tone/auMusic/sfx` utuh satu blok sebelum `/* ---- city grid ---- */` — bukan salinan tangan.
+- **A1 auInit paritas byte** (3): trace ctor · 3 gain urutan amb/mus/sfx → destination · apply bawaan · buffer 1 kanal sampleRate×2 · lowpass 500 · loop · start · interval 250 **IDENTIK dua-duanya (ops=21)**; **isi buffer noise identik** (integrator bocor `l=(l+.02*(rand*2-1))/1.02` ×3, 16.000 sampel, bukan nol) atas urutan RNG sama; jangkar interval terpasang ke fn musik.
+- **A2 auApply koefisien EKSAK** (1): `.18/.12/.25 × vol × (mute?0:1)` — bawaan · mute=0 · kustom · **vol absent → fallback default `{amb:.4,mus:.3,sfx:.6}`** — nilai legacy ≡ modul di keempat kasus.
+- **A3 sfx** (4): ok/err/coin/tap/unknown → trace osilator+amplop **IDENTIK**; jangkar jenis berurutan `lowpass,sine,sine,square,square,square,sine,sine`; jangkar frekuensi eksak `500,880,1320,220,1568,2093,660,660`; **guard mute no-op dua-duanya** (hening saat dibisukan) · diagnostik `calls` tetap dicatat.
+- **A4 auMusic** (3): 3 tik (catch-up `next<now → now+.1` · look-ahead .6 · langkah .33) **IDENTIK** + jadwal mulai eksak `100.1+.33 ×2 lalu 200.1`; guard `hidden/mute/vol.mus=0` no-op dua-duanya; fn tertangkap interval berperilaku auMusic (jejak osilator sama).
+- **A5 guard & fail-soft** (4): tanpa ctx → apply/sfx/music no-op total dua-duanya; init IDEMPOTEN (dua panggilan → satu ctor); ctor tak ada → diam jujur; **ctor melempar → fail-soft ctx=null dua-duanya (audio gagal ≠ halaman mati) → ctor baik tersedia → init retry SUKSES** (lookup per panggilan seperti legacy membaca window tiap auInit).
+- **A6 resume()** (2): tambahan jujur v3 — tanpa ctx → no-op aman; **ctx suspended → ctx.resume DUA kali nyata** · running → no-op (autoplay policy benar-benar dipegang).
+- **E1–E2 penjaga arsitektur** (2): `createAudio/auInit` TIDAK bocor ke `build/ts-bundle.js`; `src/ts/index.ts` tidak mengimpor modul audio.
+
 ## Server `npm test` — 37/40 cek HIJAU melawan PostgreSQL 16 SUNGGUHAN (baru terverifikasi fase 6 subsistem 4)
 
 **Bukan lagi hanya mock**: docker lokal `postgres:16-alpine` (image yang sudah ada di mesin) + `TEST_DATABASE_URL` → seluruh suite server dijalankan di Node v20.18.2 dengan `NODE_OPTIONS=--experimental-require-module` (Node ≥22.12 tidak butuh flag):
@@ -209,7 +222,7 @@ Modul murni `src/ts/tutorial.ts` dibundel esbuild in-memory (pola `migrate.test.
 - auth 17/17, saves 10/10, misc 5/5, **leaderboard (baru) 5/5**: butuh login (401 tanpa token); worth dihitung server dari save terunggah (nilai ≡ kalkulasi independen test, alice rank 1, hanya username+nama+level+worth dibocorkan — TANPA email/userId); save non-VER3/tanpa save tidak diranking (total jujur); 21 pemain seri + outsider → top 20 + `me.rank 24` + tie-break username naik; akun tanpa save → me=null; save rusak (cash string/tanpa nama) dilewati.
 - **client.test.js 3 cek = SKIP jujur di lingkungan ini** (butuh Node ≥22 type-stripping untuk mengimpor `src/ts/backend.ts` langsung) — sudah tercatat di blocker #2; jalur produksi VPS pemilik tetap tidak diklaim teruji.
 
-## test:world:browser — PASS (190 baris check: W1–W110 + W112 + W111 final; fase 4/5/6/7 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:world:browser — PASS (196 baris check: W1–W110 + W112 + W113 + W111 final; fase 4/5/6/7 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -376,7 +389,14 @@ Fase 5 sapu sisa alur panel menambah (semua PASS, dua run berturut-turut 147/147
   - **W112g** upgrade resto NYATA (bar bawah Upgrade → tombol aksi, resto → Lv 5) → langkah upe 7→8.
   - **W112h** toggle Beli otomatis NYATA (tab Inventaris) → langkah TERAKHIR: selesai 9/9 · kartu hilang · **berita penutup TEKS LEGACY di kepala** `Tutorial selesai. Selamat berbisnis, Juragan!` · gems +20.
   - **W112i** klaim offline NYATA atas save PEMAIN step 4 (lastTs 8 menit → 4 jam game; tawaran di boot; jeda dulu supaya tanpa save rollover liar) → langkah afk 4→5 · gems +20 · **TERSIMPAN di disk: `ls.tut.step=5` · tepat 2 tulisan** (urutan legacy `save()` → `tut('afk')` + satu save kemajuan) · laporan offline tampil.
-- Run segar pada `d15d278`: **190/190 PASS DUA run berturut-turut** (W112a–W112i baru; run sebelumnya 181/181 tiga run berturut pada `df04ca5`; 178/178 dua run berturut pada `4eed8de`).
+- **W113a–W113f fase 7 subsistem 2 mesin audio** (paritas node dibuktikan `tests/audio.test.js`; di sini yang diuji WIRING atas WebAudio chromium headless SUNGGUHAN — save pemain aktif hasil W112i = fixture bermute, cocok membuktikan urutan hidup-mesin):
+  - **W113a** boot `mute:true` → **mesin TIDAK pernah dibuat sebelum gesture** (`live=false` · gains null · resumes 0) — autoplay dihormati sejak boot (padanan pointerdown game.js 739).
+  - **W113b** unmute lewat baris popover NYATA (A_ACT.mute 719: toggle → bila membunyikan auInit → auApply) → mesin hidup **DI DALAM handler klik** + gain node WebAudio ASLI `.18×.4/.12×.3/.25×.6` (float32 kuantisasi render-quantum — angka node nyata, bukan klaim) · **`set.mute:false` TERSIMPAN di save, bukan prefs** (#25 selesai) · pill `hidup`.
+  - **W113c** respect autoplay: klik dunia nyata → ctx dibuat dalam gesture → `ctxState=running` (atau suspended + resume dicoba, hasil dilaporkan jujur — tidak dipalsukan).
+  - **W113d** slider volume (vSet 571 + input data-vol 738): popover terbuka → nilai tersinkron dari save (40/30/60) · geser Musik→80 → `vol.mus=0.8` · gain musik `.12×.8` node asli · TERSIMPAN.
+  - **W113e** sfx wiring: klik "Ulangi tutorial" → `tap` +1 + `ok` +1 (toast `"Tutorial dimulai ulang"` teks legacy) · tutreset tetap bekerja (step 5→0, kartu `(1/9)`).
+  - **W113f** bangun warung NYATA atas save pemain → **`sfx('coin')` +1** (urutan kconfirm game.js 716) · toast kemajuan tutorial → ok +1 · tap ×3 (Bangun/pilih/konfirmasi) · warung TERSIMPAN (biz +1, tut 0→1, gems +20).
+- Run segar pada `7d1d548`: **196/196 PASS DUA run berturut-turut** (W113a–W113f baru; run sebelumnya 190/190 dua run berturut pada `d15d278`; 181/181 tiga run berturut pada `df04ca5`).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
