@@ -290,7 +290,40 @@ boot main.ts ── api.restore() ── sesi StoredAuth? ── ya → langsung
 - **Kejujuran offline**: `health()` gagal → banner + tombol tamu tetap hidup; galat jaringan dipisah teksnya; respons non-JSON → galat kontrak `invalid_response` (guard `raw()`); pesan validasi = teks eksak server (kontrak `docs/BACKEND.md` selalu bahasa Indonesia).
 - Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/auth.test.js` F1) → `dist/index.html` byte-identik.
 - **Bukti**: `tests/auth.test.js` 29 cek (mock server per kontrak + blok E2E server-nyata kondisional SKIP jujur tanpa `TEST_DATABASE_URL`) + browser W85–W93 (tamu, banner, galat kontrak tanpa sesi, prefs, overlay jeda/lanjut, nol error).
-- **Menyusul (jujur)**: profil, cloud save versi-atomik + konflik + migrasi tamu (endpoint klien sudah ada) — fase 6 tugas berikutnya.
+- **Menyusul (jujur)**: profil (ganti nama tampilan/ganti sandi UI — endpoint sudah ada di kontrak), leaderboard (endpoint belum ada), migrasi save < VER 3 — fase 6 lanjutan.
+
+## Cloud save v3 (fase 6, subsistem 2)
+
+```
+identitas akun diketahui (restore ATAU gerbang)
+        │
+        ▼
+cloud.afterLogin(user, mode)  ── SEBELUM loadSave ── getSave(slot)
+        │                          │
+        │ cloud KOSONG             │ cloud ADA
+        ▼                          ▼
+tawaran migrasi tamu          meta.v == cloud.version ? → synced (tanpa modal)
+(putSave base 0; tamu          meta beda → modal banding "cloud lebih baru"
+ TETAP disimpan)              lokal akun kosong → banding tamu-vs-cloud / muat langsung
+        │
+        ▼
+loadSave(saveKey)  ← saveKey = key dasar (tamu) / juragan-indonesia-v3:<userId> (akun)
+
+push manual/auto (rollover hari, throttle 30 dtk) → putSave(data, baseVersion=meta.v)
+        │ 200 → meta.v = version, status synced
+        │ 409 + current → modal banding: pakai lokal (putSave base=current.version)
+        │                / pakai cloud (backupAccount dulu → muat) / tanpa aksi (conflict, auto berhenti)
+        │ 409 current=null (slot terhapus) → kirim ulang base 0
+        └ gagal jaringan / non-JSON → status offline/galat, meta TAK berubah (tidak pernah fake-sync)
+```
+
+- **Tiga lapis**: `src/app/cloud.ts` = mesin keputusan murni (disuntik `api: Backend` + helper key `persist.ts` supaya teruji node dengan mock server); `src/ts/backend.ts` = klien HTTP/satu-satunya pemegang sesi; `main.ts` = wiring (afterLogin sebelum loadSave; overlay flush live→disk dulu supaya migrasi membaca progres SUNGGUHAN; `tookOver` memindahkan key aktif).
+- **Versi-atomik tanpa menyentuh save game**: meta versi cloud (`{v, at}` per userId) di key SENDIRI `juragan-indonesia-v3:cloudmeta`, BUKAN di dalam save VER 3 — jalur legacy tetap byte-identik; meta hilang → putSave berikutnya 409 → ditawarkan jujur (aman by design, tidak ada data yang hilang).
+- **Never delete progress**: save lokal yang digantikan cloud disalin dulu ke `…:backup:<userId>`; save tamu TIDAK dihapus setelah migrasi; 409 selalu modal (pakai cloud/pakai lokal/tanpa aksi); kulit latar/Escape = tanpa aksi; konflik yang belum diputus MEMBLOKIR auto-push.
+- **Kejujuran sinkron**: gagal jaringan → `offline`; respons non-JSON → galat kontrak (guard `raw()`); meta versi tidak berubah pada kegagalan → status `synced` mustahil palsu; demo fixture tidak pernah diunggah (guard `validSaveJson` VER 3).
+- Modul TIDAK masuk `ts-bundle.js` legacy (dijaga `tests/cloud.test.js` X3) → `dist/index.html` byte-identik.
+- **Bukti**: `tests/cloud.test.js` 39 cek (mock aturan PUT salinan `server/src/app.js`; jalur server-nyata = `tests/server` + blok G, SKIP jujur tanpa DB) + browser W94–W101 (mock API in-page atas progres tamu nyata: migrasi, push manual/otomatis, cloud-lebih-baru lintas reload, konflik 409→pilih browser, offline jujur).
+- **Menyusul (jujur)**: profil, leaderboard, migrasi save < VER 3 — fase 6 lanjutan.
 
 ## Target arsitektur (spec, fase 5+)
 

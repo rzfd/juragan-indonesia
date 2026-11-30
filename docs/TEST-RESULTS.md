@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 1 — gerbang akun v3 nyata: **test:auth baru 29 cek** A–G di atas mock server per kontrak `docs/BACKEND.md` (E2E server-nyata blok G SKIP jujur tanpa `TEST_DATABASE_URL`); browser 147→**157 cek** W85–W93 gerbang di boot + tamu + galat jujur + gerbang overlay + W53a dikeraskan poll-sampai-2-jam; total rantai `npm test` 212→**241 cek**). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 2 — cloud save versi-atomik nyata: **test:cloud baru 39 cek** P/C/M/R/L/N/U/T/X di atas mock server per kontrak `docs/BACKEND.md` (aturan PUT/409 salinan `server/src/app.js`; E2E server-nyata tetap SKIP jujur tanpa `TEST_DATABASE_URL`); browser 157→**169 cek** W94–W101 mock API in-page atas progres tamu NYATA — migrasi + push manual/otomatis + cloud-lebih-baru lintas reload + konflik 409→pakai browser + offline jujur; total rantai `npm test` 241→**280 cek**). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -8,7 +8,7 @@ Pembaruan terakhir: 2026-11-30 (Fase 6 subsistem 1 — gerbang akun v3 nyata: **
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + **`test:auth`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + **`test:cloud`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -140,7 +140,22 @@ Bundel esbuild in-memory SATU salinan (`src/app/auth.ts` + `src/ts/backend.ts` t
 - **F1 penjaga arsitektur**: gerbang/backend TIDAK bocor ke ts-bundle legacy (`src/ts/index.ts`).
 - **G E2E server NYATA — SKIP jujur run ini**: `TEST_DATABASE_URL` tidak diatur → jalur server sungguhan (Fastify + PostgreSQL, outbox mailer memori, port-mati) **tidak diklaim teruji**; blok aktif otomatis bila DB tersedia + Node ≥22 (lihat blocker IMPLEMENTATION-STATUS #2).
 
-## test:world:browser — PASS (157 baris check: W1–W93; fase 4/5/6 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:cloud — PASS (baru, fase 6 subsistem 2: 39 cek, masuk rantai `npm test`)
+
+Bundel esbuild in-memory SATU salinan (`src/app/cloud.ts` + `src/ts/backend.ts` + `src/app/persist.ts` terdedupe) dijalankan di realm VM jsdom melawan **mock server yang mengimplementasikan kontrak `docs/BACKEND.md` §Aturan save — aturan PUT disalin dari `server/src/app.js`** (baseVersion sama → v+1; beda → 409 + `current`; slot kosong base≠0 → 409 `current:null`; slot kosong base 0 → INSERT v1). Run pada `13f0229`:
+
+- **P1–P2 helper key persist**: `readRawSave`/`writeRawSave`/`validSaveJson` roundtrip (VER 3 ok · v2 asing null · rusak null); `makePersister(origin, keyOf)` menulis key aktif + `loadSave(key)` membacanya.
+- **C1–C3 kontrak klien TANPA engine**: `getSave` slot kosong → null (404 kontrak); `putSave` buat-baru base 0 → `{ok, version:1}` + data server = data klien; `putSave` base basi → **409 sebagai NILAI** `{ok:false, conflict:true, current.version=1}` (bukan exception).
+- **M1–M3 migrasi tamu (cloud kosong)**: tawaran judul + ringkasan asli (Hari 62 · Lv 31 · kas Rp) + tombol Pindahkan/Nanti; migrasi sukses → `putSave(guest, 0)` v1 · key akun = save tamu BYTE-identik · **save tamu TIDAK dihapus** · meta v1 · status synced · tookOver; ditolak → NOL putSave · status `none` jujur.
+- **R1–R5 balapan**: cloud TERISI + tamu ada + key akun kosong → modal "Pilih simpanan akun" (dua ringkasan, bukan menimpa diam-diam); pilih tamu → `putSave(base=2)` v3 (menimpa cloud = pilihan eksplisit); pilih cloud → key akun = data cloud tanpa putSave; **409 TEPAT saat migrasi base 0** (mock menanam save saat PUT datang) → modal "Simpanan cloud berubah" → pilih lokal → `putSave(base=7)` v8.
+- **L1 perangkat baru**: cloud ada + tanpa lokal/tamu → muat LANGSUNG tanpa modal · key akun = cloud v3 · status synced(load).
+- **N1–N5 boot**: meta v1 < cloud v3 → modal "Ada simpanan cloud yang lebih baru" (padanan v2.js 237); pilih browser → `putSave(base=3)` v4 · key akun tak berubah; pilih cloud → **key cadangan = lokal lama** + meta v3 + TANPA reload di boot; kulit latar = tanpa aksi → status `conflict` v3 menunggu pemain · nol tulisan; meta v3 == cloud v3 → TANPA modal · status synced.
+- **U1–U14 push/pull manual**: push manual v2 + meta v2; tamu → `off` jujur nol `/api/saves`; demo fixture → galat jujur "Belum ada progres" nol putSave; push basi (meta 1 vs cloud 3) → 409 modal → pakai lokal v4 / pakai cloud key cadangan + reload; **server mati → `offline` meta TAK berubah (anti fake-sync)**; respons non-JSON → galat kontrak "bukan JSON yang sah"; pull server mati/kosong → jujur tanpa reload; pull tanpa lokal → muat langsung + reload (perintah eksplisit); pull dengan lokal → modal banding dulu → pilih cloud key cadangan + reload / pilih lokal `putSave(base=2)` v3 tanpa reload.
+- **T1–T3 throttle + konflik menghentikan auto**: `AUTO_PUSH_MS` 30000 — t+10 dtk skip · t+31 dtk jalan (base v2); 409 tanpa aksi → status `conflict` v=5 → push AUTO berikutnya DILARANG (nol putSave tambahan, menunggu pemain).
+- **X1–X3**: 409 `current=null` (slot terhapus di luar sesi) → kirim ulang base 0 → v1 sukses (tak ada yang bisa tertimpa); `cloudStatusText` seluruh status (none/synced/conflict-bad/offline-bad/off/remote/syncing); **penjaga arsitektur**: mesin cloud TIDAK bocor ke ts-bundle legacy (`src/ts/index.ts`) — save game VER 3 tak tersentuh.
+- **Jalur server-nyata** = `tests/server/saves.test.js` (PostgreSQL) — tetap SKIP jujur tanpa `TEST_DATABASE_URL` (blocker #2); mock ini KONTRAK, bukan klaim server hidup.
+
+## test:world:browser — PASS (169 baris check: W1–W101; fase 4/5/6 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -273,6 +288,16 @@ Fase 5 sapu sisa alur panel menambah (semua PASS, dua run berturut-turut 147/147
   - **W91** gerbang overlay di atas dunya hidup: "Lanjut sebagai tamu" + popover tertutup + dunia DIJEDA otomatis.
   - **W92** Escape menutup: dunia LANJUT (jeda sebelumnya dipulihkan) + tetap tamu + HUD hidup.
   - **W93** nol error halaman/konsol sepanjang suite (termasuk gerbang akun).
+- **W94–W101 fase 6 subsistem 2 cloud save** (mock API in-page `addInitScript` per kontrak `docs/BACKEND.md`, aturan PUT salinan `server/src/app.js`, di-seed lintas reload — atas progres tamu NYATA hasil suite; blok W85–W87 tetap jujur TANPA API):
+  - **W94a/b** mock API hidup: health terjawab → tanpa banner offline; daftar+login akun baru + save tamu nyata + cloud kosong → tawaran MIGRASI (Hari 62 asli + username).
+  - **W95a/b** migrasi sukses: `putSave` base 0 → v1 · key akun = progres tamu · **key tamu TIDAK dihapus** · meta v1 · hook `__W3.cloud()` synced v1; popover: identitas + baris sinkron "tersinkron · versi 1" + pill Tersinkron + tombol Simpan/Muat hidup.
+  - **W96** Simpan ke cloud NYATA: `putSave(base=1)` → v2 · meta v2 · status "versi 2".
+  - **W97** push OTOMATIS rollover (dunia 4x): PUT tambahan tanpa klik · versi cloud naik ≥3 (poll-until).
+  - **W98a/b** reload dengan sesi dipulihkan + cloud v7 > meta → modal "Ada simpanan cloud yang lebih baru" (Hari 500) → pakai cloud → dunia boot Hari 500 · **key cadangan = lokal lama (never delete progress)** · meta v7.
+  - **W99a/b** push basi (meta 7 vs cloud 9) → 409 → modal "Simpanan cloud berubah" — bukan penimpaan diam-diam → pilih browser → `putSave(base=9)` v10 · data cloud = lokal · meta v10.
+  - **W100** server mati → pill Offline + "server tak terjangkau" · **meta tetap v10 (anti fake-sync)**.
+  - **W101** nol error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik).
+- Run segar pada `13f0229`: **169/169 PASS tiga run berturut-turut** (run ke-2 dihitung eksak 169 baris PASS).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)
