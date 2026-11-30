@@ -4,7 +4,7 @@ Audit fase 0. Urutkan berdasar dampak. Setiap item dicatat jujur; tidak ada yang
 
 ## Blocker (dari luar repo)
 
-1. **`docs/design/references/master-gameplay.png` tidak ada.** Spec menandainya sebagai referensi visual yang disetujui untuk perbandingan QA. Aset terdekat yang ada: `assets/raw/pack/references/master_visual_02.png` (atlas visual master 2,7 MB, bukan tangkapan gameplay) dan `assets/raw/individual_hd/`. Tanpa referensi, acceptance visual (fase 9) memakai spesifikasi teks palet + `docs/design/LIVING-WORLD-3.0.md`. Lanjut bekerja sesuai spec ("if missing, document and continue").
+1. ~~**`docs/design/references/master-gameplay.png` tidak ada.**~~ **SELESAI 2026-11-30:** pemilik repo menambahkan referensi resmi `docs/design/references/master-gameplay.png` (1536×864). Pakai sebagai acuan susunan layar bermain dan QA visual fase 9; aturan pemakaian (termasuk fitur di gambar yang TIDAK boleh dipalsukan) ada di `docs/design/references/README.md`. `master_visual_02.png` tetap hanya sheet aset.
 2. **Kredensial Supabase tidak tersedia** → alur login/register/verifikasi email/reset tidak bisa diuji online. Game jujur menolaknya ("Administrator perlu mengatur Supabase Auth") dan tamu tetap bisa main. Lihat `docs/AUTH-SETUP.md`. Tidak pernah memalsukan auth sukses.
 3. **Artifact DB claude.ai tidak ada di lokal** → cloud save & leaderboard pemain hanya bisa diverifikasi di lingkungan publish. Jalur lokal (localStorage + rival NPC) teruji.
 
