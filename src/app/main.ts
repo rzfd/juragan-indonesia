@@ -92,6 +92,7 @@ import {
   renameCompany, rushResearch, startResearch, takeLoan, trainStaff, type CompanyResult,
 } from '../ts/company';
 import { offlinePending } from '../ts/offline';
+import { TUT, tutCard, tutEvent, tutReset, tutSkip, type TutAdvance } from '../ts/tutorial';
 import { createOffline, type OfflineUI } from './offline';
 import { browserAuthStorage, createBackend, BackendError, type BackendUser } from '../ts/backend';
 import { createGate } from './auth';
@@ -327,6 +328,14 @@ async function main(): Promise<void> {
   /* ---------- aksi bangunan (fase 5 subsistem 2) ---------- */
 
   /**
+   * Toast kemajuan tutorial (teks EKSAK v2.js 31: 'Tutorial x/y selesai,
+   * +20 permata') — lapisan aplikasi atas laporan modul murni.
+   */
+  function tutToast(adv: TutAdvance | null): void {
+    if (adv) shell.toast('Tutorial ' + adv.step + '/' + adv.total + ' selesai, +20 permata', 'good');
+  }
+
+  /**
    * Dispatcher aksi panel bangunan → modul murni src/ts/manage.ts (salinan
    * EKSA upbiz/upasset/promo/pause/recipe/target/autobuy/buyporsi legacy).
    * SUKES: save mengikuti kebijakan fase 5 (hanya save pemain; demo fixture
@@ -335,6 +344,16 @@ async function main(): Promise<void> {
    * kembalikan pesan untuk panel, tanpa save.
    */
   function bizAction(action: string, id: string, arg?: string): { ok: boolean; msg: string } {
+    // Tutorial kontekstual (fase 7) — panggilan salinan PER TEMPAT legacy:
+    // target/buyporsi → tut('stock') SEBELUM guard bayar (game.js 672/674 —
+    // quirk legacy: kemajuan langkah tetap tercatat walau pembayaran gagal,
+    // disalin apa adanya); massign → tut('worker') PRE (game.js 669);
+    // price → listener input #price game.js 738 PRE.
+    let preAdv: TutAdvance | null = null;
+    if (action === 'target' || action === 'buyporsi') preAdv = tutEvent(state, 'stock');
+    else if (action === 'massign') preAdv = tutEvent(state, 'worker');
+    else if (action === 'price') preAdv = tutEvent(state, 'price');
+    if (preAdv) tutToast(preAdv);
     let r: ManageResult;
     switch (action) {
       case 'upgrade': r = upgradeBiz(state, id); break;
@@ -355,9 +374,17 @@ async function main(): Promise<void> {
       default: return { ok: false, msg: 'Aksi tidak dikenal.' };
     }
     if (r.ok) {
+      // Perluasan spec fase 7: langkah 'upe'/'auto' maju SETELAH sukses.
+      if (action === 'upgrade' || action === 'upasset') tutToast(tutEvent(state, 'upe'));
+      if (action === 'autobuy') tutToast(tutEvent(state, 'auto'));
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
       if (origin === 'fixture' && !wrote) console.info('Aksi tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
       if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    } else if (preAdv) {
+      // PRE kemajuan tercatat walau aksi gagal (urutan legacy 672/674/738) —
+      // simpan kemajuan itu (kebijakan persist fase 5; tanpa ini +20 permata
+      // hilang saat reload — mutasi tetap identik dengan legacy).
+      persister.save(state);
     }
     return { ok: r.ok, msg: r.msg };
   }
@@ -411,6 +438,9 @@ async function main(): Promise<void> {
       default: return { ok: false, msg: 'Aksi tidak dikenal.' };
     }
     if (r.ok) {
+      // Tutorial kontekstual (fase 7): hire legacy memanggil tut('worker')
+      // SETELAH sukses (game.js 687) — KNOWN-ISSUES #39 selesai.
+      if (action === 'hire') tutToast(tutEvent(state, 'worker'));
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
       if (origin === 'fixture' && !wrote) console.info('Aksi perusahaan tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
       if (pixiApp) updateHud(pixiApp.ticker.FPS);
@@ -702,6 +732,22 @@ async function main(): Promise<void> {
     onCloudPush() { void cloudPush(); },
     onCloudPull() { void cloudPull(); },
     onProfile(kind) { shell.openGear(false); profile.open(kind); },
+    // Tutorial fase 7 — tutskip game.js 717 (kartu sembunyi, kemajuan
+    // TIDAK direset) & tutreset game.js 718 (replayable dari langkah 1,
+    // toast teks EKSAK legacy). Legacy tidak menyimpan di kedua aksi —
+    // v3 menyimpan mengikuti kebijakan persist fase 5 (kelas penyimpangan
+    // #42: slider harga) supaya pilihan pemain bertahan lintas reload.
+    onTutSkip() {
+      tutSkip(state);
+      persister.save(state);
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    },
+    onTutReset() {
+      tutReset(state);
+      persister.save(state);
+      shell.toast('Tutorial dimulai ulang', 'good');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    },
   });
   shellRef = shell;                                 // fase 6: onStatus cloud kini bisa mengecat
   shell.setAudio(muted);
@@ -729,7 +775,14 @@ async function main(): Promise<void> {
     if (pixiApp) updateHud(pixiApp.ticker.FPS);
   }
 
-  const offlineUI = createOffline({ state, persister, onSync: syncAfterOffline });
+  const offlineUI = createOffline({
+    state, persister, onSync: syncAfterOffline,
+    // Tutorial fase 7: toast kemajuan langkah 'afk' + HUD/kartu segar.
+    onTutAdvance: adv => {
+      tutToast(adv);
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+    },
+  });
   offline = offlineUI;
   document.body.append(offlineUI.root);
   // Tawaran waktu pergi saat boot (padanan offerOffline() game.js 782,
@@ -811,6 +864,7 @@ async function main(): Promise<void> {
       fps: Math.round(fps) + ' fps',
       badge: alerts.length,
       name: state.name,
+      tut: tutCard(state),              // fase 7 — kartu tutorial mengikuti state
     });
     if (sys) panel.updateLive(sys);
     // laba hari berjalan di kepala ringkasan (kolaps maupun terbuka) —
@@ -863,6 +917,12 @@ async function main(): Promise<void> {
     const placed = (b: Biz, sp: SceneSprite): void => {
       minimap.addOwned(sp);
       countEl.textContent = `${scene.entities.length} / ${scene.sprites.length - scene.entities.length}`;
+      // Tutorial kontekstual (kconfirm game.js 716, urutan EKSAK: news →
+      // tut('build') → tut('expand') bila bisnis PERTAMA di kota itu →
+      // save): `first` legacy dihitung SEBELUM addBiz — bentuk setara
+      // setelah addBiz = jumlah bisnis di kota itu === 1.
+      tutToast(tutEvent(state, 'build'));
+      if (state.biz.filter(x => x.city === b.city).length === 1) tutToast(tutEvent(state, 'expand'));
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
       if (origin === 'fixture' && !wrote) console.info('Build tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
       select(sp);                              // ring seleksi + panel bangunan baru
@@ -937,6 +997,22 @@ async function main(): Promise<void> {
     cam.viewport.on('moved', updateCam);
     updateCam();
 
+    // Tutorial langkah 'camera' (perluasan spec fase 7): kemajuan HANYA
+    // atas INPUT pengguna (MovedEvent.type drag/wheel/pinch), bukan
+    // gerakan programatik (animate/snap/clamp dari minimap, fokus panel,
+    // kamera reset) — 'moved' terpicu tiap frame saat menyeret, jadi
+    // guard urutan tutEvent membuat ini murah (no-op kecuali langkah
+    // aktif memang 'camera').
+    cam.viewport.on('moved', (e: { type: string }) => {
+      if (e.type !== 'drag' && e.type !== 'wheel' && e.type !== 'pinch') return;
+      const adv = tutEvent(state, 'camera');
+      if (adv) {
+        tutToast(adv);
+        persister.save(state);              // kemajuan langkah tersimpan walau tanpa aksi lain
+        if (pixiApp) updateHud(pixiApp.ticker.FPS);
+      }
+    });
+
     window.addEventListener('resize', () => {
       cam.resize($('stage').clientWidth, $('stage').clientHeight);
       updateCam();
@@ -1006,6 +1082,16 @@ async function main(): Promise<void> {
       migrate: () => ({
         fields: migrated,
         backup: migrated ? readRawSave(migrateBackupKey(saveKey)) : null,
+      }),
+      /** Hook uji fase 7 — state tutorial: langkah aktif, skip, total
+       *  langkah (6 legacy + 3 perluasan spec), permata, label kartu
+       *  (null bila kartu tersembunyi). */
+      tut: () => ({
+        step: state.tut ? state.tut.step : null,
+        skip: !!(state.tut && state.tut.skip),
+        total: TUT.length,
+        gems: state.gems,
+        card: tutCard(state) ? tutCard(state)!.label : null,
       }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,

@@ -18,6 +18,7 @@
 import type { SaveState } from '../ts/types';
 import type { Shipment } from '../ts/economy';
 import { OFF_CAP, offlinePending, runOffline, type OfflineReport } from '../ts/offline';
+import { tutEvent, type TutAdvance } from '../ts/tutorial';
 import { fmt, rp } from '../ts/hud';
 
 export interface OfflineDeps {
@@ -26,6 +27,9 @@ export interface OfflineDeps {
   persister: { save(state: SaveState): boolean };
   /** Sinkronkan jam dunia/HUD/ringkasan setelah klaim (dipasang main.ts). */
   onSync(): void;
+  /** Kemajuan tutorial langkah 'afk' (fase 7): toast + HUD segar di
+   *  main.ts — lapisan tampilan tidak hidup di modul ini. */
+  onTutAdvance?(adv: TutAdvance): void;
 }
 
 export interface OfflineUI {
@@ -113,6 +117,15 @@ export function createOffline(d: OfflineDeps): OfflineUI {
     }
     report = r;
     d.persister.save(state);               // SATU save (padanan save() claimOffline)
+    // Tutorial langkah 'afk' — urutan EKSAK legacy (v2.js 231: save() LALU
+    // tut('afk'), kemajuan SETELAH save). v3 menyimpan sekali lagi bila
+    // langkah benar-benar maju (kebijakan persist fase 5 — tanpa ini
+    // +20 permata hilang saat reload; urutan mutasi tetap identik).
+    const adv = tutEvent(state, 'afk');
+    if (adv) {
+      d.persister.save(state);
+      d.onTutAdvance?.(adv);
+    }
     d.onSync();                            // jam dunia/HUD mengikuti state hasil sim
     showReport(r);
   }

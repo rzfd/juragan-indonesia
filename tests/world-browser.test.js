@@ -54,6 +54,13 @@
 // ensureTiles v2.js 55) di boot; cadangan byte-asli ke key
 // `…:backup:migrate` (never delete progress); save versi asing v:2
 // ditolak jujur TANPA ditimpa (paritas start() legacy).
+// FASE 7 SUBSISTEM 1 (W112): TUTORIAL KONTEKSTUAL SKIPPABLE-REPLAYABLE
+// — src/ts/tutorial.ts (TUT/tut/tutCard v2.js 30-32 + tutskip/tutreset
+// game.js 717-718; +20 permata/langkah; 3 langkah perluasan spec
+// camera/upe/auto DI EKOR urutan supaya tut.step save lama tetap
+// bermakna); kartu mengapung dengan klik-tembus; panggilan kontekstual
+// di aksi nyata: bangun (kconfirm), slider harga (input #price),
+// upgrade, beli otomatis, drag kamera, klaim offline (claimOffline).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -3134,9 +3141,253 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         && v2.hook.fields === null && v2.writes === 0,
         'day=' + v2.clock.day + ' · raw=' + (v2.raw || '').slice(0, 30));
     }
+
+    /* ---------- fase 7 subsistem 1 — TUTORIAL KONTEKSTUAL (W112) ----------
+     * Mesin murni src/ts/tutorial.ts (salinan EKSAK TUT/tut/tutCard
+     * v2.js 30-32 + tutskip/tutreset game.js 717-718; 3 langkah perluasan
+     * spec — camera/upe/auto — DI EKOR urutan supaya nilai tut.step save
+     * lama tetap bermakna). Kartu mengapung atas dunia (klik TEMBUS —
+     * pointer-events none kecuali tombol Lewati); panggilan kontekstual
+     * dijalankan aksi v3 persis tempat legacy memanggilnya (KNOWN-ISSUES
+     * #39 selesai): build/expand kconfirm, stock target/buyporsi, worker
+     * massign/hire, price slider, afk klaim offline. */
+    await page.click('#bbar [data-speed="0"]');      // bekukan ekonomi → deterministik
+    await page.waitForTimeout(300);
+    {
+      const card0 = await page.evaluate(() => {
+        const el = document.getElementById('tutcard');
+        const btn = document.getElementById('tutskip');
+        return {
+          hook: window.__W3.tut(),
+          hidden: el ? el.hidden : null,
+          label: el ? (el.querySelector('b') || {}).textContent : null,
+          title: el ? (el.querySelector('.small') || {}).textContent : null,
+          pe: el ? getComputedStyle(el).pointerEvents : null,
+          btnPe: btn ? getComputedStyle(btn).pointerEvents : null,
+          btnText: btn ? btn.textContent : null,
+        };
+      });
+      check('W112a kartu tutorial boot (fixture step 1): "Tutorial (2/9) · Atur stok restoran" · tombol Lewati · klik dunia TEMBUS (kartu pointer-events none, tombol auto)',
+        card0.hook.step === 1 && card0.hook.skip === false && card0.hook.total === 9
+        && card0.hidden === false && card0.label === 'Tutorial (2/9)'
+        && card0.title === 'Atur stok restoran' && card0.btnText === 'Lewati'
+        && card0.pe === 'none' && card0.btnPe === 'auto');
+    }
+
+    // W112b — langkah 'build' maju lewat AKSI BANGUN NYATA (kconfirm
+    // game.js 716: tut setelah sukses) + toast kemajuan teks legacy.
+    {
+      const step0 = JSON.stringify({ ...JSON.parse(FIXTURE_JSON), tut: { step: 0 } });
+      await page.evaluate(j => window.__W3.debug.loadState(j), step0);
+      await page.click('#bbar [data-bb="build"]');
+      await page.waitForTimeout(250);
+      await page.click('#ctxbody [data-build="warung"]');
+      const t00b = await page.evaluate(() => {
+        const r = document.querySelector('#stage canvas').getBoundingClientRect();
+        const p = window.__W3.toScreen(450, 150); // tengah petak (0,0)
+        return { x: r.left + p.x, y: r.top + p.y };
+      });
+      await page.mouse.move(t00b.x, t00b.y);
+      await page.waitForTimeout(150);
+      await page.mouse.click(t00b.x, t00b.y);
+      await page.waitForTimeout(250);
+      const gemsBefore = await page.evaluate(() => window.__W3.tut().gems);
+      await page.click('#buildconfirm');
+      await page.waitForTimeout(350);
+      const built = await page.evaluate(() => ({
+        hook: window.__W3.tut(),
+        toast: (document.querySelector('#toasts .toast .tt span') || {}).textContent || '',
+        card: (document.getElementById('tutcard').querySelector('b') || {}).textContent,
+      }));
+      check('W112b BANGUN NYATA (warung di (0,0)) → langkah build maju 0→1 · gems +' + (built.hook.gems - gemsBefore) + ' · toast TEKS LEGACY "Tutorial 1/9 selesai, +20 permata" · kartu lanjut ke langkah stock',
+        built.hook.step === 1 && built.hook.gems - gemsBefore === 20
+        && built.toast === 'Tutorial 1/9 selesai, +20 permata'
+        && built.card === 'Tutorial (2/9)',
+        'toast="' + built.toast + '"');
+    }
+
+    // W112c — Lewati (tutskip game.js 717): kartu hilang, kemajuan TIDAK
+    // direset; gerakan kamera programatik tidak memajukan apa pun.
+    await page.click('#tutskip');
+    await page.waitForTimeout(250);
+    {
+      const skipped = await page.evaluate(() => ({
+        hook: window.__W3.tut(),
+        hidden: document.getElementById('tutcard').hidden,
+      }));
+      check('W112c Lewati → skip=true, kartu hilang, step tetap 1 (kemajuan tak direset)',
+        skipped.hook.skip === true && skipped.hook.step === 1 && skipped.hidden === true);
+    }
+
+    // W112d — Ulangi tutorial dari popover pengaturan (tutreset game.js
+    // 718 — replayable): step 0, skip hilang, kartu muncul lagi + toast.
+    await page.click('#gear');
+    await page.waitForTimeout(200);
+    await page.click('#g-tutreset');
+    await page.waitForTimeout(250);
+    {
+      const reset = await page.evaluate(() => ({
+        hook: window.__W3.tut(),
+        card: (document.getElementById('tutcard').querySelector('b') || {}).textContent,
+        toast: (document.querySelector('#toasts .toast .tt span') || {}).textContent || '',
+        row: !!document.querySelector('#g-tutreset'),
+      }));
+      check('W112d Ulangi tutorial (popover pengaturan) → replayable: step 0 · skip hilang · kartu "Tutorial (1/9)" · toast TEKS LEGACY "Tutorial dimulai ulang"',
+        reset.hook.step === 0 && reset.hook.skip === false && reset.row
+        && reset.card === 'Tutorial (1/9)' && reset.toast === 'Tutorial dimulai ulang');
+      await page.keyboard.press('Escape');
+    }
+
+    // W112e — langkah 'price' (input #price game.js 738 PRE) lewat slider
+    // harga NYATA (pola W71): langkah 3→4, gems +20, tanpa biaya.
+    {
+      const step3 = JSON.stringify({ ...JSON.parse(FIXTURE_JSON), tut: { step: 3 } });
+      await page.evaluate(j => window.__W3.debug.loadState(j), step3);
+      await page.click('#reset');
+      await page.waitForTimeout(400);
+      const ptResto3 = await page.evaluate(() => {
+        const r = document.querySelector('#stage canvas').getBoundingClientRect();
+        const p = window.__W3.toScreen(400, 325); // petak resto x1 (padanan W38/W71)
+        return { x: r.left + p.x, y: r.top + p.y };
+      });
+      await page.mouse.click(ptResto3.x, ptResto3.y);
+      await page.waitForTimeout(300);
+      await page.click('#ctx [data-tab="harga"]');
+      await page.waitForTimeout(250);
+      const gems3 = await page.evaluate(() => window.__W3.tut().gems);
+      await page.evaluate(() => {
+        const s = document.getElementById('pslider');
+        s.value = '125';
+        s.dispatchEvent(new Event('input'));
+      });
+      await page.waitForTimeout(300);
+      const priced = await page.evaluate(() => window.__W3.tut());
+      check('W112e slider harga NYATA (event input) → langkah price maju 3→4 · gems +' + (priced.gems - gems3),
+        priced.step === 4 && priced.gems - gems3 === 20 && priced.card === 'Tutorial (5/9)',
+        'card=' + priced.card);
+    }
+
+    // W112f — langkah 'camera' (perluasan spec): hanya INPUT pengguna
+    // yang maju — kamera reset programatik (animate) TIDAK; seret peta
+    // NYATA (drag) maju 6→7.
+    {
+      const step6 = JSON.stringify({ ...JSON.parse(FIXTURE_JSON), tut: { step: 6 } });
+      await page.evaluate(j => window.__W3.debug.loadState(j), step6);
+      await page.click('#reset');                 // programatik: animate, bukan input
+      await page.waitForTimeout(450);
+      const afterReset = await page.evaluate(() => window.__W3.tut());
+      // CATATAN Playwright: mouse.down() TANPA argumen posisi — koordinat
+      // harus diposkan lewat mouse.move() DULU (down(x,y) diabaikan diam,
+      // tekan mendarat di posisi basi; dibuktikan diagnostik: event di
+      // (0,0) atas halaman kosong). Pola drag: move → down → move → up.
+      await page.mouse.move(640, 400);
+      await page.mouse.down();
+      await page.mouse.move(560, 420, { steps: 6 });
+      await page.mouse.up();
+      await page.waitForTimeout(350);
+      const dragged = await page.evaluate(() => window.__W3.tut());
+      check('W112f kamera: reset programatik TIDAK memajukan (' + afterReset.step + ') · seret peta NYATA → langkah camera maju 6→7',
+        afterReset.step === 6 && dragged.step === 7 && dragged.card === 'Tutorial (8/9)',
+        'step ' + afterReset.step + '→' + dragged.step);
+    }
+
+    // W112g — langkah 'upe' (perluasan spec): upgrade bisnis NYATA
+    // (upbiz via tombol bar bawah, pola W38) maju 7→8.
+    {
+      const step7 = JSON.stringify({ ...JSON.parse(FIXTURE_JSON), tut: { step: 7 } });
+      await page.evaluate(j => window.__W3.debug.loadState(j), step7);
+      await page.click('#reset');
+      await page.waitForTimeout(400);
+      const ptResto7 = await page.evaluate(() => {
+        const r = document.querySelector('#stage canvas').getBoundingClientRect();
+        const p = window.__W3.toScreen(400, 325);
+        return { x: r.left + p.x, y: r.top + p.y };
+      });
+      await page.mouse.click(ptResto7.x, ptResto7.y);
+      await page.waitForTimeout(300);
+      await page.click('#bbar [data-bb="upgrade"]');
+      await page.waitForTimeout(250);
+      await page.click('[data-act="upgrade"]');
+      await page.waitForTimeout(350);
+      const upped = await page.evaluate(() => window.__W3.tut());
+      check('W112g UPGRADE NYATA (resto → Lv 5) → langkah upe maju 7→8',
+        upped.step === 8 && upped.card === 'Tutorial (9/9)',
+        'card=' + upped.card);
+    }
+
+    // W112h — langkah 'auto' (perluasan spec) = TERAKHIR: toggle Beli
+    // otomatis NYATA (pola W39) → selesai: kartu hilang + berita penutup
+    // TEKS LEGACY di kepala + gems +20.
+    {
+      const step8 = JSON.stringify({ ...JSON.parse(FIXTURE_JSON), tut: { step: 8 } });
+      await page.evaluate(j => window.__W3.debug.loadState(j), step8);
+      const ptResto8 = await page.evaluate(() => {
+        const r = document.querySelector('#stage canvas').getBoundingClientRect();
+        const p = window.__W3.toScreen(400, 325);
+        return { x: r.left + p.x, y: r.top + p.y };
+      });
+      await page.mouse.click(ptResto8.x, ptResto8.y);
+      await page.waitForTimeout(300);
+      await page.click('[data-tab="inventaris"]');
+      await page.waitForTimeout(250);
+      const gems8 = await page.evaluate(() => window.__W3.tut().gems);
+      await page.click('[data-act="autobuy"]');
+      await page.waitForTimeout(350);
+      const done = await page.evaluate(() => ({
+        hook: window.__W3.tut(),
+        hidden: document.getElementById('tutcard').hidden,
+        news0: window.__W3.snap().news0,
+      }));
+      check('W112h beli otomatis NYATA → langkah TERAKHIR: selesai (9/9) · kartu hilang · berita penutup TEKS LEGACY di kepala · gems +' + (done.hook.gems - gems8),
+        done.hook.step === 9 && done.hook.card === null && done.hidden === true
+        && done.news0 === 'Tutorial selesai. Selamat berbisnis, Juragan!'
+        && done.hook.gems - gems8 === 20,
+        'news0="' + done.news0 + '"');
+    }
+
+    // W112i — langkah 'afk' lewat KLAIM OFFLINE NYATA atas save PEMAIN
+    // (claimOffline v2.js 231: save() LALU tut('afk')): tulis save step 4
+    // + lastTs tua → reload → tawaran muncul DI BOOT (overlay menutup
+    // bar bawah — klik posisional Playwright TIDAK BISA menembusnya) →
+    // pola W65: SATU evaluate, el.click() sintetis menembus overlay:
+    // jeda dulu (jam beku → tanpa save rollover liar; fixture jam 8 →
+    // tengah malam ~16 dtk lagi, jendela sub-detik deterministik penuh)
+    // → tangkap writes/gems → klaim (sinkron: save → tut('afk') → save
+    // kemajuan = tepat 2 tulisan).
+    {
+      const player = JSON.stringify({
+        ...JSON.parse(FIXTURE_JSON),
+        tut: { step: 4 },
+        lastTs: Date.now() - 8 * 60 * 1000,   // 8 menit nyata → 4 jam game
+      });
+      await page.evaluate(raw => localStorage.setItem('juragan-indonesia-v3', raw), player);
+      await rebootWorld();
+      await page.waitForSelector('[data-off="claim"]', { timeout: 15000 });
+      const bootCard = await page.evaluate(() => window.__W3.tut());
+      const claimed = await page.evaluate(() => {
+        document.querySelector('#bbar [data-speed="0"]').click();  // jeda — el.click() menembus overlay
+        const before = { writes: window.__W3.save().writes, gems: window.__W3.tut().gems };
+        document.querySelector('[data-off="claim"]').click();
+        return {
+          before,
+          hook: window.__W3.tut(),
+          card: (document.getElementById('tutcard').querySelector('b') || {}).textContent,
+          ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+          writes: window.__W3.save().writes,
+          report: !!document.querySelector('#offov .dlg'),
+        };
+      });
+      check('W112i KLAIM OFFLINE NYATA (save pemain step 4, tawaran ' + bootCard.card + ') → langkah afk maju 4→5 · gems +' + (claimed.hook.gems - claimed.before.gems) + ' · TERSIMPAN di disk (urutan legacy: save → tut → save kemajuan = 2 tulisan)',
+        bootCard.step === 4 && bootCard.card === 'Tutorial (5/9)'
+        && claimed.hook.step === 5 && claimed.hook.gems - claimed.before.gems === 20
+        && claimed.card === 'Tutorial (6/9)'
+        && claimed.ls.tut.step === 5 && claimed.ls.gems === claimed.before.gems + 20
+        && claimed.writes - claimed.before.writes === 2 && claimed.report,
+        'ls.tut.step=' + claimed.ls.tut.step + ' · writes +' + (claimed.writes - claimed.before.writes));
+    }
   }
 
-  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA fase 6 subsistem 2–penutup)',
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL fase 6–7)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

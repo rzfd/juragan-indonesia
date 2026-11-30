@@ -10,6 +10,7 @@ import type { SaveState } from '../../ts/types';
 import type { SectionId } from './panels';
 import type { HudAlert } from '../../ts/hud';
 import { claimableOf } from '../../ts/missions';
+import { tutCard, type TutCardView } from '../../ts/tutorial';
 
 /** Ikon stroke (salinan pilihan IC game.js baris 318). */
 const IC: Record<string, string> = {
@@ -73,6 +74,11 @@ export interface ShellDeps {
   /** Fase 6 subsistem 3 — profil & pengaturan akun: nama perusahaan
    *  (rename legacy), nama tampilan akun, ganti kata sandi. */
   onProfile?(kind: 'corp' | 'dname' | 'pass'): void;
+  /** Fase 7 subsistem 1 — tombol "Lewati" kartu tutorial (tutskip game.js 717). */
+  onTutSkip?(): void;
+  /** Fase 7 subsistem 1 — baris "Ulangi tutorial" popover pengaturan
+   *  (tutreset game.js 718 — replayable dari langkah pertama). */
+  onTutReset?(): void;
 }
 
 export interface ShellInfo {
@@ -82,6 +88,8 @@ export interface ShellInfo {
   fps: string; badge: number;
   /** Nama perusahaan (rename fase 6 — HUD mengikuti state.name). */
   name: string;
+  /** Kartu tutorial fase 7 (tutCard murni src/ts/tutorial.ts; null = sembunyi). */
+  tut: TutCardView | null;
 }
 
 export interface Shell {
@@ -99,6 +107,12 @@ export interface Shell {
   setNotes(alerts: HudAlert[], news: { d: number; h: number; t: string; k?: string }[]): void;
   openNotes(v: boolean): void;
   openGear(v: boolean): void;
+  /** Fase 7 — kartu tutorial (padanan tutCard v2.js 32); null = sembunyi.
+   *  Dilukis ulang HANYA saat label berubah (event-driven, bukan per frame). */
+  setTutorial(v: TutCardView | null): void;
+  /** Fase 7 — host toast (padanan toast() v2.js 22: maks 3 tumpuk,
+   *  auto-hilang 4,2 dtk, tombol ✕; sfx menyusul bersama audio fase 7). */
+  toast(msg: string, kind?: 'good' | 'bad' | 'or'): void;
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
@@ -188,8 +202,21 @@ export function createShell(d: ShellDeps): Shell {
     <div class="prow click" id="g-push" hidden><span class="grow">Simpan ke cloud<small class="mut">unggah progres akun (versi atomik)</small></span><span aria-hidden="true">↑</span></div>
     <div class="prow click" id="g-pull" hidden><span class="grow">Muat dari cloud<small class="mut">ganti progres lokal dengan simpanan akun</small></span><span aria-hidden="true">↓</span></div>
     <div class="prow click" id="g-corp"><span class="grow">Nama perusahaan<small class="mut" id="g-corp-sub"></small></span><span aria-hidden="true">✎</span></div>
+    <div class="prow click" id="g-tutreset"><span class="grow">Ulangi tutorial<small class="mut">kartu bimbingan muncul lagi dari langkah pertama</small></span><span aria-hidden="true">↺</span></div>
     <div class="prow click" id="g-audio"><span class="grow">Bisukan audio<span class="mut small" id="g-audionote">mesin suara menyusul fase 7</span></span><span class="pill gr" id="g-audiostate">mati</span></div>
     <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>`;
+
+  /* ---------- kartu tutorial (fase 7 — padanan tutCard v2.js 32) ----------
+   * Ikon buku = salinan SVG legacy; pointer-events NONE pada kartu supaya
+   * klik dunia TEMBUS (dunia tetap interaktif — hanya tombol yang hidup). */
+  const tutcardEl = document.createElement('div');
+  tutcardEl.className = 'tutcard';
+  tutcardEl.id = 'tutcard';
+  tutcardEl.hidden = true;
+
+  /** Host toast (padanan #toasts legacy; struktur toast() v2.js 22). */
+  const toastsEl = document.createElement('div');
+  toastsEl.id = 'toasts';
 
   /* ---------- klaster dev/paritas kiri-bawah (fase 2 dipertahankan) ---------- */
   const devbar = document.createElement('div');
@@ -198,7 +225,7 @@ export function createShell(d: ShellDeps): Shell {
     <button id="toggle" class="pri">Paritas: SVG</button>
     <button id="reset">Kamera reset</button>`;
 
-  document.body.append(hud, rail, sum, notes, gear, bbar, devbar);
+  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar);
 
   /* ---------- perilaku ---------- */
 
@@ -238,6 +265,12 @@ export function createShell(d: ShellDeps): Shell {
   (gear.querySelector('#g-corp') as HTMLElement).addEventListener('click', () => d.onProfile?.('corp'));
   (gear.querySelector('#g-dname') as HTMLElement).addEventListener('click', () => d.onProfile?.('dname'));
   (gear.querySelector('#g-pass') as HTMLElement).addEventListener('click', () => d.onProfile?.('pass'));
+  // Tutorial fase 7: Lewati pada kartu + Ulangi tutorial di popover
+  // pengaturan (padanan tombol vSet game.js 572 → tutskip/tutreset).
+  tutcardEl.addEventListener('click', (ev: MouseEvent) => {
+    if ((ev.target as HTMLElement).id === 'tutskip') d.onTutSkip?.();
+  });
+  (gear.querySelector('#g-tutreset') as HTMLElement).addEventListener('click', () => d.onTutReset?.());
 
   const sumtoggle = sum.querySelector('#sumtoggle') as HTMLElement;
   sumtoggle.addEventListener('click', () => {
@@ -249,6 +282,50 @@ export function createShell(d: ShellDeps): Shell {
   });
 
   const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+
+  /* ---------- kartu tutorial + host toast (fase 7 subsistem 1) ----------
+   * Dilukis ulang hanya saat LABEL berubah (step/total terkode di label)
+   * — event-driven pada kadens updateHud 2 Hz, bukan per frame. */
+  let tutKey = '\u0000';
+  function paintTutorial(v: TutCardView | null): void {
+    const key = v ? v.label : '\u2205';
+    if (key === tutKey) return;
+    tutKey = key;
+    if (!v) {
+      tutcardEl.hidden = true;
+      tutcardEl.innerHTML = '';
+      return;
+    }
+    // Ikon buku + struktur = salinan tutCard() v2.js 32 (label "Tutorial
+    // (x/y)", judul, title-attr petunjuk, bar progress, tombol Lewati).
+    tutcardEl.innerHTML = `
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#3f9a45" stroke-width="1.8" aria-hidden="true"><path d="M3 5h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v14h-7a2 2 0 0 0-2 1 2 2 0 0 0-2-1H3z"/><path d="M12 6v14"/></svg>
+      <div class="grow"><b>${esc(v.label)}</b><div class="small" title="${esc(v.hint)}">${esc(v.title)}</div>
+        <div class="bar"><i style="width:${v.pct}%"></i></div></div>
+      <button id="tutskip">Lewati</button>`;
+    tutcardEl.hidden = false;
+  }
+  paintTutorial(tutCard(state));      // lukis sekali saat boot (sebelum tick 2 Hz pertama)
+
+  function pushToast(msg: string, kind: 'good' | 'bad' | 'or'): void {
+    // Struktur salinan toast() v2.js 22: ikon chip + judul jenis + pesan +
+    // tombol tutup; maks 3 tumpuk (buang tertua), auto-hilang 4,2 dtk.
+    // sfx() legacy TIDAK dipanggil — mesin audio = tugas fase 7 berikutnya.
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind;
+    const bg = kind === 'bad' ? '#f2b33d' : kind === 'or' ? '#5b8fd6' : '#4caf50';
+    const mark = kind === 'bad' ? '!' : kind === 'or' ? 'i' : '\u2713';
+    const title = kind === 'bad' ? 'Perhatian' : kind === 'or' ? 'Info' : 'Berhasil';
+    el.innerHTML = `<span class="ti" style="background:${bg}">${mark}</span>
+      <div class="tt"><b></b><span></span></div>
+      <button class="tx" aria-label="Tutup notifikasi">\u2715</button>`;
+    (el.querySelector('.tt b') as HTMLElement).textContent = title;
+    (el.querySelector('.tt span') as HTMLElement).textContent = msg;
+    (el.querySelector('.tx') as HTMLElement).addEventListener('click', () => el.remove());
+    toastsEl.appendChild(el);
+    window.setTimeout(() => el.remove(), 4200);
+    if (toastsEl.children.length > 3) (toastsEl.children[0] as HTMLElement).remove();
+  }
 
   return {
     update(info) {
@@ -264,6 +341,7 @@ export function createShell(d: ShellDeps): Shell {
       badge.hidden = info.badge <= 0;
       badge.textContent = String(info.badge);
       document.title = 'Juragan Indonesia 3.0 — ' + info.clock;
+      paintTutorial(info.tut);                // fase 7 — kartu tutorial mengikuti state
     },
     setRailActive(id) {
       rail.querySelectorAll('.ritem').forEach(el =>
@@ -343,5 +421,7 @@ export function createShell(d: ShellDeps): Shell {
       gear.hidden = !v;
       if (v) notes.hidden = true;
     },
+    setTutorial(v) { paintTutorial(v); },
+    toast(msg, kind) { pushToast(msg, kind || 'good'); },
   };
 }
