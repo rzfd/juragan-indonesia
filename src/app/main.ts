@@ -29,6 +29,11 @@
 // lastTs dicatat tiap detik selama tab terlihat (padanan loop() game.js
 // 742) sehingga jaraknya = waktu pergi murni — tab tersembunyi/ aplikasi
 // tertutup direkonsiliasi saat kembali (KNOWN-ISSUES #34 selesai).
+// Fase 5 (paritas penuh): alur Kelola terakhir jadi NYATA — slider harga
+// (#price game.js 738/414), jadwal operasional (hopen/hclose game.js
+// 736), pembelian item menu (buymenu game.js 665), penugasan karyawan
+// (massign game.js 669) — semua lewat dispatcher bizAction yang sama
+// (modul murni src/ts/manage.ts; save hanya saat sukses).
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -48,7 +53,8 @@ import { actorEnv, actorView, bizOps, cargoOps, createActorSys, deliveryOps, spa
 import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
 import { claimableOf } from '../ts/missions';
 import {
-  buyPorsi, promoBiz, setRecipe, shiftTarget, toggleAutoBuy, togglePause,
+  assignStaff, buyMenu, buyPorsi, promoBiz, resetHours, setHours, setPrice,
+  setRecipe, shiftTarget, toggleAutoBuy, togglePause,
   upgradeAsset, upgradeBiz, type ManageResult,
 } from '../ts/manage';
 import { simHour, type Shipment } from '../ts/economy';
@@ -233,6 +239,13 @@ async function main(): Promise<void> {
       case 'target': r = shiftTarget(state, id, Number(arg || 0)); break;
       case 'autobuy': r = toggleAutoBuy(state, id); break;
       case 'buyporsi': r = buyPorsi(state, id); break;
+      // fase 5 paritas penuh (alur Kelola yang tadinya "menyusul"):
+      case 'price': r = setPrice(state, id, Number(arg || 0)); break;
+      case 'buymenu': r = buyMenu(state, id, arg || ''); break;
+      case 'hopen': r = setHours(state, id, 'open', Number(arg || 0)); break;
+      case 'hclose': r = setHours(state, id, 'close', Number(arg || 0)); break;
+      case 'hreset': r = resetHours(state, id); break;
+      case 'massign': r = assignStaff(state, id, arg || ''); break;
       default: return { ok: false, msg: 'Aksi tidak dikenal.' };
     }
     if (r.ok) {

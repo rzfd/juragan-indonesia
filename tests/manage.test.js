@@ -3,6 +3,11 @@
 // resep, target stok, beli otomatis, beli porsi. Rumus disalin EXAK dari
 // legacy (upbiz game.js 663, upasset 695, promo 667, buyporsi 674,
 // pause 677, recipe 666, target 672, autobuy 673, bs 61, porsiPrice 77).
+// Fase 5 paritas penuh: buyMenu (buymenu game.js 665 — capex + inv +
+// menu.push, kunci riset res.menu), setPrice (input #price game.js
+// 738/414 — kontrak slider 70..150 step 5), setHours/resetHours
+// (hopen/hclose/hreset game.js 736/676 — penyesuaian tutup ≤ buka),
+// assignStaff (massign game.js 669 — toggle gratis; guard slot).
 // Angka acuan dihitung dari nilai legacy yang sudah diverifikasi, bukan
 // salinan rumus di test:
 // - upCost resto lv4 @sukamaju = 60 jt × .5 × 4 × rent 1,1 = Rp 132 jt
@@ -265,11 +270,153 @@ check('M10 urutan nyata (upgrade→promo→porsi): capex 132 jt, exp 4.102.200, 
       && s.biz[0].lvl === 5 && s.biz[1].promo === 24 && s.biz[0].stock === 310;
   })());
 
+/* ---------- M11. buyMenu (buymenu game.js 665) — fase 5 paritas ---------- */
+// resto x1 menu [ori,geprek], res.menu Lv 1 → 'paket' (5 jt, tanpa req)
+// & 'madu' (8 jt, req 1 — terbuka karena 1 ≤ 1) bisa dibeli; 'keluarga'
+// (req 2) terkunci jujur; semua CAPEX + inv, persis legacy.
+
+const s11 = clone();
+const r11 = M.buyMenu(s11, 'x1', 'paket');
+check('M11a beli "Paket Nasi + Es Teh" 5 jt: CAPEX (bukan exp), inv 264→269 jt, menu push di akhir (urutan pembelian legacy)',
+  r11.ok === true
+  && Math.abs(s11.cash - (CASH0 - 5e6)) < 1e-6
+  && s11.today.capex === 5e6 && s11.total.capex === 5e6 && s11.today.exp === 0
+  && s11.biz[0].inv === 269e6
+  && JSON.stringify(s11.biz[0].menu) === JSON.stringify(['ori', 'geprek', 'paket'])
+  && r11.msg === 'Paket Nasi + Es Teh ditambahkan ke Resto Ayam Sukamaju.',
+  'inv=' + s11.biz[0].inv + ' menu=' + s11.biz[0].menu.join(','));
+
+const r11b = M.buyMenu(s11, 'x1', 'madu');
+check('M11b beli "Ayam Bakar Madu" 8 jt (req 1 ≤ res.menu 1 → terbuka): inv 269→277 jt, menu 4 item',
+  r11b.ok === true
+  && Math.abs(s11.cash - (CASH0 - 13e6)) < 1e-6
+  && s11.biz[0].inv === 277e6
+  && JSON.stringify(s11.biz[0].menu) === JSON.stringify(['ori', 'geprek', 'paket', 'madu']),
+  'inv=' + s11.biz[0].inv);
+
+check('M11c guard buymenu atomik: terkunci riset (req 2 > res.menu 1) → "riset" · sudah dimiliki → "aktif" · kas kurang → "dana" · id asing → "tidakada" — semua tanpa mutasi',
+  (() => {
+    const s = clone();
+    const before = JSON.stringify(s);
+    const rk = M.buyMenu(s, 'x1', 'keluarga');
+    const ro = M.buyMenu(s, 'x1', 'ori');
+    s.cash = 1e6;
+    const before2 = JSON.stringify(s);
+    const rd = M.buyMenu(s, 'x1', 'madu');
+    const rx = M.buyMenu(s, 'x1', 'zzz');
+    const rb = M.buyMenu(s, 'zzz', 'paket');
+    return rk.ok === false && rk.reason === 'riset' && rk.msg === 'Butuh riset Pengembangan Menu Lv 2.'
+      && ro.ok === false && ro.reason === 'aktif'
+      && rd.ok === false && rd.reason === 'dana' && JSON.stringify(s) === before2
+      && rx.ok === false && rx.reason === 'tidakada' && rb.ok === false && rb.reason === 'tidakada'
+      // mutasi nol: banding penuh sebelum kas diubah untuk dua tolakan pertama
+      && (() => { const t = clone(); const b = JSON.stringify(t);
+        M.buyMenu(t, 'x1', 'keluarga'); M.buyMenu(t, 'x1', 'ori');
+        return JSON.stringify(t) === b; })();
+  })());
+
+/* ---------- M12. setPrice (input #price game.js 738) ---------- */
+
+check('M12a slider 125 → b.price 1,25; batas 70/150 juga valid (kontrak slider legacy)',
+  (() => {
+    const s = clone();
+    const r = M.setPrice(s, 'x1', 125);
+    const p1 = s.biz[0].price;
+    M.setPrice(s, 'x1', 70); const p2 = s.biz[0].price;
+    M.setPrice(s, 'x1', 150); const p3 = s.biz[0].price;
+    return r.ok === true && p1 === 1.25 && p2 === 0.7 && p3 === 1.5
+      && s.cash === CASH0 && s.energy === ENERGY0;      // gratis, persis legacy
+  })());
+
+check('M12b guard slider: 60/160/73 (bukan langkah 5) → "harga" tanpa mutasi; non-shop → "tipe"; id asing → "tidakada"',
+  (() => {
+    const s = clone();
+    const before = JSON.stringify(s);
+    const r1 = M.setPrice(s, 'x1', 60);
+    const r2 = M.setPrice(s, 'x1', 160);
+    const r3 = M.setPrice(s, 'x1', 73);
+    const r4 = M.setPrice(s, 'x5', 100);              // pabrik: harga pasar
+    const r5 = M.setPrice(s, 'zzz', 100);
+    return r1.ok === false && r1.reason === 'harga'
+      && r2.ok === false && r2.reason === 'harga'
+      && r3.ok === false && r3.reason === 'harga'
+      && r4.ok === false && r4.reason === 'tipe'
+      && r5.ok === false && r5.reason === 'tidakada'
+      && JSON.stringify(s) === before;               // tiga tolakan: nol mutasi
+  })());
+
+/* ---------- M13. setHours/resetHours (hopen/hclose/hreset game.js 736/676) ---------- */
+
+check('M13a jadwal resto 10..22: buka 12 → [12,22]; tutup 8 (≤ buka) → dipatok 13 persis penyesuaian legacy; buka 22 → tutup 23',
+  (() => {
+    const s = clone();
+    M.setHours(s, 'x1', 'open', 12);
+    const h1 = [...s.biz[0].hours];
+    M.setHours(s, 'x1', 'close', 8);
+    const h2 = [...s.biz[0].hours];
+    M.setHours(s, 'x1', 'open', 22);
+    const h3 = [...s.biz[0].hours];
+    return JSON.stringify(h1) === '[12,22]'
+      && JSON.stringify(h2) === '[12,13]'           // game.js 736: tutup = min(24, buka+1)
+      && JSON.stringify(h3) === '[22,23]'
+      && s.cash === CASH0;                          // gratis, persis legacy
+  })());
+
+check('M13b guard rentang select legacy (buka 0–22, tutup 1–24, bulat): 23/0/25/10,5 → "jam" tanpa mutasi; hreset kembali ke katalog',
+  (() => {
+    const s = clone();
+    const before = JSON.stringify(s);
+    const r1 = M.setHours(s, 'x1', 'open', 23);
+    const r2 = M.setHours(s, 'x1', 'close', 0);
+    const r3 = M.setHours(s, 'x1', 'close', 25);
+    const r4 = M.setHours(s, 'x1', 'open', 10.5);
+    const guardOk = r1.ok === false && r2.ok === false && r3.ok === false && r4.ok === false
+      && r1.reason === 'jam' && JSON.stringify(s) === before;
+    M.setHours(s, 'x1', 'open', 12); M.setHours(s, 'x1', 'close', 13);
+    const rr = M.resetHours(s, 'x1');
+    return guardOk && rr.ok === true
+      && JSON.stringify(s.biz[0].hours) === '[10,22]';   // T.resto.hours (game.js 676)
+  })());
+
+/* ---------- M14. assignStaff (massign game.js 669) ---------- */
+// resto x1 slots 4, terisi x7/x8/x9 (3/4) — satu slot legang.
+
+const s14 = clone();
+check('M14a rotasi karyawan lintas bisnis: Mbak Ayu (x18, karaoke) → x1 = "dirotasi ke Resto Ayam Sukamaju." (teks toast jalur select legacy)',
+  (() => {
+    const r = M.assignStaff(s14, 'x1', 'x18');
+    return r.ok === true && s14.staff[11].biz === 'x1'
+      && r.msg === 'Mbak Ayu dirotasi ke Resto Ayam Sukamaju.';
+  })());
+
+check('M14b slot penuh (4/4) → tolak "Slot Resto Ayam Sukamaju penuh." tanpa mutasi (padanan tombol nonaktif legacy)',
+  (() => {
+    const before = JSON.stringify(s14);
+    const r = M.assignStaff(s14, 'x1', 'x14');       // Pak Darto masih di ternak x4
+    return r.ok === false && r.reason === 'slot'
+      && r.msg === 'Slot Resto Ayam Sukamaju penuh.'
+      && s14.staff[7].biz === 'x4' && JSON.stringify(s14) === before;
+  })());
+
+check('M14c lepas Pak Bowo → biz null "dilepas dari tugas.", slot 4→3, tugaskan kembali gratis; id asing → "tidakada"',
+  (() => {
+    const r1 = M.assignStaff(s14, 'x1', 'x7');
+    const lepas = s14.staff[0].biz;
+    const r2 = M.assignStaff(s14, 'x1', 'x7');
+    const balik = s14.staff[0].biz;
+    const rx = M.assignStaff(s14, 'x1', 'zzz');
+    const rb = M.assignStaff(s14, 'zzz', 'x7');
+    return r1.ok === true && lepas === null && r1.msg === 'Pak Bowo dilepas dari tugas.'
+      && r2.ok === true && balik === 'x1'
+      && rx.ok === false && rx.reason === 'tidakada' && rb.ok === false && rb.reason === 'tidakada'
+      && s14.cash === CASH0 && s14.energy === ENERGY0;   // massign legacy memang gratis
+  })());
+
 /* ---------- E. penjaga arsitektur ---------- */
 
 const bundle = fs.readFileSync(path.join(__dirname, '..', 'build', 'ts-bundle.js'), 'utf8');
 check('E1 modul fase 5 tidak bocor ke ts-bundle legacy',
-  !/upgradeBiz|upgradeAsset|promoBiz|buyPorsi|togglePause|setRecipe|shiftTarget|toggleAutoBuy|porsiPrice|createBuildMode|loadSave|BUILDABLE|buildBiz/.test(bundle));
+  !/upgradeBiz|upgradeAsset|promoBiz|buyPorsi|togglePause|setRecipe|shiftTarget|toggleAutoBuy|porsiPrice|createBuildMode|loadSave|BUILDABLE|buildBiz|buyMenu|setPrice|setHours|resetHours|assignStaff/.test(bundle));
 
 console.log(failed ? 'ADA KEGAGALAN' : 'semua cek lulus');
 process.exit(failed ? 1 : 0);

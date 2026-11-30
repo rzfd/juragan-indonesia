@@ -150,6 +150,12 @@
     .face{width:34px;height:38px;overflow:hidden;flex:none;border-radius:8px;background:#f1ead9}
     .face .spr{margin-left:-29px;margin-top:-4px}
 
+    /* ---------- kontrol formulir panel (slider harga + jadwal — fase 5
+       paritas; mengikuti palet v3, tanpa gaya dasbor) ---------- */
+    input[type=range]{width:100%;accent-color:var(--sage);margin:10px 0 2px;cursor:pointer}
+    select{font:inherit;font-size:12px;background:var(--surface);color:var(--text);
+      border:1px solid #d8cfb8;border-radius:8px;padding:5px 8px;max-width:132px;flex:none}
+
     /* ---------- modal cangkang (laporan offline fase 5; padanan
        .ov/.dlg showModal legacy game.js 636-638) ---------- */
     .ov{position:fixed;inset:0;z-index:80;background:rgba(52,58,54,.45);

@@ -14,6 +14,12 @@
 // kapasitas gudang (game.js 455). Tombol aksi fase 5 subsistem 2 memakai
 // rumus murni src/ts/manage.ts (upbiz/upasset/promo/pause/recipe/target/
 // autobuy/buyporsi — salinan EKSA game.js 663-695).
+// Fase 5 paritas penuh: tab Harga = btab harga legacy (game.js 412-414 —
+// slider #price + KPI pengaruh/acuan/margin + pembelian item menu dari
+// btab menu game.js 411), tab Operasi = jadwal operasional (hoursmodal
+// game.js 675 + change hopen/hclose game.js 736), tab Karyawan =
+// staffmodal/massign (game.js 668-669). Angka diperbarui TANPA re-render
+// saat slider digeser (padanan listener input legacy).
 import type { Asset, Biz, CityId, SaveState, Staff } from '../../ts/types';
 import { CITY, CURVE, MENU, T } from '../../ts/data';
 import {
@@ -28,7 +34,7 @@ import {
   MAX_ASSET_LVL, PORSI_PER_BUY, PROMO_ENERGY, TARGET_MAX, TARGET_MIN,
   UPGRADE_ENERGY, assetUpCost, porsiPrice, promoCost,
 } from '../../ts/manage';
-import { dfac, homeCity, logCost, type Shipment } from '../../ts/economy';
+import { dfac, homeCity, logCost, bumbuPrice, menuMult, priceF, supMod, type Shipment } from '../../ts/economy';
 import { ROUTE_OPT_COST, ROUTE_OPT_ENERGY, serviceCost } from '../../ts/fleet';
 import type { CityTool, MoveUIState, PickedInfo } from '../moveMode';
 
@@ -263,7 +269,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     const un = state.staff.filter(s => !s.biz).length;
     return staffRows(state.staff)
       + `<div class="kpin">${kpi('Karyawan', String(state.staff.length))}${kpi('Kelelahan', String(tired), tired ? 'rd' : '')}${kpi('Belum ditugaskan', String(un), un ? 'or' : '')}</div>`
-      + '<p class="note">Rekrut/latih/rotasi menyusul fase 5 bersama alur SDM penuh.</p>';
+      + '<p class="note">Penugasan/rotasi kini NYATA: buka bangunan lalu tab Karyawan (aturan legacy massign — gratis, seketika). Rekrut kandidat/pelatihan/berhentikan masih menyusul bersama alur SDM penuh.</p>';
   }
 
   function sectionKeuangan(): string {
@@ -463,18 +469,43 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     const pauseBtn = x.type === 'pabrik'
       ? `<div class="acts2"><button class="btn full ${x.paused ? 'pri' : ''}" data-act="pause">${x.paused ? 'Lanjutkan produksi' : 'Jeda produksi'}</button></div>`
       : '';
-    return live + dem + pauseBtn
+    // Jadwal operasional (padanan hoursmodal game.js 675): select buka
+    // 0..22 / tutup 1..24 (label 24 → "00:00" seperti legacy) + tombol
+    // kembalikan standar (hreset game.js 676); aturan penyesuaian
+    // tutup ≤ buka ada di mesin murni setHours (game.js 736).
+    const openOpts = Array.from({ length: 23 }, (_, i) => i)
+      .map(i => `<option value="${i}" ${x.hours[0] === i ? 'selected' : ''}>${String(i).padStart(2, '0')}:00</option>`).join('');
+    const closeOpts = Array.from({ length: 24 }, (_, i) => i + 1)
+      .map(i => `<option value="${i}" ${x.hours[1] === i ? 'selected' : ''}>${String(i % 24).padStart(2, '0')}:00</option>`).join('');
+    const sched = `<h4>Jadwal operasional</h4>
+      <p class="note">Jam buka lebih panjang menambah pelanggan, tapi karyawan lebih cepat lelah.</p>
+      <div class="row"><span class="grow">Buka</span><select data-hsel="hopen" aria-label="Jam buka">${openOpts}</select></div>
+      <div class="row"><span class="grow">Tutup</span><select data-hsel="hclose" aria-label="Jam tutup">${closeOpts}</select></div>
+      <div class="acts2"><button class="btn" data-act="hreset">Kembalikan jadwal standar</button></div>`;
+    return live + dem + pauseBtn + sched
       + `<div class="row"><span class="grow">Slot karyawan</span><b>${state.staff.filter(s => s.biz === x.id).length}/${T[x.type].slots}</b></div>
-      <p class="note">Pelanggan antre–masuk–belanja mengikuti kurva permintaan asli (fase 3); angka hidup diperbarui tiap ½ detik.</p>`;
+      <p class="note">Pelanggan antre–masuk–belanja mengikuti kurva permintaan asli (fase 3); angka hidup diperbarui tiap ½ detik. Jadwal menggerakkan jam buka efektif simulasi (isOpen) untuk semua tipe bisnis.</p>`;
   }
 
   function tabKaryawan(o: Biz | Asset, isBiz: boolean): string {
     if (!isBiz) return '<p class="note">Aset properti tidak memakai karyawan.</p>';
     const x = o as Biz;
-    const list = state.staff.filter(s => s.biz === x.id);
-    return list.length ? staffRows(list)
-      + `<p class="note">Slot ${list.length}/${T[x.type].slots} · peran cocok: ${T[x.type].roles.join(', ')}. Penugasan penuh menyusul fase 5.</p>`
-      : '<div class="empty">Belum ada karyawan — bisnis jalan di efisiensi minimum.</div>';
+    // Penugasan NYATA (padanan isi modal staffmodal game.js 668): SEMUA
+    // karyawan dengan tombol toggle Lepas/Tugaskan, nonaktif jujur saat
+    // slot penuh dan karyawan itu di luar bisnis; aksi = massign murni
+    // (game.js 669, gratis) lewat dispatcher onBizAction.
+    const slots = T[x.type].slots;
+    const cnt = state.staff.filter(s => s.biz === x.id).length;
+    const head = `<p class="note">${esc(bizName(x))}: ${cnt}/${slots} slot terisi. Peran cocok: ${T[x.type].roles.join(', ')}.</p>`;
+    const rows = state.staff.map(s => {
+      const here = s.biz === x.id;
+      const cur = s.biz ? state.biz.find(y => y.id === s.biz) : null;
+      return `<div class="row">${face(deps, s)}<div class="grow"><b>${esc(s.name)}</b>
+        <div class="small mut">${s.role}, Lv ${s.lvl} · ${cur ? esc(bizName(cur)) : 'Belum ditugaskan'}</div></div>
+        <button class="btn sm ${here ? '' : 'pri'}" data-act="massign" data-arg="${s.id}" ${!here && cnt >= slots ? 'disabled' : ''}>${here ? 'Lepas' : 'Tugaskan'}</button></div>`;
+    }).join('');
+    return head + (rows || '<div class="empty">Belum ada karyawan.</div>')
+      + '<p class="note">Menugaskan/melepas gratis dan seketika (aturan legacy massign — tanpa biaya/energi). Peran yang cocok dengan jenis bisnis memberi bonus efisiensi 10%.</p>';
   }
 
   function tabInventaris(o: Biz | Asset, isBiz: boolean): string {
@@ -529,12 +560,36 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     if (!isBiz) return '<p class="note">Aset tidak memiliki harga jual.</p>';
     const x = o as Biz;
     const t = T[x.type];
-    if (t.kind !== 'shop') return '<p class="note">Produksi & peternakan mengikuti harga pasar (lihat Ekonomi di seksi Event).</p>';
-    return `<div class="row"><span class="grow">Pengali harga</span><b>${Math.round(x.price * 100)}%</b></div>
-      <div class="row"><span class="grow">Harga acuan katalog</span><b class="nw">${rp(t.ref as number)} / ${t.unit}</b></div>
-      <div class="row"><span class="grow">Harga jual sekarang</span><b class="nw">${rp((t.ref as number) * x.price)} / ${t.unit}</b></div>
-      <div class="row"><span class="grow">Menu terbuka</span><b>${x.menu.length} / ${(MENU[x.type] || []).length}</b></div>
-      <p class="note">Slider harga (pengaruh permintaan) & pengali menu aktif di fase 5; angka di atas nilai katalog asli.</p>`;
+    // Non-shop (padanan btab harga legacy game.js 413): harga pasar, tanpa
+    // slider — produk pabrik/peternakan memang mengikuti harga pasar.
+    if (t.kind !== 'shop') {
+      return `<div class="kpin">${kpi('Harga daging pasar', rp(state.econ.daging) + '/kg')}${kpi('Harga nugget grosir', rp(4500 * state.econ.daging / 30000))}${kpi('Harga bumbu', rp(bumbuPrice(state)) + '/kg')}</div>`
+        + '<p class="note">Produk pabrik dan peternakan mengikuti harga pasar (aturan legacy). Lihat tren di seksi Event.</p>';
+    }
+    // Shop (padanan btab harga legacy game.js 414): slider #price 70..150
+    // step 5 + KPI pengaruh permintaan (#pd live) + acuan pasar + margin
+    // kotor (quirk legacy: resto menampilkan "stok" — disalin apa adanya),
+    // lalu baris item menu (padanan btab menu game.js 411): item terbeli
+    // bertanda "Tersedia", terkunci riset nonaktif jujur.
+    const mm = menuMult(x);
+    const unit = (t.ref as number) * x.price * mm.p;
+    const menuRows = (MENU[x.type] || []).map(m => {
+      const own = x.menu.includes(m.id);
+      const lock = (m.req || 0) > state.res.menu;
+      const fx = (m.d > 1 ? 'Permintaan +' + Math.round((m.d - 1) * 100) + '% ' : '')
+        + (m.p > 1 ? 'Harga +' + Math.round((m.p - 1) * 100) + '% ' : '')
+        + (m.d === 1 && m.p === 1 ? 'Menu dasar' : '')
+        + (lock ? ' · butuh riset Pengembangan Menu Lv ' + m.req : '');
+      return `<div class="row"><div class="grow"><b>${esc(m.n)}</b><div class="small mut">${fx}</div></div>`
+        + (own ? '<span class="pill">Tersedia</span>'
+          : `<button class="btn sm ${lock ? '' : 'pri'}" data-act="buymenu" data-arg="${m.id}" ${lock ? 'disabled' : ''}>${rps(m.c)}</button>`)
+        + '</div>';
+    }).join('');
+    return `<div class="row"><span class="grow">Harga jual per ${t.unit}</span><b class="nw" id="pv">${rp(unit)}</b></div>
+      <input type="range" id="pslider" min="70" max="150" step="5" value="${Math.round(x.price * 100)}" aria-label="Pengali harga jual (persen acuan)">
+      <div class="kpin">${kpi('Pengaruh ke permintaan', '<span id="pd">' + Math.round(priceF(x) * 100) + '%</span>')}${kpi('Harga acuan pasar', rp((t.ref as number) * mm.p))}${kpi('Margin kotor', '<span id="pm">' + (x.type === 'resto' ? 'stok' : Math.round((1 - (t.cogs || 0) * supMod(state)) * 100) + '%') + '</span>')}</div>
+      <h4>Item menu (${x.menu.length}/${(MENU[x.type] || []).length} terbuka)</h4>${menuRows}
+      <p class="note">Harga di atas acuan menurunkan permintaan dan pelan-pelan menurunkan kepuasan. Harga murah menarik pelanggan, tapi pastikan kapasitas cukup. Membuka item menu = investasi (capex) yang menambah permintaan/harga jual (aturan legacy buymenu).</p>`;
   }
 
   function tabPemasaran(o: Biz | Asset, isBiz: boolean): string {
@@ -627,6 +682,33 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         fleetMsg = deps.onFleetAction(el.dataset.fleet!, el.dataset.arg);
         openSection('logistik', true);
       }));
+    // jadwal operasional (fase 5 paritas): select change → setHours murni
+    // (game.js 736) via onBizAction; re-render tab = padanan renderModal
+    // legacy (kedua select diisi ulang dari state setelah penyesuaian).
+    body.querySelectorAll<HTMLSelectElement>('select[data-hsel]').forEach(el =>
+      el.addEventListener('change', () => {
+        if (mode.kind !== 'building' || !mode.id) return;
+        actMsg = deps.onBizAction(el.dataset.hsel!, mode.id, el.value);
+        renderBuilding(mode.id, mode.tab || 'operasi', true);
+      }));
+    // slider harga (fase 5 paritas): input → setPrice murni + save (main,
+    // kebijakan fase 5) lalu #pv/#pd diperbaruh TANPA re-render supaya
+    // geseran tetap mulus — padanan listener input legacy game.js 738
+    // (mutasi + dua teks; teks tolakan hanya saat guard jujur menolak).
+    const slider = body.querySelector<HTMLInputElement>('#pslider');
+    if (slider) slider.addEventListener('input', () => {
+      if (mode.kind !== 'building' || !mode.id) return;
+      const r = deps.onBizAction('price', mode.id, slider.value);
+      if (!r.ok) { actMsg = r; renderBuilding(mode.id, mode.tab || 'harga', true); return; }
+      const x = bizOf(mode.id);
+      if (x) {
+        const mm = menuMult(x);
+        const pv = body.querySelector('#pv');
+        const pd = body.querySelector('#pd');
+        if (pv) pv.textContent = rp((T[x.type].ref as number) * x.price * mm.p);
+        if (pd) pd.textContent = Math.round(priceF(x) * 100) + '%';
+      }
+    });
   }
 
   function openSection(id: SectionId, keepMsg = false): void {

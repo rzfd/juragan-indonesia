@@ -17,6 +17,20 @@
 // - setRecipe     recipe    game.js 666 (b.recipe = v)
 // - shiftTarget   target    game.js 672 (clamp(target ± 50, 50, 3000))
 // - toggleAutoBuy autobuy   game.js 673 (b.auto = !b.auto)
+// Fase 5 paritas penuh (alur Kelola yang tadinya "menyusul"):
+// - buyMenu       buymenu  game.js 665 (pay(m.c) → capex → inv += c →
+//                  menu.push; teks toast 'ditambahkan ke'; kunci riset
+//                  'butuh riset Pengembangan Menu Lv N' game.js 411)
+// - setPrice      input #price game.js 738 + slider game.js 414
+//                  (b.price = nilai/100; kontrak slider 70..150 step 5;
+//                  hanya shop — produksi mengikuti harga pasar)
+// - setHours      hopen/hclose game.js 736 (set lalu jika tutup ≤ buka:
+//                  tutup = min(24, buka + 1) — penyesuaian berlaku untuk
+//                  KEDUA perubahan, persis legacy)
+// - resetHours     hreset  game.js 676 (b.hours = jam standar katalog)
+// - assignStaff    massign  game.js 669 (s.biz = s.biz === b.id ? null :
+//                  b.id — toggle murni, GRATIS; guard slot penuh memakai
+//                  teks toast jalur select yang setara, game.js 733)
 // - bs            game.js 61 (slot statistik harian per bisnis, dibuat saat
 //                  pertama dipakai — jalur exp() game.js 102)
 // Semua fungsi murni atas state masukan; GAGAL validasi = state tak
@@ -25,6 +39,7 @@
 // mengimpornya — dijaga tests/manage.test.js (penjaga E1).
 
 import type { Asset, Biz, DayLog, DayStats, SaveState } from './types';
+import { MENU, T } from './data';
 import { A, bizName, emptyDay, rps, upCost } from './hud';
 
 /** Energi upgrade bisnis (useE(10) game.js 663). */
@@ -42,8 +57,17 @@ export const PORSI_PER_BUY = 200;
 /** Batas target stok restoran (clamp game.js 672). */
 export const TARGET_MIN = 50;
 export const TARGET_MAX = 3000;
+/** Kontrak slider harga legacy (input #price game.js 414: 70..150 step 5). */
+export const PRICE_MIN = 70;
+export const PRICE_MAX = 150;
+export const PRICE_STEP = 5;
+/** Rentang pilih jadwal legacy (hoursmodal game.js 675: buka 0..22, tutup 1..24). */
+export const HOURS_OPEN_MAX = 22;
+export const HOURS_CLOSE_MIN = 1;
+export const HOURS_CLOSE_MAX = 24;
 
-export type ManageReason = 'tidakada' | 'tipe' | 'maks' | 'aktif' | 'resep' | 'energi' | 'dana';
+export type ManageReason = 'tidakada' | 'tipe' | 'maks' | 'aktif' | 'resep' | 'energi' | 'dana'
+  | 'slot' | 'riset' | 'harga' | 'jam';
 
 export type ManageResult = { ok: true; msg: string } | { ok: false; reason: ManageReason; msg: string };
 
@@ -192,4 +216,97 @@ export function toggleAutoBuy(state: SaveState, id: string): ManageResult {
   if (!b) return fail('tidakada', 'Bisnis tidak ditemukan.');
   b.auto = !b.auto;
   return { ok: true, msg: 'Beli otomatis ' + (b.auto ? 'aktif' : 'mati') + '.' };
+}
+
+/**
+ * Beli item menu (padanan buymenu game.js 665 tanpa toast/render): guard
+ * item dikenal → belum dimiliki → kunci riset Pengembangan Menu → dana;
+ * lalu pay+capex ATOMIK, investasi bertambah sebesar biaya, id item
+ * didorong ke akhir daftar menu (urutan = urutan pembelian, persis
+ * b.menu.push legacy). Kunci riset memakai teks tampilan legacy
+ * ('butuh riset Pengembangan Menu Lv N' game.js 411).
+ */
+export function buyMenu(state: SaveState, id: string, menuId: string): ManageResult {
+  const b = state.biz.find(x => x.id === id);
+  if (!b) return fail('tidakada', 'Bisnis tidak ditemukan.');
+  const m = (MENU[b.type] || []).find(x => x.id === menuId);
+  if (!m) return fail('tidakada', 'Item menu tidak ditemukan untuk tipe bisnis ini.');
+  if (b.menu.includes(menuId)) return fail('aktif', 'Item menu sudah tersedia.');
+  if ((m.req || 0) > state.res.menu) return fail('riset', 'Butuh riset Pengembangan Menu Lv ' + m.req + '.');
+  const c = m.c;
+  if (state.cash < c) return fail('dana', 'Kas tidak cukup, butuh ' + rps(c) + '.');
+  const D = ensureToday(state);
+  state.cash -= c;                       // pay+capex game.js 103/665
+  D.capex += c;
+  state.total.capex += c;
+  b.inv += c;                            // buymenu game.js 665
+  b.menu.push(menuId);
+  return { ok: true, msg: m.n + ' ditambahkan ke ' + bizName(b) + '.' };
+}
+
+/**
+ * Geser harga jual (padanan listener input #price game.js 738): nilai
+ * slider dalam persen (kontrak slider legacy 70..150 step 5, game.js
+ * 414) → b.price = nilai/100. Hanya untuk shop — slider legacy memang
+ * hanya dirender untuk shop (produksi mengikuti harga pasar, game.js
+ * 413). Penyimpangan jujur: legacy tidak mem-persist harga secara
+ * eksplisit (baru tersimpan saat rollover hari); v3 men-save pada aksi
+ * sukses (kebijakan fase 5, lihat main.ts bizAction).
+ */
+export function setPrice(state: SaveState, id: string, pct: number): ManageResult {
+  const b = state.biz.find(x => x.id === id);
+  if (!b) return fail('tidakada', 'Bisnis tidak ditemukan.');
+  if (T[b.type].kind !== 'shop') return fail('tipe', 'Bisnis produksi mengikuti harga pasar.');
+  if (!Number.isFinite(pct) || pct < PRICE_MIN || pct > PRICE_MAX || (pct % PRICE_STEP) !== 0)
+    return fail('harga', 'Rentang harga legacy ' + PRICE_MIN + '%–' + PRICE_MAX + '% (langkah ' + PRICE_STEP + '%).');
+  b.price = pct / 100;                   // b.price = +el.value/100 game.js 738
+  return { ok: true, msg: 'Pengali harga ' + pct + '% acuan.' };
+}
+
+/**
+ * Ubah jadwal operasional (padanan change hopen/hclose game.js 736):
+ * set jam buka/tutup lalu penyesuaian legacy — jika tutup ≤ buka,
+ * tutup dipatok min(24, buka+1); penyesuaian dijalankan setelah KEDUA
+ * jenis perubahan (legacy memanggilnya untuk open maupun close).
+ * Rentang nilai = opsi select legacy (buka 0..22, tutup 1..24).
+ */
+export function setHours(state: SaveState, id: string, which: 'open' | 'close', v: number): ManageResult {
+  const b = state.biz.find(x => x.id === id);
+  if (!b) return fail('tidakada', 'Bisnis tidak ditemukan.');
+  if (!Number.isInteger(v)) return fail('jam', 'Jam harus bilangan bulat.');
+  if (which === 'open') {
+    if (v < 0 || v > HOURS_OPEN_MAX) return fail('jam', 'Jam buka legacy 0–' + HOURS_OPEN_MAX + '.');
+    b.hours[0] = v;
+  } else {
+    if (v < HOURS_CLOSE_MIN || v > HOURS_CLOSE_MAX) return fail('jam', 'Jam tutup legacy ' + HOURS_CLOSE_MIN + '–' + HOURS_CLOSE_MAX + '.');
+    b.hours[1] = v;
+  }
+  if (b.hours[1] <= b.hours[0]) b.hours[1] = Math.min(24, b.hours[0] + 1);   // game.js 736
+  return { ok: true, msg: 'Jadwal ' + bizName(b) + ': buka ' + String(b.hours[0]).padStart(2, '0') + ':00, tutup ' + String(b.hours[1] % 24).padStart(2, '0') + ':00.' };
+}
+
+/** Kembalikan jadwal standar katalog (padanan hreset game.js 676). */
+export function resetHours(state: SaveState, id: string): ManageResult {
+  const b = state.biz.find(x => x.id === id);
+  if (!b) return fail('tidakada', 'Bisnis tidak ditemukan.');
+  b.hours = [T[b.type].hours[0], T[b.type].hours[1]];   // [...T.hours] game.js 676
+  return { ok: true, msg: 'Jadwal ' + bizName(b) + ' kembali ke standar katalog.' };
+}
+
+/**
+ * Tugaskan/lepas karyawan di bisnis ini (padanan massign game.js 669):
+ * s.biz = s.biz === b.id ? null : b.id — toggle murni, GRATIS, seketika.
+ * Guard slot penuh = padanan tombol nonaktif modal legacy (game.js 668)
+ * dengan teks toast jalur select yang setara ('Slot <bisnis> penuh'
+ * game.js 733).
+ */
+export function assignStaff(state: SaveState, id: string, staffId: string): ManageResult {
+  const b = state.biz.find(x => x.id === id);
+  if (!b) return fail('tidakada', 'Bisnis tidak ditemukan.');
+  const s = state.staff.find(x => x.id === staffId);
+  if (!s) return fail('tidakada', 'Karyawan tidak ditemukan.');
+  if (s.biz !== b.id && state.staff.filter(x => x.biz === b.id).length >= T[b.type].slots)
+    return fail('slot', 'Slot ' + bizName(b) + ' penuh.');
+  s.biz = s.biz === b.id ? null : b.id;           // massign game.js 669
+  return { ok: true, msg: s.biz ? s.name + ' dirotasi ke ' + bizName(b) + '.' : s.name + ' dilepas dari tugas.' };
 }

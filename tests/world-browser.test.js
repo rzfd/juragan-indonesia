@@ -16,7 +16,11 @@
 // game.js 782, hanya save pemain), klaim = runOffline murni (paritas
 // browser≡node), anti-duplikat lastTs, menutup tanpa klaim tetap
 // menyimpan hak, rekonsiliasi KEMBALI-tanpa-reload (visibilitychange →
-// tawaran saat kembali — KNOWN-ISSUES #34).
+// tawaran saat kembali — KNOWN-ISSUES #34);
+// PARITAS PENUH KELOLA: slider harga (#price game.js 414/738), item
+// menu (buymenu game.js 665), jadwal operasional (hoursmodal/hopen/
+// hclose game.js 675/736), penugasan karyawan (staffmodal/massign
+// game.js 668-669) — angka eksak atas fixture + jam dibekukan.
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -293,10 +297,12 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     focus.sel === 'x1' && focus.name === 'Resto Ayam Sukamaju'
     && Math.hypot(focus.cx - 400, focus.cy - 325) < 140);
 
-  // W17 panel bangunan: 8 tab lokal, konten khas per tab.
+  // W17 panel bangunan: 8 tab lokal, konten khas per tab. (Marker tab
+  // harga = "Harga jual per" — salinan btab harga legacy game.js 414 sejak
+  // fase 5 paritas penuh; penugasan karyawan kini massign nyata.)
   const tabExpect = [
     ['ringkas', 'Reputasi'], ['operasi', 'Aktivitas hidup'], ['karyawan', 'Pak Bowo'],
-    ['inventaris', 'Stok ayam goreng'], ['harga', 'Pengali harga'], ['pemasaran', 'Promosi'],
+    ['inventaris', 'Stok ayam goreng'], ['harga', 'Harga jual per'], ['pemasaran', 'Promosi'],
     ['perawatan', 'Sewa & operasional'], ['keuangan', '5 hari terakhir'],
   ];
   let tabsOk = true, tabInfo = '';
@@ -1612,6 +1618,242 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   }
 
   check('W70 tanpa error halaman/konsol sepanjang suite (termasuk offline report + rekonsiliasi visibility)',
+    errors.length === 0, errors.slice(0, 3).join('; '));
+
+  /* ---------- fase 5 — paritas penuh: harga/jadwal/menu/penugasan ---------- */
+  // Empat alur Kelola terakhir yang tadinya jujur "menyusul" kini NYATA:
+  // slider harga (btab harga + input #price game.js 414/738), pembelian
+  // item menu (buymenu game.js 665), jadwal operasional (hoursmodal +
+  // change hopen/hclose game.js 675/736), penugasan karyawan (staffmodal
+  // + massign game.js 668-669). Jam MASIH DIBEKUKAN (sejak W69) + state
+  // fixture murni (loadState) → angka eksak deterministik; save pemain
+  // tetap aktif (origin local) → tiap aksi sukses meninggalkan stempel.
+
+  await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+  await page.click('#reset');
+  await page.waitForTimeout(450);
+  const ptPx = await page.evaluate(() => {
+    const r = document.querySelector('#stage canvas').getBoundingClientRect();
+    const p = window.__W3.toScreen(400, 325); // petak resto x1 (padanan W38)
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  await page.mouse.click(ptPx.x, ptPx.y);
+  await page.waitForTimeout(250);
+  await page.click('#ctx [data-tab="harga"]');
+  await page.waitForTimeout(200);
+
+  // W71 slider harga (btab harga legacy game.js 414): kontrak slider
+  // 70..150 step 5, angka #pv/#pd dari katalog + menuMult, margin resto
+  // = "stok" (quirk tampilan legacy disalin apa adanya, didokumentasikan).
+  const hp0 = await page.evaluate(() => ({
+    sel: (window.__W3.selected() || {}).id,
+    pv: (document.getElementById('pv') || {}).textContent,
+    pd: (document.getElementById('pd') || {}).textContent,
+    pm: (document.getElementById('pm') || {}).textContent,
+    slider: (() => { const s = document.getElementById('pslider'); return s ? { min: +s.min, max: +s.max, step: +s.step, value: +s.value } : null; })(),
+  }));
+  check('W71a tab Harga resto: slider legacy 70..150 step 5 @100 · harga jual "Rp 22.000" · permintaan 100% · margin resto "stok" (quirk legacy)',
+    hp0.sel === 'x1' && hp0.pv === 'Rp 22.000' && hp0.pd === '100%' && hp0.pm === 'stok'
+    && hp0.slider && hp0.slider.min === 70 && hp0.slider.max === 150
+    && hp0.slider.step === 5 && hp0.slider.value === 100,
+    'pv=' + hp0.pv + ' pm=' + hp0.pm);
+
+  // W71b geser slider → event input (game.js 738): mutasi + dua teks
+  // TANPA re-render; save pemain pada aksi sukses (kebijakan fase 5).
+  await page.evaluate(() => {
+    const s = document.getElementById('pslider');
+    s.value = '125';
+    s.dispatchEvent(new Event('input'));
+  });
+  await page.waitForTimeout(250);
+  const hp1 = await page.evaluate(() => ({
+    pv: (document.getElementById('pv') || {}).textContent,
+    pd: (document.getElementById('pd') || {}).textContent,
+    snap: window.__W3.snap(),
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W71b geser ke 125 (event input, tanpa re-render): harga jual "Rp 27.500" · permintaan 70% (priceF 0,8^1,6) · b.price 1,25 TERSIMPAN · gratis',
+    hp1.pv === 'Rp 27.500' && hp1.pd === '70%'
+    && hp1.ls.biz[0].price === 1.25
+    && hp1.snap.cash === 658351012.919632,
+    'pv=' + hp1.pv + ' pd=' + hp1.pd);
+
+  // W72 item menu (btab menu legacy game.js 411 + buymenu 665): baris
+  // efek + tombol harga; item terkunci riset nonaktif jujur.
+  const mn0 = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('#ctxbody [data-act="buymenu"]')].map(b =>
+      ({ arg: b.dataset.arg, d: b.disabled, t: b.textContent.trim() })),
+    owned: [...document.querySelectorAll('#ctxbody .row .pill')].map(p => p.textContent.trim()),
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W72a baris item menu legacy: ori/geprek "Tersedia" · paket "Rp 5,0 jt" · madu "Rp 8,0 jt" (req 1 ≤ res.menu 1) · keluarga nonaktif "butuh riset Pengembangan Menu Lv 2"',
+    mn0.rows.length === 3
+    && JSON.stringify(mn0.rows) === JSON.stringify([
+      { arg: 'paket', d: false, t: 'Rp 5,0 jt' },
+      { arg: 'madu', d: false, t: 'Rp 8,0 jt' },
+      { arg: 'keluarga', d: true, t: 'Rp 12,0 jt' }])
+    && mn0.owned.filter(t => t === 'Tersedia').length === 2
+    && mn0.text.includes('Menu dasar') && mn0.text.includes('Permintaan +8%')
+    && mn0.text.includes('butuh riset Pengembangan Menu Lv 2'),
+    'rows=' + JSON.stringify(mn0.rows));
+
+  // W72b beli 'paket' 5 jt (buymenu game.js 665): CAPEX + inv, harga
+  // jual ikut pengali menu (p 1,12) setelah re-render.
+  await page.click('#ctxbody [data-act="buymenu"][data-arg="paket"]');
+  await page.waitForTimeout(250);
+  const mn1 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    pv: (document.getElementById('pv') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W72b beli "Paket Nasi + Es Teh" NYATA: kas −5 jt → ' + mn1.hudCash + ' · CAPEX 5 jt · inv 269 jt · menu 3 item · teks toast legacy · harga jual naik ' + mn1.pv + ' (pengali menu)',
+    Math.abs(mn1.snap.cash - (658351012.919632 - 5e6)) < 1
+    && mn1.hudCash === 'Rp 653.351.013'
+    && mn1.ls.today.capex === 5e6 && mn1.ls.biz[0].inv === 269e6
+    && JSON.stringify(mn1.ls.biz[0].menu) === JSON.stringify(['ori', 'geprek', 'paket'])
+    && mn1.msg === 'Paket Nasi + Es Teh ditambahkan ke Resto Ayam Sukamaju.'
+    && mn1.pv === 'Rp 30.800',
+    'capex=' + mn1.ls.today.capex + ' pv=' + mn1.pv);
+
+  // W72c beli 'madu' 8 jt (req 1 — terbuka karena res.menu fixture 1):
+  // pengali harga menu jadi 1,12×1,08 → harga jual Rp 33.264.
+  await page.click('#ctxbody [data-act="buymenu"][data-arg="madu"]');
+  await page.waitForTimeout(250);
+  const mn2 = await page.evaluate(() => ({
+    snap: window.__W3.snap(),
+    hudCash: document.getElementById('hudcash').textContent,
+    pv: (document.getElementById('pv') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W72c beli "Ayam Bakar Madu" (req 1 terbuka): kas −8 jt → ' + mn2.hudCash + ' · inv 277 jt · menu 4 item · harga jual ' + mn2.pv + ' (p 1,12×1,08)',
+    Math.abs(mn2.snap.cash - (658351012.919632 - 13e6)) < 1
+    && mn2.hudCash === 'Rp 645.351.013'
+    && mn2.ls.biz[0].inv === 277e6
+    && JSON.stringify(mn2.ls.biz[0].menu) === JSON.stringify(['ori', 'geprek', 'paket', 'madu'])
+    && mn2.pv === 'Rp 33.264',
+    'pv=' + mn2.pv);
+
+  // screenshot paritas: tab Harga hidup (slider 125%, menu terbeli).
+  await page.screenshot({ path: path.join(ROOT, 'build', 'world-v3-pricing.png') });
+  const bufPX = fs.readFileSync(path.join(ROOT, 'build', 'world-v3-pricing.png'));
+  check('W72d screenshot harga nyata tersimpan ' + bufPX.readUInt32BE(16) + '×' + bufPX.readUInt32BE(20),
+    bufPX.readUInt32BE(16) === 1280 && bufPX.readUInt32BE(20) === 720);
+
+  // W73 jadwal operasional (hoursmodal game.js 675 + change game.js 736):
+  // select buka 0..22 / tutup 1..24; penyesuaian tutup ≤ buka di mesin
+  // murni setHours; hreset kembali ke katalog.
+  await page.click('#ctx [data-tab="operasi"]');
+  await page.waitForTimeout(200);
+  const hr0 = await page.evaluate(() => ({
+    open: (document.querySelector('#ctxbody select[data-hsel="hopen"]') || {}).value,
+    close: (document.querySelector('#ctxbody select[data-hsel="hclose"]') || {}).value,
+    text: document.getElementById('ctxbody').textContent,
+  }));
+  check('W73a tab Operasi: jadwal resto buka 10 tutup 22 (select legacy) + teks hoursmodal "Jam buka lebih panjang menambah pelanggan, tapi karyawan lebih cepat lelah."',
+    hr0.open === '10' && hr0.close === '22'
+    && hr0.text.includes('Jam buka lebih panjang menambah pelanggan, tapi karyawan lebih cepat lelah.')
+    && hr0.text.includes('Kembalikan jadwal standar'),
+    'buka=' + hr0.open + ' tutup=' + hr0.close);
+
+  await page.selectOption('#ctxbody select[data-hsel="hopen"]', '12');
+  await page.waitForTimeout(250);
+  const hr1 = await page.evaluate(() => ({
+    open: (document.querySelector('#ctxbody select[data-hsel="hopen"]') || {}).value,
+    close: (document.querySelector('#ctxbody select[data-hsel="hclose"]') || {}).value,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W73b ubah buka 12 (hopen game.js 736) → [12,22] TERSIMPAN, select ikut',
+    hr1.open === '12' && hr1.close === '22' && JSON.stringify(hr1.ls.biz[0].hours) === '[12,22]');
+
+  await page.selectOption('#ctxbody select[data-hsel="hclose"]', '8');
+  await page.waitForTimeout(250);
+  const hr2 = await page.evaluate(() => ({
+    open: (document.querySelector('#ctxbody select[data-hsel="hopen"]') || {}).value,
+    close: (document.querySelector('#ctxbody select[data-hsel="hclose"]') || {}).value,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W73c tutup 8 ≤ buka 12 → DIPATOK 13 (penyesuaian legacy game.js 736), localStorage [12,13], select tampil 13',
+    hr2.open === '12' && hr2.close === '13' && JSON.stringify(hr2.ls.biz[0].hours) === '[12,13]',
+    'tutup=' + hr2.close);
+
+  await page.click('#ctxbody [data-act="hreset"]');
+  await page.waitForTimeout(250);
+  const hr3 = await page.evaluate(() => ({
+    open: (document.querySelector('#ctxbody select[data-hsel="hopen"]') || {}).value,
+    close: (document.querySelector('#ctxbody select[data-hsel="hclose"]') || {}).value,
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+  }));
+  check('W73d kembalikan jadwal standar (hreset legacy) → [10,22] TERSIMPAN + pesan hijau',
+    hr3.open === '10' && hr3.close === '22' && JSON.stringify(hr3.ls.biz[0].hours) === '[10,22]'
+    && /standar katalog/.test(hr3.msg || ''),
+    'msg="' + hr3.msg + '"');
+
+  // W74 penugasan karyawan (staffmodal game.js 668 + massign 669):
+  // SEMUA karyawan dengan toggle Lepas/Tugaskan; nonaktif jujur saat
+  // slot penuh; gratis, langsung tersimpan.
+  await page.click('#ctx [data-tab="karyawan"]');
+  await page.waitForTimeout(200);
+  const st0 = await page.evaluate(() => ({
+    head: (document.querySelector('#ctxbody .note') || {}).textContent,
+    rows: [...document.querySelectorAll('#ctxbody [data-act="massign"]')].map(b =>
+      ({ arg: b.dataset.arg, d: b.disabled, t: b.textContent.trim() })),
+  }));
+  check('W74a tab Karyawan (staffmodal legacy): 12 baris toggle · resto 3/4 slot · x7/x8/x9 "Lepas" · lainnya "Tugaskan" · peran cocok tercantum',
+    st0.rows.length === 12
+    && st0.rows[0].t === 'Lepas' && st0.rows[1].t === 'Lepas' && st0.rows[2].t === 'Lepas'
+    && st0.rows[3].t === 'Tugaskan' && st0.rows[11].t === 'Tugaskan'
+    && st0.rows.every(r => !r.d)
+    && /Resto Ayam Sukamaju: 3\/4 slot terisi/.test(st0.head)
+    && st0.head.includes('Peran cocok: Koki, Pelayan, Kasir'),
+    'baris=' + st0.rows.length);
+
+  await page.click('#ctxbody [data-act="massign"][data-arg="x7"]');
+  await page.waitForTimeout(250);
+  const st1 = await page.evaluate(() => ({
+    msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent,
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    row: (() => { const b = document.querySelector('#ctxbody [data-act="massign"][data-arg="x7"]'); return b ? { t: b.textContent.trim(), d: b.disabled } : null; })(),
+  }));
+  check('W74b lepas Pak Bowo (massign legacy, gratis): biz null TERSIMPAN · teks toast jalur select legacy · tombol jadi "Tugaskan"',
+    st1.ls.staff[0].biz === null
+    && st1.msg === 'Pak Bowo dilepas dari tugas.'
+    && st1.row.t === 'Tugaskan' && st1.row.d === false,
+    'msg="' + st1.msg + '"');
+
+  // isi slot sampai penuh: rotasi Mbak Ayu (x18) + Mas Yoga (x11) ke resto.
+  await page.click('#ctxbody [data-act="massign"][data-arg="x18"]');
+  await page.waitForTimeout(200);
+  await page.click('#ctxbody [data-act="massign"][data-arg="x11"]');
+  await page.waitForTimeout(250);
+  const st2 = await page.evaluate(() => ({
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    x12: (() => { const b = document.querySelector('#ctxbody [data-act="massign"][data-arg="x12"]'); return b ? { d: b.disabled, t: b.textContent.trim() } : null; })(),
+    snap: window.__W3.snap(),
+  }));
+  check('W74c rotasi mengisi slot 4/4: Mbak Ayu & Mas Yoga pindah ke resto (TERSIMPAN) · tombol "Tugaskan" berikut nonaktif jujur (slot penuh, padanan modal legacy) · kas/energi tak tersentuh',
+    st2.ls.staff[11].biz === 'x1' && st2.ls.staff[4].biz === 'x1'
+    && st2.x12.d === true && st2.x12.t === 'Tugaskan'
+    && Math.abs(st2.snap.cash - (658351012.919632 - 13e6)) < 1 && st2.snap.energy === 120,
+    'x18=' + st2.ls.staff[11].biz + ' x11=' + st2.ls.staff[4].biz);
+
+  // W75 stempel akhir: seluruh aksi paritas meninggalkan save pemain.
+  const fin2 = await page.evaluate(() => ({
+    ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+    hudCash: document.getElementById('hudcash').textContent,
+    stats: window.__W3.save(),
+  }));
+  check('W75 localStorage stempel paritas penuh: price 1,25 · menu 4 (paket+madu) · inv 277 jt · jadwal [10,22] · x7 lepas, x18/x11 di resto · capex 13 jt · kas ' + fin2.hudCash,
+    fin2.ls.biz[0].price === 1.25
+    && fin2.ls.biz[0].menu.length === 4 && fin2.ls.biz[0].inv === 277e6
+    && JSON.stringify(fin2.ls.biz[0].hours) === '[10,22]'
+    && fin2.ls.staff[0].biz === null && fin2.ls.staff[11].biz === 'x1' && fin2.ls.staff[4].biz === 'x1'
+    && fin2.ls.today.capex === 13e6 && fin2.hudCash === 'Rp 645.351.013',
+    'tulisan save=' + fin2.stats.writes);
+
+  check('W76 tanpa error halaman/konsol sepanjang suite (termasuk harga/jadwal/menu/penugasan paritas)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();
