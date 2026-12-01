@@ -94,6 +94,35 @@
 // berturut-turut, disiplin yang sudah dipakai sejak fase 4) + harness
 // angka profil `npm run profile` (tools/profile.mjs, laporan
 // docs/PERFORMANCE-REPORT.md) — W115 memverifikasi hook fase 8.
+// FASE 8 SUBSISTEM 2 (W116–W120): INPUT KAMERA LENGKAP + MOBILE —
+// modul murni src/ts/camerainput.ts (WASD/panah vektor + deteksi
+// klik-ganda jendela+radius) diuji node tests/camerainput.test.js;
+// blok ini menguji WIRING browser nyata: plugin pixi-viewport pinch
+// (dua jari) + decelerate (inersia) terpasang, tombol WASD/panah →
+// SATU ticker (guard mengetik-di-formulir), klik-ganda mouse → fokus
+// (petak jalan kosong, luar grid, bangunan terpilih), pinch sentuh
+// sintetis dua pointer → zoom masuk; LALU halaman MOBILE terpisah
+// (390×844 isMobile+hasTouch, boot gerbang→tamu seperti pemain nyata):
+// bottom sheet PEEK (gagak + ringkasan, minimap disembunyikan) ↔
+// TERBUKA (panel + minimap, anchor atas bar bawah), ketuk bangunan
+// (sentuh NYATA), ketuk gagak = tutup, seret kecil vs seret-tutup
+// (DISMISS_PX), ketuk-GANDA → fokus, target sentuh ≥ 40px, tanpa
+// overflow, lalu ORIENTASI/matriks spec: lanskap 844×390 (kolom
+// gulir layar pendek), tablet 768×1024 (mengambang + pointer:coarse),
+// ponsel 360×800 & 430×932.
+// KEJUJURAN LINGKUNGAN (diukur saat pengembangan, lihat KNOWN-ISSUES
+// #48): event loop headless tersendat 400–1000 ms per macro-task —
+// dblclick NYATA Playwright menghasilkan jarak dua event 'clicked'
+// 508–795 ms, TIDAK PERNAH < jendela produksi 350 ms. Maka: (a) wiring
+// klik-ganda/ketuk-ganda diuji dengan klik NYATA + jendela diperlebar
+// via tuas uji __W3.debug.setDblMs (KONSTANTA 350 ms diuji node
+// K1/D2/D6 — pemain nyata selalu default); (b) luncur inersia diuji
+// lewat seret PointerEvent SINTETIS BATCH-SINKRON (down+move×6+up dalam
+// SATU macro-task) karena jendela internal 100 ms plugin decelerate
+// (hardcoded pixi-viewport, bukan konstanta kita) tak terjangkau kadens
+// headless dari input nyata; (c) pinch tetap dua PointerEvent sentuh
+// sintetis (Playwright tanpa API dua-jari); perangkat/GPU nyata tidak
+// pernah diklaim.
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
@@ -4061,7 +4090,514 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
       && r1back === resBefore && afterBack.resolution === resBefore && afterBack.live);
   }
 
-  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF fase 6–8)',
+  /* ---------- FASE 8 SUBSISTEM 2 — input kamera NYATA (W116–W117, halaman desktop) ----------
+   * Logika murni (vektor WASD, jendela klik-ganda) sudah diuji node
+   * (tests/camerainput.test.js); di sini WIRING browser: plugin
+   * pinch/decelerate pixi-viewport, keydown → Set → SATU ticker, klik
+   * ganda → animate fokus, seret → inersia. Semua lewat INPUT NYATA
+   * (keyboard/mouse) kecuali pinch yang disintesis dua PointerEvent
+   * sentuh (Playwright tidak punya API dua-jari — jujur dilabel). */
+  {
+    // deterministik: fokus keluar dari kontrol apa pun + kamera reset.
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+    await page.click('#reset');
+    await page.waitForTimeout(420);
+
+    // W116a — zoom wheel (input nyata) membuka ruang gerak clamp, lalu
+    // plugin fase 8 harus BENAR-BENAR terpasang di viewport + kanvas
+    // menolak gestur halaman (touch-action none — spec "no accidental
+    // scroll").
+    await page.mouse.move(640, 360);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
+    await page.waitForTimeout(320);
+    const z = await page.evaluate(() => ({
+      cam: window.__W3.camera(),
+      pinch: !!window.__W3.viewport.plugins.plugins['pinch'],
+      decel: !!window.__W3.viewport.plugins.plugins['decelerate'],
+      ta: getComputedStyle(document.querySelector('#stage canvas')).touchAction,
+    }));
+    check('W116a zoom wheel → ruang gerak clamp + plugin fase 8 TERPASANG: pinch (dua jari) + decelerate (inersia) + touch-action:none di kanvas (spec §Camera and world)',
+      z.cam.scale > 1.4 && z.cam.scale <= 2.5 && z.pinch && z.decel && z.ta === 'none',
+      'skala ' + z.cam.scale.toFixed(3) + ' · touch-action=' + z.ta);
+
+    // W116b — guard formulir: menahan tombol saat fokus di kolom input
+    // TIDAK menggeser kamera (mengetik w/a/s/d di gerbang/profil aman).
+    await page.evaluate(() => {
+      const inp = document.createElement('input');
+      inp.id = 'w116tmp';
+      inp.style.cssText = 'position:fixed;left:200px;top:200px;z-index:99';
+      document.body.appendChild(inp);
+      inp.focus();
+    });
+    const g0 = (await page.evaluate(() => window.__W3.camera())).center;
+    await page.keyboard.down('d');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('d');
+    const g1 = await page.evaluate(() => window.__W3.camera());
+    await page.evaluate(() => document.getElementById('w116tmp').remove());
+    check('W116b guard formulir (inFormTarget): menahan d dengan fokus di kolom input TIDAK menggeser kamera + tanda tombol tidak nyangkut',
+      g1.center.x === g0.x && g1.center.y === g0.y && !g1.keys.d,
+      'Δ=(' + (g1.center.x - g0.x) + ',' + (g1.center.y - g0.y) + ')');
+
+    // W116c — WASD nyata: tahan d → pusat bergeser +X konstan
+    // KEY_PAN_SPEED×dt dari SATU ticker (clamp dunia dijaga plugin).
+    // POLL sampai ≥60 px (pola W53a — rAF headless bisa lambat di
+    // bawah beban; tidur tetap berasumsi jumlah frame).
+    const k0 = (await page.evaluate(() => window.__W3.camera())).center;
+    await page.keyboard.down('d');
+    let kMoved = false;
+    try {
+      await page.waitForFunction(x0 => window.__W3.camera().center.x > x0 + 60, k0.x, { timeout: 6000 });
+      kMoved = true;
+    } catch (e) { /* dilaporkan jujur lewat kMoved */ }
+    await page.keyboard.up('d');
+    await page.waitForTimeout(150);
+    const k1 = await page.evaluate(() => window.__W3.camera());
+    check('W116c WASD nyata: tahan d → pusat kamera bergeser +X (420 px dunia/dtk × dt ticker; poll sampai ≥60 px; Y tak tersentuh)',
+      kMoved && k1.center.x > k0.x + 60 && Math.abs(k1.center.y - k0.y) < 2 && !k1.keys.d,
+      'Δx=' + Math.round(k1.center.x - k0.x));
+
+    // W116d — panah ≡ WASD (KEY_OF); tombol tidak nyangkut setelah lepas.
+    const a0 = (await page.evaluate(() => window.__W3.camera())).center;
+    await page.keyboard.down('ArrowDown');
+    let aMoved = false;
+    try {
+      await page.waitForFunction(y0 => window.__W3.camera().center.y > y0 + 40, a0.y, { timeout: 6000 });
+      aMoved = true;
+    } catch (e) { /* dilaporkan jujur lewat aMoved */ }
+    await page.keyboard.up('ArrowDown');
+    await page.waitForTimeout(150);
+    const a1 = await page.evaluate(() => window.__W3.camera());
+    check('W116d panah SETARA WASD (KEY_OF): tahan ↓ → +Y (poll sampai ≥40 px); keysHeld kosong setelah lepas (tidak ada tombol nyangkut)',
+      aMoved && a1.center.y > a0.y + 40 && a1.center.x === a0.x
+      && !Object.values(a1.keys).some(Boolean),
+      'Δy=' + Math.round(a1.center.y - a0.y));
+
+    // W117a–c — klik-GANDA → fokus. KEJUJURAN LINGKUNGAN: event loop
+    // headless terukur tersendat 400–1000 ms per macro-task (dblclick
+    // NYATA Playwright menghasilkan jarak dua event 'clicked' 508–795
+    // ms — diukur saat pengembangan), sehingga pasangan < 350 ms dari
+    // input nyata TIDAK DETERMINISTIK di sini. Wiring browser diuji
+    // dengan jendela yang diperlebar lewat tuas uji __W3.debug.setDblMs
+    // (input klik tetap NYATA penuh: federated → clicked → dblTapHit →
+    // onTileDouble → animate → clamp); KONSTANTA produksi 350 ms diuji
+    // node (tests/camerainput.test.js K1/D2/D6) — bukan diklaim dari
+    // sini. Tuas dipulihkan setelah W117c.
+    const dblWin = await page.evaluate(() => window.__W3.debug.setDblMs(6000));
+
+    // W117a — klik-GANDA di petak JALAN kosong (5,3) → fokus ke titik itu.
+    // (state = game baru W114z2 — petak (5,3) kosong; klik nyata ×2 →
+    // dblTapHit.) PENGUATAN (kelas W53a): posisi kamera setelah poll
+    // WASD W116c/d bergantung overshoot event-loop (126 px run ini,
+    // bisa lebih saat stall) → titik klik meluncur ke atas menempel
+    // kartu tutorial. Maka kamera DIPATKAN dulu ke (450,320) — titik
+    // klik jadi deterministik (890,435): bebas rail/HUD/kartu/bar
+    // bawah/kolom kanan di state mana pun.
+    await page.evaluate(() => window.__W3.viewport.animate({ time: 250, position: { x: 450, y: 320 } }));
+    await page.waitForTimeout(340);
+    const pt53 = await page.evaluate(() => {
+      const r = document.querySelector('#stage canvas').getBoundingClientRect();
+      const p = window.__W3.toScreen(550, 350); // tpos(5,3) — petak jalan
+      return { x: r.left + p.x, y: r.top + p.y };
+    });
+    await page.mouse.click(pt53.x, pt53.y);
+    await page.mouse.click(pt53.x, pt53.y);
+    await page.waitForTimeout(450);
+    const f53 = await page.evaluate(() => window.__W3.camera().center);
+    check('W117a klik-GANDA (mouse NYATA, jendela uji ' + dblWin + ' ms — konstanta 350 diuji node): dua klik di petak jalan kosong (5,3) menganimasikan kamera ke titik itu (±12 px, animasi 300 ms)',
+      Math.abs(f53.x - 550) <= 12 && Math.abs(f53.y - 350) <= 12,
+      'pusat=(' + Math.round(f53.x) + ',' + Math.round(f53.y) + ')');
+
+    // W117b — klik-ganda LUAR GRID (atas dunia): pusatkan ke titik dunia,
+    // clamp jujur (y dipatok tepi atas yang terlihat). GEOMETRI: pada
+    // zoom 2,5 dari pusat (550,350) titik (350,150) jatuh DI LUAR layar
+    // (y layar −140 → klik tak pernah sampai ke kanvas) — geser dulu ke
+    // (450,210) supaya titik itu terlihat (y layar 210, bebas HUD/kartu
+    // tutorial), lalu klik-ganda → animate kembali ke (350,150) yang
+    // di dalam clamp (y≥144, x≥256 — bukan underflow).
+    await page.evaluate(() => window.__W3.viewport.animate({ time: 250, position: { x: 450, y: 210 } }));
+    await page.waitForTimeout(340);
+    const ptOut = await page.evaluate(() => {
+      const r = document.querySelector('#stage canvas').getBoundingClientRect();
+      const p = window.__W3.toScreen(350, 150); // luar grid (i=-1)
+      return { x: r.left + p.x, y: r.top + p.y, in: p.x >= 0 && p.x <= 1280 && p.y >= 0 && p.y <= 720 };
+    });
+    await page.mouse.click(ptOut.x, ptOut.y);
+    await page.mouse.click(ptOut.x, ptOut.y);
+    await page.waitForTimeout(450);
+    const fOut = await page.evaluate(() => {
+      const cam = window.__W3.camera();
+      const sw = window.innerWidth / (2 * cam.scale);
+      const sh = window.innerHeight / (2 * cam.scale);
+      return { cam, exp: { x: Math.min(Math.max(350, sw), 900 - sw), y: Math.min(Math.max(150, sh), 640 - sh) } };
+    });
+    check('W117b klik-ganda LUAR GRID (setelah geser kamera supaya titik terlihat di layar — geometri zoom 2,5) → pusatkan ke titik itu + clamp jujur (bukan underflow: y 150 ≥ tepi 144)',
+      Math.abs(fOut.cam.center.x - fOut.exp.x) <= 12 && Math.abs(fOut.cam.center.y - fOut.exp.y) <= 12,
+      'pusat=(' + Math.round(fOut.cam.center.x) + ',' + Math.round(fOut.cam.center.y) + ') · clamp=(' + Math.round(fOut.exp.x) + ',' + Math.round(fOut.exp.y) + ')');
+
+    // W117c — klik-ganda BANGUNAN → kamera fokus ke sprite + bangunan
+    // TERPILIH (panel kontekstual terbuka). Target animate = posisi
+    // SPRITE (jangkar), dipatok clamp batas dunia (dihitung ulang di
+    // halaman dari formula pixi-viewport Clamp). DUA pelajaran run
+    // pertama (bug asersi test, bukan fitur — fitur terbukti hidup di
+    // diagnosis): (a) TITIK KLIK = PUSAT PETAK TERDAFTAR tpos(tile),
+    // BUKAN jangkar sprite — pickAt mencocokkan petak terdaftar
+    // (padanan klik-petak legacy) sedangkan jangkar = dasar sprite yang
+    // bisa jatuh di petak tetangga (resto: jangkar (400,356) → petak
+    // (4,5), petak terdaftar (3,4) → klik di jangkar TIDAK menyeleksi);
+    // (b) jangan asumsikan entities[0] — state suite = game baru
+    // W114z2 → entities[0] = gudang (ASET, bukan biz), dan di state
+    // fixture entities[0] = freezer x23 — pilih entitas BIZ pertama
+    // yang PUSAT PETAKNYA terlihat di ZONA AMAN klik dari kamera
+    // (550,350): melewati rail kiri (~150 px) / HUD / kartu tutorial /
+    // bar bawah / kolom kanan (diagnosis: pusat petak kopi x2 (350,300)
+    // → layar (140,235) jatuh DI ATAS RAIL → ditolak filter; resto x1
+    // pusat (400,325) → layar (265,298) ✓ dipilih — sama di game baru
+    // maupun fixture).
+    await page.evaluate(() => window.__W3.viewport.animate({ time: 250, position: { x: 550, y: 350 } }));
+    await page.waitForTimeout(340);
+    const ent = await page.evaluate(() => {
+      const r = document.querySelector('#stage canvas').getBoundingClientRect();
+      let best = null, bestD = 1e9, bestPt = null;
+      for (const s of window.__W3.scene.entities) {
+        if (s.kind !== 'biz' || !s.tile) continue;
+        // tpos(i,j) = (450+(i-j)·50, 150+(i+j)·25) — proyeksi iso,
+        // satu sumber dengan src/ts/world.ts (jangan pakai jangkar!).
+        const tx = 450 + (s.tile.i - s.tile.j) * 50;
+        const ty = 150 + (s.tile.i + s.tile.j) * 25;
+        const p = window.__W3.toScreen(tx, ty);
+        const sx = r.left + p.x, sy = r.top + p.y;
+        if (sx < 200 || sx > 900 || sy < 150 || sy > 620) continue;   // zona aman klik
+        const d = Math.hypot(sx - 640, sy - 360);
+        if (d < bestD) { bestD = d; best = s; bestPt = { sx, sy }; }
+      }
+      if (!best) return null;
+      return { id: best.id, x: best.x, y: best.y, sx: bestPt.sx, sy: bestPt.sy };
+    });
+    let fEnt = null;
+    if (ent) {
+      await page.mouse.click(ent.sx, ent.sy);
+      await page.mouse.click(ent.sx, ent.sy);
+      await page.waitForTimeout(450);
+      fEnt = await page.evaluate(e => {
+        const cam = window.__W3.camera();
+        const sw = window.innerWidth / (2 * cam.scale);
+        const sh = window.innerHeight / (2 * cam.scale);
+        const exp = {
+          x: Math.min(Math.max(e.x, sw), 900 - sw),
+          y: Math.min(Math.max(e.y, sh), 640 - sh),
+        };
+        return { cam, exp, sel: (window.__W3.selected() || {}).id, panel: window.__W3.panel().kind };
+      }, { x: ent.x, y: ent.y });
+    }
+    check('W117c klik-ganda BANGUNAN → fokus + TERPILIH: klik di PUSAT PETAK TERDAFTAR (tpos — padanan klik-petak legacy, bukan jangkar sprite) → kamera ke posisi sprite (clamp batas dihitung formula plugin) + panel kontekstual terbuka (' + (ent ? ent.id : 'TIDAK ADA BIZ DI ZONA AMAN') + ')',
+      !!ent && !!fEnt && Math.abs(fEnt.cam.center.x - fEnt.exp.x) <= 12 && Math.abs(fEnt.cam.center.y - fEnt.exp.y) <= 12
+      && fEnt.sel === ent.id && fEnt.panel === 'building',
+      ent && fEnt ? 'pusat=(' + Math.round(fEnt.cam.center.x) + ',' + Math.round(fEnt.cam.center.y) + ') · target clamp=(' + Math.round(fEnt.exp.x) + ',' + Math.round(fEnt.exp.y) + ')' : 'filter zona aman tidak menemukan biz');
+
+    // pulihkan jendela produksi — tuas uji hanya untuk W117a–c.
+    await page.evaluate(() => window.__W3.debug.setDblMs(350));
+
+    // W117d — INERSIA: dua lapis kejujuran lingkungan. (1) seret input
+    // NYATA → kamera bergeser (drag hidup) TETAPI plugin decelerate
+    // punya jendela internal 100 ms (hardcoded pixi-viewport, bukan
+    // konstanta kita) — kadens event headless ~90–100 ms per langkah
+    // membuat pointerup SELALU jatuh > 100 ms setelah move terakhir →
+    // kecepatan tak pernah terekam dari seret input nyata di sini.
+    // (2) karena itu luncurnya diuji lewat seret PointerEvent SINTETIS
+    // BATCH-SINKRON (down + 6 move + up dalam SATU macro-task — jalur
+    // event Pixi yang sama, kadens dipadatkan supaya masuk jendela
+    // plugin): kecepatan TEREKAM → kamera meluncur + event moved
+    // type 'decelerate' — perangkat nyata tidak diklaim.
+    const i0 = (await page.evaluate(() => window.__W3.camera())).center;
+    await page.mouse.move(640, 360);
+    await page.mouse.down();
+    await page.mouse.move(500, 380, { steps: 12 });
+    await page.mouse.up();
+    const i1 = await page.evaluate(() => window.__W3.camera().center);
+    const batch = await page.evaluate(() => {
+      window.__decelMoved = [];
+      window.__W3.viewport.on('moved', e => { if (e.type === 'decelerate') window.__decelMoved.push(1); });
+      const cv = document.querySelector('#stage canvas');
+      const r = cv.getBoundingClientRect();
+      const mk = (type, x, y) => cv.dispatchEvent(new PointerEvent(type, {
+        pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+        clientX: x, clientY: y, screenX: x, screenY: y,
+        bubbles: true, cancelable: true, composed: true, view: window,
+      }));
+      const c0 = window.__W3.camera().center;
+      mk('pointerdown', r.left + 640, r.top + 360);
+      for (let k = 1; k <= 6; k++) mk('pointermove', r.left + 640 - k * 20, r.top + 360 + k * 3);
+      mk('pointerup', r.left + 520, r.top + 378);
+      const dec = window.__W3.viewport.plugins.plugins['decelerate'];
+      return { c0: { x: c0.x, y: c0.y }, c1: { x: window.__W3.camera().center.x, y: window.__W3.camera().center.y }, vel: dec.x };
+    });
+    let glide = false;
+    try {
+      await page.waitForFunction(x0 => window.__W3.camera().center.x > x0 + 1.5, batch.c1.x, { timeout: 5000 });
+      glide = true;
+    } catch (e) { /* dilaporkan jujur lewat glide */ }
+    await page.waitForTimeout(250);
+    const batchEnd = await page.evaluate(() => ({ c: window.__W3.camera().center, moved: window.__decelMoved.length }));
+    check('W117d INERSIA (decelerate): seret NYATA kiri 140 px → kamera bergeser kanan +' + Math.round(i1.x - i0.x) + ' · seret sintetis BATCH-SINKRON (jendela 100 ms plugin tak terjangkau kadens headless — jujur berlabel) → kecepatan TEREKAM lalu kamera MELUNCUR searah +X sesudah lepas + event moved decelerate ×' + batchEnd.moved,
+      i1.x > i0.x + 20
+      && batch.c1.x > batch.c0.x + 20
+      && Math.abs(batch.vel) > 0
+      && glide && batchEnd.c.x > batch.c1.x + 1.5 && batchEnd.moved > 0,
+      'seret nyata +' + Math.round(i1.x - i0.x) + ' → seret batch +' + Math.round(batch.c1.x - batch.c0.x) + ' (vel ' + (Math.round(batch.vel * 100) / 100) + ' px/ms) → luncur +' + Math.round((batchEnd.c.x - batch.c1.x) * 10) / 10 + ' px dunia');
+
+    // W117e — PINCH dua jari (sintetis jujur: Playwright tanpa API
+    // dua-jari → dua PointerEvent sentuh di kanvas; perangkat nyata
+    // tidak diklaim). ZOOM-OUT DULU (wheel +120 ×8 → clamp MIN 0,8:
+    // rumus wheel pixi-viewport 2^((1+0,1)·−120/500) per event =
+    // ×0,8325 → 2,5·0,8325^8 = 0,52 → dipaton 0,8): W116a menaikkan
+    // skala ke clamp maksimum 2,5 — pinch "zoom masuk" mustahil
+    // menaikkan skala dari maksimum (kegagalan run pertama justru
+    // menangkap bug asersi ini, bukan bug fitur). Dua jari menjauh
+    // 60→276 px → skala naik (clamp 2,5 jujur bila tercapai).
+    await page.mouse.move(640, 360);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 120);
+    await page.waitForTimeout(320);
+    const pinch = await page.evaluate(async () => {
+      const cv = document.querySelector('#stage canvas');
+      const r = cv.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const s0 = window.__W3.camera().scale;
+      const mk = (type, id, x, y) => cv.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0, buttons: 1,
+        clientX: x, clientY: y, screenX: x, screenY: y, width: 23, height: 23,
+        bubbles: true, cancelable: true, composed: true, view: window,
+      }));
+      mk('pointerdown', 1, cx - 30, cy);
+      mk('pointerdown', 2, cx + 30, cy);
+      for (let k = 1; k <= 6; k++) {
+        mk('pointermove', 1, cx - 30 - k * 18, cy - k * 4);
+        mk('pointermove', 2, cx + 30 + k * 18, cy + k * 4);
+        await new Promise(rs => setTimeout(rs, 16));
+      }
+      mk('pointerup', 1, cx - 138, cy - 24);
+      mk('pointerup', 2, cx + 138, cy + 24);
+      await new Promise(rs => setTimeout(rs, 220));
+      return { s0, s1: window.__W3.camera().scale };
+    });
+    check('W117e PINCH dua jari (PointerEvent sentuh sintetis — perangkat nyata tidak diklaim; SETELAH zoom-out wheel ×8 ke clamp MIN 0,8): jari menjauh 60→276 px → skala naik >×1,15 menuju clamp 2,5',
+      pinch.s1 > pinch.s0 * 1.15,
+      'skala ' + pinch.s0.toFixed(3) + '→' + pinch.s1.toFixed(3));
+  }
+
+  /* ---------- FASE 8 SUBSISTEM 2 — halaman MOBILE terpisah (W118–W120) ----------
+   * Konteks baru (localStorage bersih → gerbang → tamu, seperti pemain
+   * nyata pertama kali) dengan emulasi ponsel Playwright (isMobile +
+   * hasTouch): bottom sheet, sentuh NYATA (touchscreen), orientasi &
+   * matriks breakpoint spec §Performance QA. */
+  {
+    const mob = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const merr = [];
+    mob.on('pageerror', e => merr.push(String(e)));
+    mob.on('console', m => { if (m.type() === 'error') merr.push(m.text()); });
+    await mob.goto(url, { waitUntil: 'load' });
+    await mob.waitForSelector('#gate', { timeout: 15000 });
+    await mob.waitForFunction(() => !document.getElementById('g-guest').disabled, null, { timeout: 8000 });
+    await mob.click('#g-guest');
+    await mob.waitForFunction(() => {
+      const c = document.querySelector('#stage canvas');
+      const cash = (document.getElementById('hudcash') || {}).textContent || '';
+      return !!(c && c.width > 0 && window.__W3 && /^Rp /.test(cash));
+    }, null, { timeout: 15000 });
+
+    // W118a — boot potret 390×844: lembaran bawah PEEK (gagak + ringkasan,
+    // minimap disembunyikan) ber-anchor DI ATAS bar bawah; rail tetap
+    // terjangkau; TANPA overflow horizontal; meta viewport-fit=cover.
+    const peek = await mob.evaluate(() => {
+      const r = document.getElementById('rcol').getBoundingClientRect();
+      return {
+        sheet: window.__W3.sheet(),
+        gr: getComputedStyle(document.getElementById('sheetgr')).display,
+        mmap: getComputedStyle(document.getElementById('mmap')).display,
+        sumShown: !document.getElementById('sum').hidden,
+        rectBottom: r.bottom, rectH: r.height, ih: innerHeight,
+        railW: document.getElementById('rail').getBoundingClientRect().width,
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+        meta: document.querySelector('meta[name=viewport]').getAttribute('content'),
+      };
+    });
+    check('W118a boot potret 390×844 (sentuh): bottom sheet PEEK — gagak tampil · panel tertutup · minimap disembunyikan · anchor atas bar bawah (bottom 844−58) · rail 58px · TANPA overflow-x · viewport-fit=cover',
+      peek.gr === 'flex' && peek.sheet.open === false && peek.sheet.hidden === true
+      && peek.mmap === 'none' && peek.sumShown
+      && Math.abs(peek.rectBottom - (peek.ih - 58)) <= 3 && peek.rectH > 50 && peek.rectH < 170
+      && Math.abs(peek.railW - 58) <= 2 && peek.overflowX <= 0
+      && /viewport-fit=cover/.test(peek.meta),
+      'lembaran ' + Math.round(peek.rectH) + 'px · bottom ' + Math.round(peek.rectBottom));
+
+    // W118b — ketuk resto (SENTUH NYATA) → panel = LEMBARAN TERBUKA:
+    // kelas .open (mengikuti atribut hidden #ctx — satu sumber) +
+    // minimap kembali tampil + tinggi lembaran tumbuh.
+    const ptResto = await mob.evaluate(() => {
+      const r = document.querySelector('#stage canvas').getBoundingClientRect();
+      const p = window.__W3.toScreen(400, 325); // resto x1 petak (3,4) fixture
+      return { x: r.left + p.x, y: r.top + p.y };
+    });
+    await mob.touchscreen.tap(ptResto.x, ptResto.y);
+    await mob.waitForTimeout(380);
+    const opened = await mob.evaluate(() => ({
+      sheet: window.__W3.sheet(),
+      mmap: getComputedStyle(document.getElementById('mmap')).display,
+      sel: (window.__W3.selected() || {}).id,
+      h: document.getElementById('rcol').getBoundingClientRect().height,
+    }));
+    check('W118b ketuk resto (touchscreen NYATA) → LEMBARAN TERBUKA: .open + panel hidup + minimap tampil + tinggi tumbuh (gagak+ringkasan+panel+minimap) + resto terpilih',
+      opened.sheet.open === true && opened.sheet.hidden === false && opened.mmap !== 'none'
+      && opened.sel === 'x1' && opened.h > 380,
+      'tinggi ' + Math.round(opened.h) + 'px');
+
+    // W118c — ketuk gagak → TUTUP kembali ke peek (panel.clear + rail
+    // "dunia" + minimap sembunyi) — jalur paling natural mobile.
+    const grPt = await mob.evaluate(() => {
+      const r = document.getElementById('sheetgr').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await mob.touchscreen.tap(grPt.x, grPt.y);
+    await mob.waitForTimeout(320);
+    const closed = await mob.evaluate(() => ({
+      sheet: window.__W3.sheet(),
+      mmap: getComputedStyle(document.getElementById('mmap')).display,
+      rail: (document.querySelector('#rail .ritem.on') || {}).dataset ? document.querySelector('#rail .ritem.on').dataset.rail : null,
+    }));
+    check('W118c ketuk gagak → TUTUP: kembali peek (panel.clear + minimap sembunyi) + rail kembali seksi "dunia" — satu sumber keadaan (hidden #ctx → .open)',
+      closed.sheet.open === false && closed.sheet.hidden === true && closed.mmap === 'none' && closed.rail === 'dunia');
+
+    // W118d — seret gagang: seret KECIL (24 px < DISMISS_PX 64) tetap
+    // terbuka (bukan ketukan palsu); seret 96 px ke bawah = TUTUP.
+    // POLL-UNTIL (kelas pengerasan W53a): event loop headless tersendat
+    // 400–1000 ms per macro-task — tidur tetap bisa membaca SEBELUM
+    // pointerup diproses (transform inline masih tertinggal), jadi
+    // tunggu keadaan akhirnya, bukan waktu.
+    await mob.touchscreen.tap(ptResto.x, ptResto.y);
+    await mob.waitForFunction(() => window.__W3.sheet().open === true, null, { timeout: 8000 });
+    const gr2 = await mob.evaluate(() => {
+      const r = document.getElementById('sheetgr').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await mob.mouse.move(gr2.x, gr2.y);
+    await mob.mouse.down();
+    await mob.mouse.move(gr2.x, gr2.y + 24, { steps: 4 });
+    await mob.mouse.up();
+    let smallOk = false;
+    try {
+      await mob.waitForFunction(() => document.getElementById('rcol').style.transform === '' && window.__W3.sheet().open === true, null, { timeout: 8000 });
+      smallOk = true;
+    } catch (e) { /* dilaporkan jujur lewat smallOk */ }
+    const afterSmall = await mob.evaluate(() => ({ open: window.__W3.sheet().open, tf: document.getElementById('rcol').style.transform }));
+    await mob.mouse.move(gr2.x, gr2.y);
+    await mob.mouse.down();
+    await mob.mouse.move(gr2.x, gr2.y + 96, { steps: 6 });
+    await mob.mouse.up();
+    let bigOk = false;
+    try {
+      await mob.waitForFunction(() => window.__W3.sheet().open === false && document.getElementById('rcol').style.transform === '', null, { timeout: 8000 });
+      bigOk = true;
+    } catch (e) { /* dilaporkan jujur lewat bigOk */ }
+    const afterBig = await mob.evaluate(() => ({ open: window.__W3.sheet().open, hidden: window.__W3.sheet().hidden, tf: document.getElementById('rcol').style.transform }));
+    check('W118d seret gagang: seret kecil 24px = tetap TERBUKA (transform inline dibersihkan) · seret 96px ke bawah = TUTUP (DISMISS_PX 64) — poll-until keadaan, bukan tidur tetap',
+      smallOk && afterSmall.open === true && afterSmall.tf === ''
+      && bigOk && afterBig.open === false && afterBig.hidden === true && afterBig.tf === '');
+
+    // W118e — target sentuh ≥ 40px (spec "readable touch controls"):
+    // semua tombol bar bawah + item rail + gagak lembaran.
+    const tgt = await mob.evaluate(() => {
+      const bad = [];
+      document.querySelectorAll('#bbar button').forEach(b => { if (b.getBoundingClientRect().height < 40) bad.push('bbar:' + b.textContent.trim()); });
+      document.querySelectorAll('.ritem').forEach(b => { if (b.getBoundingClientRect().height < 40) bad.push('rail:' + (b.textContent || '').trim().slice(0, 10)); });
+      if (document.getElementById('sheetgr').getBoundingClientRect().height < 40) bad.push('gagak');
+      return { bad };
+    });
+    check('W118e target sentuh ≥ 40px: seluruh tombol bar bawah + item rail + gagak lembaran (media ≤720px)',
+      tgt.bad.length === 0, tgt.bad.join(' · ').slice(0, 80) || 'semua lolos');
+
+    // W118f — ketuk-GANDA (sentuh NYATA) → fokus: petak KOSONG (0,2)
+    // world (355,178) — dipilih TINGGI di layar supaya tak tertutup
+    // lembaran (petak kosong → panel tetap tertutup → lembaran tetap
+    // peek) dan tak tertabrak HUD/kartu tutorial/rail; kamera
+    // menganimasi ke sana (y ponsel 844 tinggi = underflow clamp →
+    // terkunci 320, x bergerak 450→355). KEJUJURAN LINGKUNGAN (sama
+    // dengan W117a–c): dua ketukan touchscreen nyata berjarak > 350 ms
+    // di headless → jendela diperlebar via tuas uji setDblMs; klik
+    // tetap SENTUH NYATA ×2, konstanta 350 ms diuji node.
+    const dblWin = await mob.evaluate(() => window.__W3.debug.setDblMs(6000));
+    const dbl0 = await mob.evaluate(() => window.__W3.camera().center);
+    const ptDbl = await mob.evaluate(() => {
+      const r = document.querySelector('#stage canvas').getBoundingClientRect();
+      const p = window.__W3.toScreen(355, 178); // petak (0,2) kosong fixture
+      return { x: r.left + p.x, y: r.top + p.y };
+    });
+    await mob.touchscreen.tap(ptDbl.x, ptDbl.y);
+    await mob.touchscreen.tap(ptDbl.x, ptDbl.y);
+    await mob.waitForFunction(() => Math.abs(window.__W3.camera().center.x - 355) <= 12, null, { timeout: 8000 }).catch(() => { /* dinilai lewat dbl1 */ });
+    await mob.evaluate(() => window.__W3.debug.setDblMs(350));
+    const dbl1 = await mob.evaluate(() => ({
+      center: window.__W3.camera().center,
+      sel: (window.__W3.selected() || {}).id,
+      sheetOpen: window.__W3.sheet().open,
+    }));
+    check('W118f ketuk-GANDA (sentuh NYATA ×2, jendela uji ' + dblWin + ' ms — konstanta 350 diuji node) → fokus: kamera ke petak kosong (355,178) — pusat.x ' + Math.round(dbl0.x) + '→' + Math.round(dbl1.center.x) + ' · y underflow terkunci 320 · seleksi tetap null & lembaran tetap peek (petak kosong tak membuka panel)',
+      Math.abs(dbl1.center.x - 355) <= 12 && Math.abs(dbl1.center.y - 320) <= 6
+      && dbl1.sel === undefined && dbl1.sheetOpen === false,
+      'pusat=(' + Math.round(dbl1.center.x) + ',' + Math.round(dbl1.center.y) + ')');
+
+    // W119a — ORIENTASI lanskap 844×390 (telepon diputar): gagak
+    // disembunyikan (≤720px tidak berlaku → panel mengambang desktop)
+    // + layar-pendek → kolom kanan jadi KOLOM GULIR + tanpa overflow.
+    await mob.setViewportSize({ width: 844, height: 390 });
+    await mob.waitForTimeout(420);
+    const land = await mob.evaluate(() => ({
+      gr: getComputedStyle(document.getElementById('sheetgr')).display,
+      ovy: getComputedStyle(document.getElementById('rcol')).overflowY,
+      top: document.getElementById('rcol').getBoundingClientRect().top,
+      overflowX: document.documentElement.scrollWidth - innerWidth,
+      live: document.querySelector('#stage canvas').width > 0,
+    }));
+    check('W119a LANSKAP 844×390 (orientasi diputar): gagak lembaran disembunyikan · kolom kanan = KOLOM GULIR (max-height 560) · dunia tetap hidup · TANPA overflow-x',
+      land.gr === 'none' && land.ovy === 'auto' && land.top < 100 && land.overflowX <= 0 && land.live,
+      'overflowY=' + land.ovy + ' · top=' + Math.round(land.top));
+
+    // W119b — TABLET potret 768×1024: layout mengambang desktop +
+    // minimap tampil + target sentuh tetap ≥40px (pointer:coarse —
+    // hasTouch aktif) + tanpa overflow.
+    await mob.setViewportSize({ width: 768, height: 1024 });
+    await mob.waitForTimeout(420);
+    const tab = await mob.evaluate(() => ({
+      gr: getComputedStyle(document.getElementById('sheetgr')).display,
+      mmap: getComputedStyle(document.getElementById('mmap')).display,
+      bbarMin: Math.min(...[...document.querySelectorAll('#bbar button')].map(b => b.getBoundingClientRect().height)),
+      overflowX: document.documentElement.scrollWidth - innerWidth,
+    }));
+    check('W119b TABLET 768×1024 potret: panel mengambang (bukan lembaran) + minimap tampil + tombol bar ≥40px via pointer:coarse + tanpa overflow',
+      tab.gr === 'none' && tab.mmap !== 'none' && tab.bbarMin >= 40 && tab.overflowX <= 0,
+      'bbar min ' + Math.round(tab.bbarMin) + 'px');
+
+    // W119c — matriks ponsel spec 360×800 & 430×932: lembaran kembali
+    // (≤720px) ber-anchor bawah + tanpa overflow + target ≥40px.
+    const rows = [];
+    for (const [w, h] of [[360, 800], [430, 932]]) {
+      await mob.setViewportSize({ width: w, height: h });
+      await mob.waitForTimeout(360);
+      rows.push(await mob.evaluate(() => ({
+        gr: getComputedStyle(document.getElementById('sheetgr')).display,
+        anchor: Math.abs(document.getElementById('rcol').getBoundingClientRect().bottom - (innerHeight - 58)) <= 3,
+        bbarMin: Math.min(...[...document.querySelectorAll('#bbar button')].map(b => b.getBoundingClientRect().height)),
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+      })));
+    }
+    check('W119c matriks ponsel spec 360×800 & 430×932: lembaran ber-anchor bawah · target ≥40px · TANPA overflow-x di keduanya',
+      rows.every(r => r.gr === 'flex' && r.anchor && r.bbarMin >= 40 && r.overflowX <= 0),
+      rows.map(r => Math.round(r.overflowX)).join(' & '));
+
+    check('W120 halaman mobile (potret+lanskap+tablet+ponsel): nol error halaman/konsol sepanjang blok',
+      merr.length === 0, merr.slice(0, 3).join('; '));
+    await mob.close();
+  }
+
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF + INPUT KAMERA & MOBILE fase 6–8)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

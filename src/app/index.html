@@ -15,6 +15,10 @@
       font-family:'Plus Jakarta Sans',system-ui,sans-serif;overflow:hidden}
     #stage{position:fixed;inset:0}
     #stage canvas{display:block}
+    /* Fase 8 — sentuh dunia jangan jadi gestur halaman: seret/pinch di
+       kanvas = kamera, bukan scroll/zoom browser (spec §Camera and
+       world "no accidental scroll"). */
+    #stage,#stage canvas{touch-action:none}
     #ref{position:fixed;inset:0;display:none;background:var(--cream);z-index:5}
     #ref svg{width:100%;height:100%;display:block}
     button{font:inherit;font-size:12.5px;cursor:pointer;background:var(--surface);
@@ -157,6 +161,15 @@
     select{font:inherit;font-size:12px;background:var(--surface);color:var(--text);
       border:1px solid #d8cfb8;border-radius:8px;padding:5px 8px;max-width:132px;flex:none}
 
+    /* ---------- gagang bottom sheet (fase 8; hanya tampil mobile) ---------- */
+    #sheetgr{display:none;align-items:center;justify-content:center;gap:8px;
+      width:100%;min-height:42px;margin:0;padding:6px 10px;border:none;
+      background:none;cursor:pointer;touch-action:none}
+    #sheetgr .grbar{display:block;width:44px;height:5px;border-radius:99px;background:#c9c2ac}
+    #sheetgr .grlab{font-size:10.5px;color:var(--mut)}
+    #sheetgr:hover{border-color:transparent}
+    #sheetgr:hover .grbar{background:var(--sage)}
+
     /* ---------- modal cangkang (laporan offline fase 5; padanan
        .ov/.dlg showModal legacy game.js 636-638) ---------- */
     .ov{position:fixed;inset:0;z-index:80;background:rgba(52,58,54,.45);
@@ -247,17 +260,68 @@
     .ghealth button{font-size:11px;padding:4px 9px;margin-left:auto}
     .gfoot{color:var(--mut);font-size:10.5px;line-height:1.5;margin:12px 0 0}
 
-    /* ---------- mobile (matriks penuh dites fase 8) ---------- */
+    /* ---------- mobile (matriks penuh dites fase 8; bottom sheet) ----------
+       Kolom kanan (#rcol) menjadi LEMBARAN BAWAH ber-ANCHOR bawah
+       (tinggi mengikuti konten — TANPA transform peek, jadi tak pernah
+       "menggantung" keluar layar): peek = gagang + ringkasan (panel
+       tertutup); TERBUKA = panel penuh + minimap (maks 72vh, panel
+       digulir di dalam). Lembaran digeser kanan dari rail ikon supaya
+       navigasi 10 seksi tetap terjangkau pada SEMUA keadaan. Bar bawah
+       tetap terjangkau di bawahnya; HUD membungkus dua baris; target
+       sentuh ≥ 40px; safe-area notch (viewport-fit=cover sudah di meta).
+       Dunia tetap primer & interaktif. */
     @media (max-width:720px){
-      #hud{flex-wrap:wrap;height:auto;max-height:108px;gap:6px}
+      #hud{flex-wrap:wrap;height:auto;max-height:108px;gap:6px;
+        padding-top:calc(6px + env(safe-area-inset-top))}
       #hud .fps{display:none}
-      #rail{width:54px}
+      .hbtn{padding:9px 11px}
+      #rail{width:58px;top:0;bottom:calc(58px + env(safe-area-inset-bottom));
+        overflow-y:auto;padding-top:calc(114px + env(safe-area-inset-top))}
       #rail .rlabel{display:none}
-      #rcol{left:10px;right:10px;width:auto;top:auto;bottom:66px;max-height:46vh}
-      #bbar{left:10px;right:10px;transform:none;max-width:none}
+      .ritem{padding:11px 8px}
+      #railtoggle{padding:9px 0}
+      /* lembaran bawah: anchor di atas bar bawah; kelas .open mengikuti
+         atribut hidden panel (satu sumber — src/app/sheet.ts) + animasi
+         luncur kecil saat terbuka; minimap hanya pada keadaan terbuka
+         (peek tinggi = gagang + ringkasan saja, dunia tetap luas). */
+      #rcol{left:62px;right:0;top:auto;bottom:calc(58px + env(safe-area-inset-bottom));
+        width:auto;max-height:72vh;z-index:32;
+        background:var(--surface);border:1px solid var(--line);border-bottom:0;
+        border-radius:16px 16px 0 0;box-shadow:0 -10px 32px rgba(52,58,54,.16);
+        padding:0 10px calc(10px + env(safe-area-inset-bottom))}
+      #rcol.open{animation:sheetup .22s ease}
+      #rcol:not(.open) #mmap{display:none}
+      @keyframes sheetup{from{transform:translateY(26px);opacity:.6}
+        to{transform:translateY(0);opacity:1}}
+      #sheetgr{display:flex}
+      #sum{padding:7px 10px}
+      #ctx{min-height:200px}
+      #mmap{margin-top:8px;padding:6px 4px}
+      #mmap .mmapsvg{height:112px;width:auto;max-width:100%;display:block;margin:0 auto}
+      .mmaphd{margin-bottom:2px}
+      #bbar{left:8px;right:8px;transform:none;max-width:none;
+        bottom:calc(10px + env(safe-area-inset-bottom))}
+      #bbar button{min-height:42px;padding:8px 12px;font-size:13px}
       .devbar{display:none}
-      .tutcard{top:112px;width:calc(100vw - 20px)}
-      #toasts{bottom:150px}
+      .tutcard{top:calc(118px + env(safe-area-inset-top));width:calc(100vw - 16px)}
+      #toasts{bottom:calc(112px + env(safe-area-inset-bottom))}
+    }
+
+    /* ---------- layar PENDEK (telepon lanskap / jendela pendek):
+       kolom kanan jadi kolom gulir (minimap & panel tidak saling
+       menggusur ke nol — keduanya terjangkau lewat gulir) ---------- */
+    @media (max-height:560px){
+      #rcol{overflow-y:auto;pointer-events:auto}
+      #ctx{min-height:240px}
+      #mmap{margin-top:8px}
+    }
+
+    /* ---------- perangkat SENTUH berlayar lebar (tablet — pointer
+       kasar, tidak tergantung lebar media): target sentuh bar bawah
+       ≥ 40px juga di luar media ponsel (spec §Performance QA
+       "readable touch controls" untuk breakpoint tablet) ---------- */
+    @media (pointer:coarse){
+      #bbar button{min-height:42px;padding:8px 12px;font-size:13px}
     }
   </style>
 </head>

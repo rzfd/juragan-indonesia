@@ -122,6 +122,7 @@ import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
 import { createBuildLayer, type BuildLayer } from './world/buildLayer';
 import { createBuildMode, type BuildMode } from './buildMode';
 import { createMoveMode, type CityTool, type MoveMode, type PickedInfo } from './moveMode';
+import { createSheet } from './sheet';
 import { loadSave, makePersister, migrateBackupKey, newGameBackupKey, readRawSave, writeRawSave } from './persist';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
@@ -967,10 +968,23 @@ async function main(): Promise<void> {
   });
 
   // kolom kanan: ringkasan + panel + minimap mengalir vertikal (flex).
+  // Fase 8 subsistem 2: di layar sempit kolom ini menjadi BOTTOM SHEET
+  // (spec §Fullscreen shell "mobile bottom sheets") — gagang #sheetgr
+  // (ketuk/seret-ke-bawah = tutup) + kelas .open mengikuti atribut hidden
+  // panel (satu sumber; semua jalur menutup panel ikut otomatis). Di
+  // desktop gagang disembunyikan CSS, layout mengambang tak berubah.
   const rcol = document.createElement('div');
   rcol.id = 'rcol';
   rcol.append($('sum'), panel.root, minimap.root);
+  const sheet = createSheet({
+    sheetEl: rcol,
+    content: panel.root,
+    onHide() { panel.clear(); shell.setRailActive('dunia'); },
+  });
+  rcol.prepend(sheet.root);
   document.body.append(rcol);
+  /** Keadaan buka lembaran (hook uji __W3.sheet). */
+  const sheetOpen = (): boolean => sheet.isOpen();
 
   // klik luar popover menutupnya.
   document.addEventListener('click', ev => {
@@ -1218,18 +1232,43 @@ async function main(): Promise<void> {
     updateCam();
 
     // Tutorial langkah 'camera' (perluasan spec fase 7): kemajuan HANYA
-    // atas INPUT pengguna (MovedEvent.type drag/wheel/pinch), bukan
-    // gerakan programatik (animate/snap/clamp dari minimap, fokus panel,
-    // kamera reset) — 'moved' terpicu tiap frame saat menyeret, jadi
-    // guard urutan tutEvent membuat ini murah (no-op kecuali langkah
-    // aktif memang 'camera').
-    cam.viewport.on('moved', (e: { type: string }) => {
-      if (e.type !== 'drag' && e.type !== 'wheel' && e.type !== 'pinch') return;
+    // atas INPUT pengguna (MovedEvent.type drag/wheel/pinch — di fase 8
+    // juga WASD/panah via stepKeys), bukan gerakan programatik
+    // (animate/snap/clamp dari minimap, fokus panel, kamera reset) —
+    // 'moved' terpicu tiap frame saat menyeret, jadi guard urutan
+    // tutEvent membuat ini murah (no-op kecuali langkah aktif memang
+    // 'camera').
+    const tutCameraInput = (): void => {
       const adv = tutEvent(state, 'camera');
       if (adv) {
         tutToast(adv);
         persister.save(state);              // kemajuan langkah tersimpan walau tanpa aksi lain
         if (pixiApp) updateHud(pixiApp.ticker.FPS);
+      }
+    };
+    cam.viewport.on('moved', (e: { type: string }) => {
+      if (e.type !== 'drag' && e.type !== 'wheel' && e.type !== 'pinch') return;
+      tutCameraInput();
+    });
+
+    // Fase 8 subsistem 2 — klik-GANDA / ketuk-GANDA → fokus (spec
+    // §Camera and world "double-click focus ... double tap"): klik
+    // pertama tetap seleksi biasa (onTileClick di atas), klik kedua
+    // cepat di titik yang sama menganimasikan kamera ke sana; petak
+    // terisi juga memastikan bangunan terpilih (panel terbuka). Mode
+    // kota (bangun/pindah) mengonsumsi klik — tanpa fokus ganda.
+    cam.onTileDouble((tile, wpt) => {
+      if (bm?.active || mm?.active) return;
+      if (!tile) {                                    // luar grid: pusatkan ke titik itu saja
+        cam.viewport.animate({ time: 300, position: { x: wpt.x, y: wpt.y } });
+        return;
+      }
+      const sp = pickAt(scene, tile.i, tile.j);
+      if (sp) {
+        select(sp);
+        cam.viewport.animate({ time: 300, position: { x: sp.x, y: sp.y } });
+      } else {
+        cam.viewport.animate({ time: 300, position: { x: wpt.x, y: wpt.y } });
       }
     });
 
@@ -1344,6 +1383,22 @@ async function main(): Promise<void> {
         transitions: quality.transitions(),
         samples: quality.snapshot(),
       }),
+      /** Hook uji fase 8 subsistem 2 — input kamera: tombol WASD/panah
+       *  yang ditahan, pusat kamera (px dunia), skala zoom. */
+      camera: () => ({
+        keys: cam.keysHeld(),
+        center: { x: Math.round(cam.viewport.center.x * 10) / 10, y: Math.round(cam.viewport.center.y * 10) / 10 },
+        scale: Math.round(cam.viewport.scale.x * 1000) / 1000,
+      }),
+      /** Hook uji fase 8 subsistem 2 — bottom sheet mobile: keadaan buka
+       *  (kelas .open #rcol mengikuti atribut hidden panel) + posisi
+       *  layar lembaran (peek vs terbuka penuh). */
+      sheet: () => ({
+        open: sheetOpen(),
+        hidden: panel.root.hidden,
+        top: Math.round(rcol.getBoundingClientRect().top),
+        height: Math.round(rcol.getBoundingClientRect().height),
+      }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
         news: state.news.length, news0: state.news.length ? state.news[0].t : null,
@@ -1443,6 +1498,15 @@ async function main(): Promise<void> {
           app.renderer.resize(stgEl ? stgEl.clientWidth : app.renderer.width, stgEl ? stgEl.clientHeight : app.renderer.height, r);
           return app.renderer.resolution;
         },
+        /** Fase 8 subsistem 2 — tuas UJI jendela klik-ganda (produksi
+         *  350 ms, diuji node tests/camerainput.test.js K1/D2): event
+         *  loop headless terukur tersendat 400–1000 ms per macro-task
+         *  (dblclick nyata 508–795 ms) sehingga wiring browser diuji
+         *  dengan jendela diperlebar; pemain nyata selalu default. */
+        setDblMs(n: number) {
+          cam.setDblMs(n);
+          return n > 0 ? n : 350;
+        },
         rainOffset: () => amb.rainOffset(),
         rainDist: () => amb.rainDist(),
         raining: () => env.rain,
@@ -1475,6 +1539,12 @@ async function main(): Promise<void> {
     let tsAcc = 0;                     // kadens lastTs (lihat komentar di ticker)
     app.ticker.add(t => {
       const dt = Math.min(t.deltaMS / 1000, 0.1);
+      // Fase 8 subsistem 2 — WASD/panah: SATU ticker menggerakkan kamera
+      // juga (spec §Architecture "one animation clock"). moved=true →
+      // persegi kamera minimap segar + tutorial langkah 'camera' (input
+      // pengguna sungguhan, padanan drag/wheel/pinch; 'moved' tidak
+      // terpicu oleh moveCenter manual — updateCam eksplisit di sini).
+      if (cam.stepKeys(dt)) { updateCam(); tutCameraInput(); }
       // Fase 8 — kualitas adaptif: satu frame = satu feed ke monitor murni
       // (ring + histeresis, src/ts/quality.ts). Penerapan otomatis hanya
       // untuk pemain nyata (bukan otomasi uji — lihat komentar blok quality
