@@ -79,11 +79,11 @@
 //   (src/app/shell/panels.ts); minimap klik → animasi kamera + seleksi.
 // Jalur legacy dist/index.html tidak tersentuh oleh fase ini.
 import { Application, Assets, type Spritesheet } from 'pixi.js';
-import { CITY, validateCatalog } from '../ts/index';
+import { CITY, REG, T as BIZ_T, validateCatalog } from '../ts/index';
 import type { Asset, Biz, BizId, CityId, SaveState } from '../ts/types';
-import { buildCityScene, cityLight, entitySprite, freeTile, pickAt, PLACEABLE, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
+import { buildCityScene, cityLight, entitySprite, freeTile, pickAt, PLACEABLE, raining, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
 import { actorEnv, actorView, bizOps, cargoOps, createActorSys, deliveryOps, spawnDelivery, stepActorSys } from '../ts/actors';
-import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
+import { A as ASSET_A, alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rankOf, rp, rps, tempAt, wxLabel } from '../ts/hud';
 import { claimableOf, worth } from '../ts/missions';
 import { lbView, type LbState, type LeaderboardData } from '../ts/leaderboard';
 import {
@@ -116,6 +116,7 @@ import { createProfile } from './profile';
 import { accountSaveKey, SAVE_KEY_BASE } from '../ts/types';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
+import { createMarkers, type MarkerCat, type MarkerInfo, type Markers } from './world/markers';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
 import { createAmbience, type Ambience } from './world/ambience';
 import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
@@ -126,7 +127,7 @@ import { createSheet } from './sheet';
 import { loadSave, makePersister, migrateBackupKey, newGameBackupKey, readRawSave, recoverSaveFromIdb, writeRawSave } from './persist';
 import { createIdbMirror } from '../ts/idb';
 import { createClock, type WorldClock } from './clock';
-import { createShell, type Shell } from './shell/shell';
+import { createShell, RAIL, type Shell } from './shell/shell';
 import { createPanel, type CtxPanel, type SectionId } from './shell/panels';
 import { createMiniMap, miniPick, type MiniMap } from './shell/minimap';
 
@@ -649,7 +650,7 @@ async function main(): Promise<void> {
   const minimap: MiniMap = createMiniMap(scene);
   const mmhead = document.createElement('div');
   mmhead.className = 'mmaphd';
-  mmhead.innerHTML = `<b id="city">${CITY[CITY_ID].n}</b><span id="count">${scene.entities.length} / ${scene.sprites.length - scene.entities.length}</span>`;
+  mmhead.innerHTML = `<span><small class="reg">Wilayah: ${REG[CITY[CITY_ID].r].n}</small><b id="city">${CITY[CITY_ID].n}</b></span><span id="count">${scene.entities.length} / ${scene.sprites.length - scene.entities.length}</span>`;
   minimap.root.prepend(mmhead);
   const countEl = mmhead.querySelector('#count') as HTMLElement;
   minimap.onClickWorld((x, y, tile) => {
@@ -886,7 +887,7 @@ async function main(): Promise<void> {
     },
     onSfx: k => audio.sfx(k),
     onResetCamera() {
-      camera?.viewport.animate({ time: 300, position: { x: 450, y: 320 }, scale: 1 });
+      camera?.goHome(300);   // fase 9 — tampilan rumah: pusat bisnis pemain, skala besar
     },
     onAlertGo(rail) {
       shell.setRailActive(rail as SectionId);
@@ -1030,6 +1031,45 @@ async function main(): Promise<void> {
   });
   rcol.prepend(sheet.root);
   document.body.append(rcol);
+
+  /* ---------- fase 9 QA visual P1-11: kartu event aktif + pintasan ----------
+   * Kartu HANYA muncul bila ada efek berjalan NYATA di state (state.fx —
+   * sumber yang sama dengan seksi Event); pintasan hanya ke fitur yang ada
+   * (Peringkat, Misi dengan jumlah klaim nyata). Tanpa Pass/Hadiah Harian/
+   * kotak surat — fitur itu tidak ada di game (docs/design/references/README.md). */
+  const evbox = document.createElement('div');
+  evbox.id = 'evbox';
+  const railIcon = (id: string): string => RAIL.find(r => r.id === id)?.icon ?? '';
+  evbox.innerHTML = `
+    <button class="card evcard" id="evcard" data-go="event" hidden>
+      <span class="evic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24">${railIcon('event')}</svg></span>
+      <span class="grow"><small>Event berjalan</small><b id="evname">—</b><span class="mut small" id="evleft"></span></span>
+      <span aria-hidden="true">›</span>
+    </button>
+    <div class="evlinks">
+      <button class="evlink" data-go="peringkat"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${railIcon('peringkat')}</svg><span>Peringkat</span></button>
+      <button class="evlink" data-go="misi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${railIcon('misi')}</svg><span>Misi</span><span class="badge2" id="evmisi" hidden></span></button>
+    </div>`;
+  rcol.insertBefore(evbox, panel.root);
+  evbox.addEventListener('click', ev => {
+    const go = (ev.target as HTMLElement).closest('[data-go]') as HTMLElement | null;
+    // lewat tombol rail yang sama (satu jalur: aktifkan rail + buka seksi)
+    if (go) (document.querySelector(`#rail [data-rail="${go.dataset.go}"]`) as HTMLElement | null)?.click();
+  });
+  function paintEvbox(): void {
+    const fx = state.fx.length ? state.fx[0] : null;
+    const card = document.getElementById('evcard') as HTMLElement;
+    card.hidden = !fx;
+    if (fx) {
+      (document.getElementById('evname') as HTMLElement).textContent = fx.n + (state.fx.length > 1 ? ` (+${state.fx.length - 1})` : '');
+      (document.getElementById('evleft') as HTMLElement).textContent = `sisa ${fx.left} hari`;
+    }
+    const n = claimableOf(state);
+    const b = document.getElementById('evmisi') as HTMLElement;
+    b.hidden = n <= 0;
+    b.textContent = String(n);
+  }
+  paintEvbox();
   /** Keadaan buka lembaran (hook uji __W3.sheet). */
   const sheetOpen = (): boolean => sheet.isOpen();
 
@@ -1088,6 +1128,19 @@ async function main(): Promise<void> {
 
   /* ---------- 2 Hz: HUD + angka hidup panel (hemat DOM) ---------- */
 
+  /** Fase 9 P1-10 — lapisan penanda (null sebelum Pixi siap / gagal). */
+  let markers: Markers | null = null;
+  function markerInfo(e: SceneSprite): MarkerInfo {
+    if (e.kind === 'aset') {
+      const cat = ASSET_A[e.type ?? '']?.cat;
+      return { cat: (cat === 'Properti' || cat === 'Lahan' ? cat : 'Lain') as MarkerCat, alert: false };
+    }
+    const b = state.biz.find(x => x.id === e.id);
+    const cat = (BIZ_T[(e.type ?? '') as keyof typeof BIZ_T]?.cat ?? 'Lain') as MarkerCat;
+    return { cat, alert: !!b && (b.paused || b.short) };
+  }
+  function syncMarkers(): void { markers?.sync(scene.entities, markerInfo); }
+
   function updateHud(fps: number): void {
     const w = weatherOf(clock.day, wseed);
     const light = cityLight(clock.hour);
@@ -1099,11 +1152,15 @@ async function main(): Promise<void> {
       day: clock.day, hour: clock.hour,
       clock: `Hari ${clock.day} · ${clockStr(clock.hour)}`,
       wx: `${partOfDay(clock.hour)} · ${wxLabel(clock.day, clock.hour, wseed)} · ${tempAt(clock.day, clock.hour, wseed)}°C`
-        + (light.opacity > 0 ? ' · malam' : '') + (w.kind === 'hujan' ? ` (jam ${w.rs}–${w.re})` : ''),
+        + (w.kind === 'hujan' ? ` · hujan ${w.rs}–${w.re}` : ''),
       temp: tempAt(clock.day, clock.hour, wseed),
       cash: rp(state.cash),
       energy: `${Math.floor(state.energy)} / ${maxE()}`,
       xpPct: (state.xp / need(state.lvl)) * 100,
+      xpText: `${Math.floor(state.xp).toLocaleString('id-ID')} / ${need(state.lvl).toLocaleString('id-ID')}`,
+      rank: rankOf(state.lvl)[0],
+      gems: Math.floor(state.gems).toLocaleString('id-ID'),
+      wxKind: light.opacity > 0.15 ? 'moon' : raining(clock.day, clock.hour, wseed) ? 'rain' : w.kind === 'berawan' ? 'cloud' : 'sun',
       fps: Math.round(fps) + ' fps',
       badge: alerts.length,
       railAlerts,
@@ -1111,10 +1168,16 @@ async function main(): Promise<void> {
       tut: tutCard(state),              // fase 7 — kartu tutorial mengikuti state
     });
     if (sys) panel.updateLive(sys);
+    syncMarkers();
+    paintEvbox();
     // laba hari berjalan di kepala ringkasan (kolaps maupun terbuka) —
     // ekonomi per jam fase 5 membuat angka ini hidup, bukan nilai save beku.
     const netEl = document.getElementById('sumnet');
     if (netEl) netEl.textContent = rps(state.today ? state.today.inc - state.today.exp : 0);
+    // fase 9 QA visual P1-8 — tiga angka kartu "Kinerja hari ini" selalu tampil
+    const incEl = document.getElementById('suminc'), expEl = document.getElementById('sumexp');
+    if (incEl) incEl.textContent = rps(state.today ? state.today.inc : 0);
+    if (expEl) expEl.textContent = rps(state.today ? state.today.exp : 0);
   }
 
   /* ---------- paritas SVG (dev, fase 2) ---------- */
@@ -1152,6 +1215,25 @@ async function main(): Promise<void> {
     stg.root.addChild(bld.under, bld.over);
     const cam = createCamera(app);
     camera = cam;
+    // Fase 9 (QA visual P1-10) — gelembung penanda kategori/status di atas
+    // bangunan milik pemain; klik = pilih bangunan (padanan klik sprite).
+    const mk = createMarkers(sheet);
+    markers = mk;
+    stg.root.addChild(mk.layer);
+    mk.onPick(id => {
+      if (bm?.active || mm?.active) return;   // mode bangun/pindah memakai klik petak
+      select(scene.entities.find(e => e.id === id) || null);
+    });
+    syncMarkers();
+    // Fase 9 (QA visual P0-2) — kamera "rumah" berpusat di bangunan milik
+    // pemain (centroid sprite entitas; naik ±40 px ke badan bangunan),
+    // fallback tengah papan bila belum punya bangunan di kota ini.
+    if (scene.entities.length) {
+      // pusat KOTAK pembatas (bukan rata-rata) — gerombol bangunan utuh di layar sempit
+      const xs = scene.entities.map(e => e.x), ys = scene.entities.map(e => e.y);
+      cam.setHome((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2 - 40);
+    }
+    cam.goHome(0);
     cam.viewport.addChild(stg.root);
     app.stage.addChild(cam.viewport);
 
@@ -1260,6 +1342,7 @@ async function main(): Promise<void> {
     // klik petak: mode kota mengonsumsi klik (bangun/pindah/rotasi/jual),
     // seleksi bila tidak ada mode aktif.
     cam.onTileClick(tile => {
+      if (markers?.justPicked()) return;     // klik penanda sudah memilih bangunan
       if (!tile) {
         if (bm?.active) return;              // klik luar grid: abaikan di mode
         if (mm?.active) return;
@@ -1327,6 +1410,20 @@ async function main(): Promise<void> {
       cam.resize($('stage').clientWidth, $('stage').clientHeight);
       updateCam();
     });
+    // Fase 9 — #stage bisa berukuran 0 saat kamera dibuat (layout seluler
+    // belum mapan di balik gerbang akun) tanpa event resize jendela
+    // sesudahnya: amati elemennya langsung supaya skala rumah dihitung
+    // dari ukuran layar yang benar.
+    if (typeof ResizeObserver !== 'undefined') {
+      let lastW = -1, lastH = -1;
+      new ResizeObserver(() => {
+        const w = $('stage').clientWidth, h = $('stage').clientHeight;
+        if (!w || !h || (w === lastW && h === lastH)) return;
+        lastW = w; lastH = h;
+        cam.resize(w, h);
+        updateCam();
+      }).observe($('stage'));
+    }
 
     // Hook debug/uji (padanan window.__T legacy).
     (window as unknown as Record<string, unknown>).__W3 = {
@@ -1445,6 +1542,13 @@ async function main(): Promise<void> {
       }),
       /** Hook uji fase 8 subsistem 2 — input kamera: tombol WASD/panah
        *  yang ditahan, pusat kamera (px dunia), skala zoom. */
+      /** Hook uji fase 9 (QA visual P1-10/P0-2) — statistik penanda +
+       *  tinggi layar (px) sprite bangunan milik pada skala kamera kini. */
+      markers: () => (markers ? markers.stats() : null),
+      ownedScreenH: () => scene.entities.map(e => {
+        const sp = e.id ? stg.spriteOf(e.id) : null;
+        return sp ? Math.round(sp.height * cam.viewport.scale.y) : 0;
+      }),
       camera: () => ({
         keys: cam.keysHeld(),
         center: { x: Math.round(cam.viewport.center.x * 10) / 10, y: Math.round(cam.viewport.center.y * 10) / 10 },
@@ -1574,7 +1678,7 @@ async function main(): Promise<void> {
     };
 
     $('reset').addEventListener('click', () => {
-      cam.viewport.animate({ time: 300, position: { x: 450, y: 320 }, scale: 1 });
+      cam.goHome(300);   // fase 9 — tampilan rumah (pusat bisnis pemain)
     });
 
     // SATU jam animasi delta-time:

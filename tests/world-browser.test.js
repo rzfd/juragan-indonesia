@@ -240,7 +240,9 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  await page.goto(url, { waitUntil: 'load' });
+  // fase 9 (QA visual P0-4): kontrol paritas/kamera dev + fps hanya tampil
+  // dengan ?debug=1 — suite memakainya, jadi buka halaman mode debug.
+  await page.goto(url + '?debug=1', { waitUntil: 'load' });
 
   /* ---------- fase 6 — gerbang akun di boot (backend sendiri) ---------- */
   await page.waitForSelector('#gate', { timeout: 15000 });
@@ -3316,7 +3318,8 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
       const reset = await page.evaluate(() => ({
         hook: window.__W3.tut(),
         card: (document.getElementById('tutcard').querySelector('b') || {}).textContent,
-        toast: (document.querySelector('#toasts .toast .tt span') || {}).textContent || '',
+        // toast TERBARU (elemen terakhir) — toast langkah sebelumnya bisa masih tampil
+        toast: ([...document.querySelectorAll('#toasts .toast .tt span')].pop() || {}).textContent || '',
         row: !!document.querySelector('#g-tutreset'),
       }));
       check('W112d Ulangi tutorial (popover pengaturan) → replayable: step 0 · skip hilang · kartu "Tutorial (1/9)" · toast TEKS LEGACY "Tutorial dimulai ulang"',
@@ -4415,7 +4418,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     const merr = [];
     mob.on('pageerror', e => merr.push(String(e)));
     mob.on('console', m => { if (m.type() === 'error') merr.push(m.text()); });
-    await mob.goto(url, { waitUntil: 'load' });
+    await mob.goto(url + '?debug=1', { waitUntil: 'load' });
     await mob.waitForSelector('#gate', { timeout: 15000 });
     await mob.waitForFunction(() => !document.getElementById('g-guest').disabled, null, { timeout: 8000 });
     await mob.click('#g-guest');
@@ -4437,15 +4440,19 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         sumShown: !document.getElementById('sum').hidden,
         rectBottom: r.bottom, rectH: r.height, ih: innerHeight,
         railW: document.getElementById('rail').getBoundingClientRect().width,
+        // fase 9 (QA visual P0-5): rail ponsel = menu lipat — tombol ☰ ≥40px, item tersembunyi sampai dibuka
+        menuH: document.getElementById('railtoggle').getBoundingClientRect().height,
+        itemsShown: [...document.querySelectorAll('#rail .ritem')].filter(e => e.getBoundingClientRect().height > 0).length,
+        bbarTop: document.getElementById('bbar').getBoundingClientRect().top,
         overflowX: document.documentElement.scrollWidth - innerWidth,
         meta: document.querySelector('meta[name=viewport]').getAttribute('content'),
       };
     });
-    check('W118a boot potret 390×844 (sentuh): bottom sheet PEEK — gagak tampil · panel tertutup · minimap disembunyikan · anchor atas bar bawah (bottom 844−58) · rail 58px · TANPA overflow-x · viewport-fit=cover',
+    check('W118a boot potret 390×844 (sentuh): bottom sheet PEEK — gagak tampil · panel tertutup · minimap disembunyikan · anchor tepat di atas bar aksi dua baris · rail = menu lipat ☰ (QA visual P0-5) · TANPA overflow-x · viewport-fit=cover',
       peek.gr === 'flex' && peek.sheet.open === false && peek.sheet.hidden === true
       && peek.mmap === 'none' && peek.sumShown
-      && Math.abs(peek.rectBottom - (peek.ih - 58)) <= 3 && peek.rectH > 50 && peek.rectH < 170
-      && Math.abs(peek.railW - 58) <= 2 && peek.overflowX <= 0
+      && peek.rectBottom <= peek.bbarTop && peek.bbarTop - peek.rectBottom <= 6 && peek.rectH > 50 && peek.rectH < 170
+      && peek.menuH >= 40 && peek.itemsShown === 0 && peek.overflowX <= 0
       && /viewport-fit=cover/.test(peek.meta),
       'lembaran ' + Math.round(peek.rectH) + 'px · bottom ' + Math.round(peek.rectBottom));
 
@@ -4527,7 +4534,9 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     const tgt = await mob.evaluate(() => {
       const bad = [];
       document.querySelectorAll('#bbar button').forEach(b => { if (b.getBoundingClientRect().height < 40) bad.push('bbar:' + b.textContent.trim()); });
-      document.querySelectorAll('.ritem').forEach(b => { if (b.getBoundingClientRect().height < 40) bad.push('rail:' + (b.textContent || '').trim().slice(0, 10)); });
+      // rail ponsel = menu lipat: item tersembunyi (tinggi 0) diabaikan; tombol ☰ wajib ≥40px
+      document.querySelectorAll('.ritem').forEach(b => { const h = b.getBoundingClientRect().height; if (h > 0 && h < 40) bad.push('rail:' + (b.textContent || '').trim().slice(0, 10)); });
+      if (document.getElementById('railtoggle').getBoundingClientRect().height < 40) bad.push('menu');
       if (document.getElementById('sheetgr').getBoundingClientRect().height < 40) bad.push('gagak');
       return { bad };
     });
@@ -4556,11 +4565,14 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     await mob.evaluate(() => window.__W3.debug.setDblMs(350));
     const dbl1 = await mob.evaluate(() => ({
       center: window.__W3.camera().center,
+      // fase 9: pusat y dijepit batas atas pemandangan (SCENE_BOUNDS.y = -150)
+      expY: Math.max(178, -150 + innerHeight / (2 * window.__W3.camera().scale)),
       sel: (window.__W3.selected() || {}).id,
       sheetOpen: window.__W3.sheet().open,
     }));
-    check('W118f ketuk-GANDA (sentuh NYATA ×2, jendela uji ' + dblWin + ' ms — konstanta 350 diuji node) → fokus: kamera ke petak kosong (355,178) — pusat.x ' + Math.round(dbl0.x) + '→' + Math.round(dbl1.center.x) + ' · y underflow terkunci 320 · seleksi tetap null & lembaran tetap peek (petak kosong tak membuka panel)',
-      Math.abs(dbl1.center.x - 355) <= 12 && Math.abs(dbl1.center.y - 320) <= 6
+    check('W118f ketuk-GANDA (sentuh NYATA ×2, jendela uji ' + dblWin + ' ms — konstanta 350 diuji node) → fokus: kamera ke petak kosong (355,178) — pusat.x ' + Math.round(dbl0.x) + '→' + Math.round(dbl1.center.x) + ' · pusat.y ikut ke 178 (batas pemandangan fase 9) · seleksi tetap null & lembaran tetap peek (petak kosong tak membuka panel)',
+      // fase 9: batas kamera = pemandangan luas (SCENE_BOUNDS) — y tidak lagi terkunci underflow, ikut ke petak
+      Math.abs(dbl1.center.x - 355) <= 12 && Math.abs(dbl1.center.y - dbl1.expY) <= 12
       && dbl1.sel === undefined && dbl1.sheetOpen === false,
       'pusat=(' + Math.round(dbl1.center.x) + ',' + Math.round(dbl1.center.y) + ')');
 
@@ -4603,7 +4615,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
       await mob.waitForTimeout(360);
       rows.push(await mob.evaluate(() => ({
         gr: getComputedStyle(document.getElementById('sheetgr')).display,
-        anchor: Math.abs(document.getElementById('rcol').getBoundingClientRect().bottom - (innerHeight - 58)) <= 3,
+        anchor: (t => { const b = document.getElementById('rcol').getBoundingClientRect().bottom; return b <= t && t - b <= 6; })(document.getElementById('bbar').getBoundingClientRect().top),
         bbarMin: Math.min(...[...document.querySelectorAll('#bbar button')].map(b => b.getBoundingClientRect().height)),
         overflowX: document.documentElement.scrollWidth - innerWidth,
       })));
@@ -4887,9 +4899,9 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     });
     check('W126a HUD tiga zona referensi: KIRI identitas (kiri x=' + Math.round(geo.hleft.l) + ') · TENGAH kas+energi terpusat (cx ' + Math.round(geo.hcenter.cx) + ' vs layar ' + Math.round(geo.iw / 2) + ') · KANAN jam/cuaca+bel+gear (kanan x=' + Math.round(geo.hright.r) + ') · satu baris ' + Math.round(geo.hud.h) + 'px',
       geo.hleft.l <= 16 && Math.abs(geo.hcenter.cx - geo.iw / 2) <= 90 && geo.kas.cx > geo.hleft.r
-      && geo.hright.r >= geo.iw - 16 && geo.clock.l > geo.hcenter.r && geo.hud.h <= 60);
-    check('W126b rail kiri vertikal berikon+label (10 seksi) + badge merah peringatan seksi (logistik armada rusak fixture)',
-      geo.rail.l <= 4 && geo.rail.w >= 148 && geo.rail.w <= 156 && geo.rail.t >= 54
+      && geo.hright.r >= geo.iw - 16 && geo.clock.l > geo.hcenter.r && geo.hud.h <= 72);
+    check('W126b rail kiri KAPSUL MENGAMBANG (QA visual P0-3: lebar ≤88 px, tinggi <75% layar, ikon di atas label) — 10 seksi + badge merah peringatan seksi (logistik armada rusak fixture)',
+      geo.rail.l >= 6 && geo.rail.l <= 16 && geo.rail.w <= 88 && geo.rail.t >= 54 && geo.rail.h < geo.ih * 0.75
       && geo.railItems.length === 10 && geo.railItems.every(it => it.icon && it.label.trim())
       && geo.badges.some(b => b.rail === 'logistik' && Number(b.n) >= 1),
       geo.badges.map(b => b.rail + '=' + b.n).join(' '));
@@ -4919,7 +4931,8 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
       const g = c.getContext('2d'); g.drawImage(img, 0, 0);
       const at = (x, y) => { const d = g.getImageData(x, y, 1, 1).data; return [d[0], d[1], d[2]]; };
-      return { hud: at(img.width / 2, 27), world: at(img.width / 2, Math.round(img.height * .58)) };
+      // fase 9 QA visual: HUD kini pil mengambang — sampel di kartu identitas kiri-atas
+      return { hud: at(150, 13), world: at(img.width / 2, Math.round(img.height * .58)) };
     }, 'data:image/png;base64,' + buf9.toString('base64'));
     const isCream9 = p => p[0] >= 225 && p[1] >= 222 && p[2] >= 212;
     const diff9 = Math.max(Math.abs(px9.world[0] - px9.hud[0]), Math.abs(px9.world[1] - px9.hud[1]), Math.abs(px9.world[2] - px9.hud[2]));
@@ -4946,18 +4959,75 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         cash: /^Rp /.test((document.getElementById('hudcash') || {}).textContent || ''),
         hudH: document.getElementById('hud').getBoundingClientRect().height,
         overflowX: document.documentElement.scrollWidth - innerWidth,
+        bbarOverflow: (b => b.scrollWidth - b.clientWidth)(document.getElementById('bbar')),
+        acts: [...document.querySelectorAll('#bbar .act')].map(a => { const r = a.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.left >= 0; }),
       }));
       const shotBP = path.join(ROOT, 'build', 'world-v3-final-' + w + 'x' + h + '.png');
       await page.screenshot({ path: shotBP });
       console.log('screenshot:', path.relative(ROOT, shotBP));
       rowsBP.push({ w, h, ...st });
     }
-    check('W128 sweep 9 breakpoint spec: dunia hidup + HUD terisi + TANPA overflow-x di semua + HUD ponsel dua-baris ≤112px + screenshot final tersimpan',
-      rowsBP.every(r => r.canvas && r.cash && r.overflowX <= 0 && (r.w > 720 || r.hudH <= 112))
-      && rowsBP.filter(r => r.w > 720).every(r => r.hudH <= 60),
+    check('W128 sweep 9 breakpoint spec: dunia hidup + HUD terisi + TANPA overflow-x + bar aksi tanpa luapan & 6 aksi utuh terlihat (QA visual P0-5) + HUD ponsel ≤80px / desktop ≤72px + screenshot final tersimpan',
+      rowsBP.every(r => r.canvas && r.cash && r.overflowX <= 0 && r.bbarOverflow <= 0 && r.acts.length === 6 && r.acts.every(Boolean)
+        && (r.w > 720 || r.hudH <= 80))
+      && rowsBP.filter(r => r.w > 720).every(r => r.hudH <= 72),
       rowsBP.map(r => r.w + '×' + r.h + (r.overflowX <= 0 ? '·ok' : '·OVERFLOW')).join(' '));
     check('W129 konsol bersih sepanjang QA visual + sweep 9 breakpoint (fase 9 "console/network checks")',
       errors.length === errBefore, (errors.length - errBefore) + ' pesan baru');
+
+    // W130 — QA VISUAL TERUKUR (docs/VISUAL-QA.md) pada ukuran referensi
+    // pemilik 1536×864, tampilan "rumah" kamera (#reset):
+    //  a) P0-1 piksel latar kosong renderer (#dbe9ef) < 5% kanvas
+    //  b) P0-2 sprite bangunan milik terbaca besar (median ≥ 120 px, min ≥ 80 px)
+    //  c) P1-6 tombol aksi bawah ≥ 64×64 px + label rail ≥ 12 px
+    //  d) P1-10 satu gelembung penanda per bangunan milik
+    await page.setViewportSize({ width: 1536, height: 864 });
+    await page.waitForTimeout(700);
+    await page.click('#reset');
+    await page.waitForTimeout(1200);
+    const vq = await page.evaluate(() => ({
+      owned: window.__W3.ownedScreenH(),
+      mk: window.__W3.markers(),
+      act: [...document.querySelectorAll('#bbar .act')].map(a => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }),
+      labelPx: Math.min(...[...document.querySelectorAll('#rail .rlabel')].map(e => parseFloat(getComputedStyle(e).fontSize))),
+    }));
+    const shotQ = path.join(ROOT, 'build', 'world-v3-qa-1536x864.png');
+    await page.screenshot({ path: shotQ });
+    console.log('screenshot:', path.relative(ROOT, shotQ));
+    const voidPct = await page.evaluate(async url => {
+      const img = new Image(); img.src = url; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, img.width, img.height).data;
+      let n = 0, tot = 0;
+      for (let k = 0; k < d.length; k += 16) { tot++; if (d[k] === 219 && d[k + 1] === 233 && d[k + 2] === 239) n++; }
+      return Math.round(n / tot * 1000) / 10;
+    }, 'data:image/png;base64,' + fs.readFileSync(shotQ).toString('base64'));
+    const hs = [...vq.owned].sort((a, b) => a - b);
+    const med = hs.length ? hs[Math.floor(hs.length / 2)] : 0;
+    check('W130a QA visual P0-1 dunia memenuhi layar: piksel latar kosong ' + voidPct + '% (< 5%)', voidPct < 5);
+    check('W130b QA visual P0-2 bangunan milik terbaca besar: tinggi layar ' + hs.join('/') + ' px (median ≥120, min ≥80)',
+      hs.length > 0 && med >= 120 && hs[0] >= 80);
+    check('W130c QA visual P1-6 tombol aksi ≥64×64 (' + vq.act.map(a => a.join('×')).join(' ') + ') · label rail ' + vq.labelPx + 'px ≥12',
+      vq.act.length === 6 && vq.act.every(([w, h]) => w >= 64 && h >= 64) && vq.labelPx >= 12);
+    check('W130d QA visual P1-10 gelembung penanda per bangunan milik: ' + (vq.mk ? vq.mk.count : 'null') + ' penanda / ' + vq.owned.length + ' bangunan',
+      !!vq.mk && vq.mk.count === vq.owned.length && vq.owned.length > 0);
+
+    // W130e — P0-4: tanpa ?debug=1 kontrol paritas/kamera dev & fps TIDAK terlihat pemain.
+    {
+      const pg = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      await pg.goto(url, { waitUntil: 'load' });
+      const g = await pg.waitForSelector('#g-guest', { timeout: 15000 }).catch(() => null);
+      if (g) await g.click();
+      await pg.waitForSelector('#hud', { timeout: 15000 });
+      await pg.waitForTimeout(600);
+      const dbg = await pg.evaluate(() => ['toggle', 'reset', 'fps'].map(id => {
+        const el = document.getElementById(id);
+        return el ? el.getBoundingClientRect().width === 0 || getComputedStyle(el).display === 'none' : true;
+      }));
+      await pg.close();
+      check('W130e QA visual P0-4 tanpa ?debug=1: #toggle/#reset/#fps tersembunyi dari pemain', dbg.every(Boolean), dbg.join(','));
+    }
   }
 
   check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF + INPUT KAMERA & MOBILE + PWA/INDEXEDDB + QA VISUAL FASE 9 fase 6–9)',

@@ -6,6 +6,30 @@
 
 Agent fase 9 memakai model tanpa input gambar. Karena itu setiap temuan di bawah ditulis dengan **kriteria terukur** (DOM, CSS, atau hitungan piksel dari screenshot Playwright) supaya bisa dikerjakan dan diuji tanpa melihat gambar. Setelah semua P0 dan P1 selesai, ulangi tinjauan visual oleh peninjau yang bisa melihat gambar; jangan menulis "sesuai referensi" sebelum itu.
 
+## Status setelah perbaikan (2026-12-01, dikerjakan Claude atas permintaan pemilik)
+
+Semua P0 dan P1 dikerjakan, diukur ulang, dan ditinjau visual terhadap referensi. Screenshot sesudah: `docs/design/qa/2026-12-01-sesudah/`. Uji terukur ada di `tests/world-browser.test.js` blok **W130a–e** (plus W126/W128 diperbarui ke kriteria di dokumen ini).
+
+| Item | Status | Bukti terukur |
+|---|---|---|
+| P0-1 dunia memenuhi layar | ✅ | W130a: piksel latar kosong **0%** pada 1536×864. Pemandangan vektor di sekitar papan: langit, gunung, skyline + menara generik, padang rumput lanjutan, jalan menyambung keluar, sungai + jembatan, pohon/lampu/payung/semak bunga. Pulau melayang + persegi latar bertepi keras dihapus; awan pindah ke langit. |
+| P0-2 zoom awal | ✅ | W130b: tinggi bangunan milik di layar **135–174 px** (desktop). Kamera "rumah" berpusat di kotak pembatas bangunan milik, cakrawala tampil ±22% dari atas. Di HP ±96–124 px. |
+| P0-3 rail kapsul | ✅ | W126b: lebar 78 px, tinggi < 75% layar, ikon di atas label 12 px, mengambang dengan margin 12 px. |
+| P0-4 debug tersembunyi | ✅ | W130e: `#toggle`/`#reset`/`#fps` tidak terlihat tanpa `?debug=1` ("Kamera reset" tetap di popover pengaturan). |
+| P0-5 HP 390×844 | ✅ | W118a/W119c/W128: HUD dua baris ringkas ≤ 80 px, rail = menu lipat ☰, 6 aksi utuh tanpa luapan, semua target sentuh ≥ 40 px, lembaran bawah menempel tepat di atas bar. Ditemukan & diperbaiki bug: di HP kamera dibuat saat `#stage` masih 0 px sehingga zoom jatuh ke 0,8 (kini `ResizeObserver` + fallback ukuran jendela). |
+| P1-6 tombol aksi berikon | ✅ | W130c: 6 tombol 76×68 px berikon vektor (Bangun emas, Upgrade, Kelola, Pindah, Rute & Kurir, Laporan); kontrol kecepatan dipisah gugus kecil. |
+| P1-7 HUD pil berikon | ✅ | Kartu identitas (avatar 40 px, Lv, gelar dari `RANKS`, XP angka `9.854 / 26.060`), pil koin/permata/energi angka 16,5 px tanpa label kecil, tombol + membuka toko permata (fitur nyata), kapsul cuaca berikon (cerah/berawan/hujan/malam). Teks `(jam X–Y)` diganti `hujan X–Y`; "malam" ganda dihapus. |
+| P1-8 kartu Kinerja Hari Ini | ✅ (sebagian) | Kiri bawah, menampilkan laba + Pendapatan + Pengeluaran berikon dari buku hari ini. **Tren % tidak ditampilkan**: membandingkan hari berjalan dengan hari penuh kemarin menyesatkan; detail kemarin tetap di isi kartu. |
+| P1-9 minimap ringkas | ✅ (sebagian) | Kartu ±150 px, "Wilayah: Jawa Barat" + nama kota. **Panah ganti kota tidak dibuat**: scene v3 hanya merender satu kota (KNOWN-ISSUES lama). |
+| P1-10 penanda bangunan | ✅ | W130d: 1 gelembung per bangunan milik (ikon kategori katalog nyata), titik merah hanya bila `paused`/`short`, klik = pilih bangunan. |
+| P1-11 event + pintasan | ✅ | Kartu event hanya muncul bila ada efek berjalan nyata (`state.fx`); pintasan Peringkat & Misi (badge = jumlah klaim nyata). Tanpa Pass/Hadiah Harian/kotak surat/Event Ramadan. |
+| Panel kontekstual | ✅ (temuan baru) | Panel kanan kini berlatar kartu; sebelumnya teks menumpang langit pucat dan menjadi tak terbaca setelah dunia memenuhi layar. |
+| P2-12 dunia lebih ramai | ⚠️ sebagian | Semak bunga, payung, lampu, sungai, skyline ditambah. Kepadatan & saturasi referensi butuh **aset ilustrasi baru** (gunung, skyline, jembatan, taman, rumah warga) — vektor saat ini placeholder rapi. |
+| P2-13 logo gerbang | ❌ belum | Monogram `JI` masih dipakai. |
+| P2-14 bayangan/pencahayaan | ❌ belum | |
+
+**Batas jujur:** tampilan kini **mengikuti susunan referensi**, bukan identik. Referensi adalah lukisan konsep dengan detail jauh lebih tinggi; menyamainya butuh aset gambar baru, bukan kode. Peninjauan visual di atas dilakukan pada build lokal (Chromium headless, save fixture hari 62).
+
 ## Ringkasan
 
 Fungsi game lengkap dan palet UI sudah sesuai spec, tetapi **kesan visualnya belum seperti referensi**: kota tampil sebagai diorama kecil yang melayang di ruang kosong, UI terasa seperti dashboard (sidebar penuh, tombol teks kecil, label kecil), dan ada kontrol debug yang terlihat pemain. Di HP, sebagian besar layar kosong dan tombol bawah terpotong.

@@ -28,6 +28,27 @@ const IC: Record<string, string> = {
 };
 const I_CASH = '<svg class="i" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="12" rx="2" fill="#2e9d5a"/><rect x="4" y="5" width="20" height="12" rx="2" fill="#45c07a"/><circle cx="14" cy="11" r="3" fill="#bdf0d1"/></svg>';
 const I_BOLT = '<svg class="i" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#ffad1f" stroke="#d98300" stroke-width=".8"/></svg>';
+/** Fase 9 (QA visual P1-7) — ikon koin & permata HUD (vektor, tanpa aset baru). */
+const I_COIN = '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#f2b632" stroke="#c98a12" stroke-width="1.2"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="#fde28a" stroke-width="1.4"/><path d="M12 8.2v7.6M9.6 10.2h4.2a1.4 1.4 0 0 1 0 2.8h-3.6a1.4 1.4 0 0 0 0 2.8h4.2" fill="none" stroke="#a8700c" stroke-width="1.3" stroke-linecap="round"/></svg>';
+const I_GEM = '<svg class="i" viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z" fill="#4aa3f0" stroke="#2a73c0" stroke-width="1"/><path d="M2 9h20M9 3 7 9l5 12 5-12-2-6" fill="none" stroke="#bfe2ff" stroke-width="1"/></svg>';
+/** Ikon cuaca kapsul HUD (P1-7): cerah / berawan / hujan / malam. */
+export const WX_ICON: Record<'sun' | 'cloud' | 'rain' | 'moon', string> = {
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffc533" stroke="#f0a000"/><g stroke="#f5a800" stroke-width="1.8" stroke-linecap="round"><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></g></svg>',
+  cloud: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4.2" fill="#ffc533"/><path d="M7 19h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 1.7A3.2 3.2 0 0 0 7 19z" fill="#fff" stroke="#9fb6c9" stroke-width="1.2"/></svg>',
+  rain: '<svg viewBox="0 0 24 24"><path d="M6.5 14h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 1.7A3.2 3.2 0 0 0 6.5 14z" fill="#e9f0f5" stroke="#8aa3b8" stroke-width="1.2"/><path d="M8 17l-1.2 3M12 17l-1.2 3M16 17l-1.2 3" stroke="#4a90d9" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  moon: '<svg viewBox="0 0 24 24"><path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.6A7 7 0 0 1 15.5 3.5z" fill="#f6d77a" stroke="#d9b24a" stroke-width="1"/></svg>',
+};
+/** Ikon tombol aksi bawah (P1-6) — gaya ilustratif sederhana berwarna. */
+const BB_ICON: Record<string, string> = {
+  build: '<svg viewBox="0 0 32 32"><path d="M5 26 17 14l3 3L8 29z" fill="#b07a46" stroke="#7a4f26" stroke-width="1.2"/><path d="M15 7l7-3 6 6-3 7-5-1-6-6z" fill="#8e9aa6" stroke="#5b6670" stroke-width="1.2"/></svg>',
+  manage: '<svg viewBox="0 0 32 32"><rect x="6" y="5" width="20" height="24" rx="3" fill="#fff" stroke="#6f8aa3" stroke-width="1.6"/><rect x="11" y="3" width="10" height="5" rx="1.6" fill="#a6b9cc" stroke="#6f8aa3" stroke-width="1.2"/><path d="M10 14h12M10 19h12M10 24h7" stroke="#6f8aa3" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  upgrade: '<svg viewBox="0 0 32 32"><path d="M5 17 16 7l11 10v11H5z" fill="#f4e6c8" stroke="#a77d43" stroke-width="1.4"/><path d="M16 26V14m-5 5 5-5 5 5" stroke="#2e9d5a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  move: '<svg viewBox="0 0 32 32"><path d="M16 3v26M3 16h26" stroke="#6f8aa3" stroke-width="2.2" stroke-linecap="round"/><path d="M12 7l4-4 4 4M12 25l4 4 4-4M7 12l-4 4 4 4M25 12l4 4-4 4" fill="none" stroke="#6f8aa3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  logistics: '<svg viewBox="0 0 32 32"><path d="M3 9h15v12H3z" fill="#e45a4f" stroke="#a83a31" stroke-width="1.2"/><path d="M18 13h6l5 5v3H18z" fill="#f08c6a" stroke="#a83a31" stroke-width="1.2"/><circle cx="9" cy="23" r="3" fill="#3a3f45"/><circle cx="23" cy="23" r="3" fill="#3a3f45"/></svg>',
+  reports: '<svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="4" fill="#fff" stroke="#8aa58a" stroke-width="1.4"/><path d="M9 22v-5M14 22v-9M19 22v-6M24 22V9" stroke="#2e9d5a" stroke-width="3" stroke-linecap="round"/></svg>',
+};
+/** Debug/dev UI hanya dengan ?debug=1 (QA visual P0-4). */
+const DEBUG = typeof location !== 'undefined' && /[?&]debug=1\b/.test(location.search);
 
 export interface RailItem { id: SectionId | 'dunia'; label: string; icon: string }
 
@@ -105,6 +126,10 @@ export interface ShellInfo {
   day: number; hour: number;
   clock: string; wx: string; temp: number;
   cash: string; energy: string; xpPct: number;
+  /** Fase 9 QA visual P1-7 — angka XP "sekarang / target", gelar dari
+   *  RANKS legacy, permata, dan jenis ikon cuaca kapsul. Opsional supaya
+   *  pemanggil lama tetap sah. */
+  xpText?: string; rank?: string; gems?: string; wxKind?: keyof typeof WX_ICON;
   fps: string; badge: number;
   /** Fase 9 — jumlah peringatan per seksi rail (badge merah item rail,
    *  padanan "badge merah untuk item yang perlu perhatian" referensi
@@ -145,8 +170,8 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '
 function avatarHTML(d: ShellDeps): string {
   const f = d.atlas.bos;
   if (!f) return '';
-  const s = 28 / f.w;                       // tampilkan lebar 28px
-  return `<span class="avaspr" style="width:28px;height:28px;border-radius:50%;overflow:hidden;display:inline-block;
+  const s = 40 / f.w;                       // fase 9 — avatar 40px (kartu identitas referensi)
+  return `<span class="avaspr" style="width:40px;height:40px;border-radius:50%;overflow:hidden;display:inline-block;flex:none;
     background-image:url(atlas.png);background-position:${(-f.x * s).toFixed(1)}px ${(-f.y * s - 6).toFixed(1)}px;
     background-size:${(d.atlasW * s).toFixed(1)}px ${(d.atlasH * s).toFixed(1)}px"></span>`;
 }
@@ -169,16 +194,17 @@ export function createShell(d: ShellDeps): Shell {
       ${avatarHTML(d)}
       <div class="who">
         <b id="hudname">${esc(state.name)}</b>
-        <span class="pill" id="hudlvl"></span>
-        <div class="xpbar" aria-label="Progress level"><i id="hudxp"></i></div>
+        <span class="lvrow"><span class="pill" id="hudlvl"></span><small class="rank" id="hudrank"></small></span>
+        <div class="xpwrap"><div class="xpbar" aria-label="Progress level"><i id="hudxp"></i></div><small class="xpnum" id="hudxpnum"></small></div>
       </div>
     </div>
     <div class="hgroup hcenter">
-      <div class="chip">${I_CASH}<div><small>Kas</small><b id="hudcash">—</b></div></div>
-      <div class="chip" id="gemshopbtn" title="Toko permata — isi energi / tukar permata" style="cursor:pointer">${I_BOLT}<div><small>Energi</small><b id="hudenergy">—</b></div></div>
+      <div class="chip res" title="Kas">${I_COIN}<div><small>Kas</small><b id="hudcash">—</b></div></div>
+      <div class="chip res" id="hudgemchip" title="Permata — buka toko permata" style="cursor:pointer">${I_GEM}<div><small>Permata</small><b id="hudgems">—</b></div><span class="plus" aria-hidden="true">+</span></div>
+      <div class="chip res" id="gemshopbtn" title="Toko permata — isi energi / tukar permata" style="cursor:pointer">${I_BOLT}<div><small>Energi</small><b id="hudenergy">—</b></div><span class="plus" aria-hidden="true">+</span></div>
     </div>
     <div class="hgroup hright">
-      <div class="chip"><div><b id="hudclock">—</b><small id="hudwx">—</small></div></div>
+      <div class="chip wxchip"><span class="wxic" id="hudwxic" aria-hidden="true">${WX_ICON.sun}</span><div><b id="hudclock">—</b><small id="hudwx">—</small></div></div>
       <small class="fps" id="fps">— fps</small>
       <button class="hbtn" id="bell" aria-label="Notifikasi">🔔<span class="badge" id="hudbadge" hidden></span></button>
       <button class="hbtn" id="gear" aria-label="Pengaturan">⚙</button>
@@ -196,12 +222,12 @@ export function createShell(d: ShellDeps): Shell {
   const bbar = document.createElement('div');
   bbar.id = 'bbar';
   bbar.innerHTML = `
-    <button data-bb="build">Bangun</button>
-    <button data-bb="manage">Kelola</button>
-    <button data-bb="upgrade">Upgrade</button>
-    <button data-bb="move" title="Mode pindah, rotasi & jual bangunan (subsistem fase 5)">Pindah</button>
-    <button data-bb="logistics">Logistik</button>
-    <button data-bb="reports">Laporan</button>
+    <button class="act" data-bb="build">${BB_ICON.build}<span>Bangun</span></button>
+    <button class="act" data-bb="upgrade">${BB_ICON.upgrade}<span>Upgrade</span></button>
+    <button class="act" data-bb="manage">${BB_ICON.manage}<span>Kelola</span></button>
+    <button class="act" data-bb="move" title="Mode pindah, rotasi & jual bangunan (subsistem fase 5)">${BB_ICON.move}<span>Pindah</span></button>
+    <button class="act" data-bb="logistics" title="Rute & kurir: armada, pengiriman, optimasi rute">${BB_ICON.logistics}<span>Rute &amp; Kurir</span></button>
+    <button class="act" data-bb="reports">${BB_ICON.reports}<span>Laporan</span></button>
     <span class="sep"></span>
     <button data-speed="0" id="spd0" title="Jeda / jalankan">⏸</button>
     <button data-speed="1" class="spd on">1x</button>
@@ -218,6 +244,10 @@ export function createShell(d: ShellDeps): Shell {
   sum.innerHTML = `
     <button id="sumtoggle" aria-expanded="false" aria-label="Buka ringkasan hari">▸</button>
     <div class="sumhead"><small>Kinerja hari ini</small><b id="sumnet">—</b></div>
+    <div class="sumkpi">
+      <div><i class="ki up" aria-hidden="true">▲</i><span><small>Pendapatan</small><b class="gn" id="suminc">—</b></span></div>
+      <div><i class="ki dn" aria-hidden="true">▼</i><span><small>Pengeluaran</small><b class="rd" id="sumexp">—</b></span></div>
+    </div>
     <div id="sumbody" hidden></div>`;
 
   /* ---------- popover notifikasi & pengaturan ---------- */
@@ -268,12 +298,20 @@ export function createShell(d: ShellDeps): Shell {
     <button id="reset">Kamera reset</button>`;
 
   document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar);
+  // QA visual P0-4 — kontrol paritas/kamera & penghitung fps hanya untuk
+  // pengembang (?debug=1); "Kamera reset" pemain ada di popover pengaturan.
+  document.body.classList.toggle('debug', DEBUG);
 
   /* ---------- perilaku ---------- */
 
   rail.addEventListener('click', ev => {
     const t = (ev.target as HTMLElement).closest('[data-rail]') as HTMLElement | null;
-    if (t) { d.onRail(t.dataset.rail as SectionId | 'dunia'); return; }
+    if (t) {
+      // fase 9 (P0-5) — di HP rail adalah menu lipat: tutup setelah memilih
+      if (window.matchMedia('(max-width:720px)').matches) rail.classList.remove('collapsed');
+      d.onRail(t.dataset.rail as SectionId | 'dunia');
+      return;
+    }
     if (ev.target === rail.querySelector('#railtoggle')) {
       rail.classList.toggle('collapsed');
       (rail.querySelector('#railtoggle') as HTMLElement).textContent = rail.classList.contains('collapsed') ? '»' : '«';
@@ -320,6 +358,7 @@ export function createShell(d: ShellDeps): Shell {
   // Fase 7 #43 — chip energi HUD membuka toko permata (padanan chipc
   // data-a="gemshop" game.js 369).
   (hud.querySelector('#gemshopbtn') as HTMLElement).addEventListener('click', () => d.onGemshop?.());
+  (hud.querySelector('#hudgemchip') as HTMLElement).addEventListener('click', () => d.onGemshop?.());
   // Slider volume fase 7 (padanan blok Audio vSet game.js 571 + listener
   // input data-vol game.js 738 — label EKSAK legacy: Suasana kota / Musik /
   // Efek suara; nilai mentah 0..100, main.ts membagi 100).
@@ -391,6 +430,13 @@ export function createShell(d: ShellDeps): Shell {
       $('hudlvl').textContent = `Lv ${state.lvl}`;
       ($('hudxp') as HTMLElement).style.width = Math.max(2, Math.min(100, info.xpPct)).toFixed(1) + '%';
       $('hudcash').textContent = info.cash;
+      if (info.xpText !== undefined) $('hudxpnum').textContent = info.xpText;
+      if (info.rank !== undefined) $('hudrank').textContent = info.rank;
+      if (info.gems !== undefined) $('hudgems').textContent = info.gems;
+      if (info.wxKind && $('hudwxic').dataset.k !== info.wxKind) {
+        $('hudwxic').dataset.k = info.wxKind;
+        $('hudwxic').innerHTML = WX_ICON[info.wxKind];
+      }
       $('hudenergy').textContent = info.energy;
       $('hudclock').textContent = info.clock;
       $('hudwx').textContent = info.wx;

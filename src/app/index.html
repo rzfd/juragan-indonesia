@@ -115,6 +115,10 @@
     #sum .sumhead b{font-size:14px}
     #sumbody{margin-top:8px;width:100%}
     #ctx{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+    /* fase 9 — dunia kini memenuhi layar: panel kontekstual wajib berlatar
+       kartu supaya teks terbaca di atas kota (dulu menumpang langit pucat). */
+    #ctx{background:rgba(253,251,247,.97);border:1px solid var(--line);border-radius:18px;
+      padding:12px 14px;box-shadow:0 8px 24px rgba(52,58,54,.16)}
     #ctx[hidden]{display:none}
     .ctxhead{display:flex;align-items:center;gap:8px}
     .ctxhead b{display:flex;align-items:center;gap:7px;font-size:14px;flex:1;min-width:0}
@@ -286,59 +290,157 @@
     .ghealth button{font-size:11px;padding:4px 9px;margin-left:auto}
     .gfoot{color:var(--mut);font-size:10.5px;line-height:1.5;margin:12px 0 0}
 
-    /* ---------- mobile (matriks penuh dites fase 8; bottom sheet) ----------
-       Kolom kanan (#rcol) menjadi LEMBARAN BAWAH ber-ANCHOR bawah
-       (tinggi mengikuti konten — TANPA transform peek, jadi tak pernah
-       "menggantung" keluar layar): peek = gagang + ringkasan (panel
-       tertutup); TERBUKA = panel penuh + minimap (maks 72vh, panel
-       digulir di dalam). Lembaran digeser kanan dari rail ikon supaya
-       navigasi 10 seksi tetap terjangkau pada SEMUA keadaan. Bar bawah
-       tetap terjangkau di bawahnya; HUD membungkus dua baris; target
-       sentuh ≥ 40px; safe-area notch (viewport-fit=cover sudah di meta).
-       Dunia tetap primer & interaktif. */
+    /* ================= FASE 9 — QA VISUAL (docs/VISUAL-QA.md) =================
+       Menyelaraskan layar bermain dengan referensi pemilik
+       docs/design/references/master-gameplay.png: dunia penuh layar, UI
+       MENGAMBANG tipis di tepi (bukan dasbor), pil sumber daya berikon,
+       rail kapsul ikon-di-atas-label, tombol aksi besar berikon. Id &
+       data-atribut tidak berubah (test memilih lewat id). */
+    body:not(.debug) .devbar,body:not(.debug) #hud .fps{display:none}
+    #hud{display:grid;grid-template-columns:1fr auto 1fr;height:68px;padding:8px 12px;gap:10px;
+      background:none;border:0;backdrop-filter:none;pointer-events:none}
+    #hud>*{pointer-events:auto}
+    #hud .hgroup{gap:8px}
+    #hud .hleft{justify-self:start;background:rgba(253,251,247,.95);border:1px solid var(--line);
+      border-radius:18px;padding:5px 14px 5px 6px;box-shadow:0 4px 14px rgba(52,58,54,.12)}
+    #hud .hcenter{justify-self:center}
+    #hud .hright{justify-self:end}
+    #hud .who{gap:3px;min-width:150px}
+    #hud .who b{font-size:14px}
+    #hud .lvrow{display:flex;align-items:center;gap:6px}
+    #hud .lvrow .pill{font-size:11px;font-weight:700}
+    #hud .rank{color:var(--mut);font-size:11px;white-space:nowrap}
+    #hud .xpwrap{display:flex;align-items:center;gap:6px}
+    #hud .xpbar{width:96px;height:6px}
+    #hud .xpbar i{background:linear-gradient(90deg,#7fbf6a,#4f9d55)}
+    #hud .xpnum{color:var(--mut);font-size:10.5px;white-space:nowrap}
+    #hud .chip{background:rgba(253,251,247,.95);box-shadow:0 4px 14px rgba(52,58,54,.12)}
+    #hud .chip.res{border-radius:99px;padding:5px 8px 5px 6px;gap:8px;min-height:44px}
+    #hud .chip.res .i{width:28px;height:28px;flex:none}
+    #hud .chip.res small{display:none}
+    #hud .chip.res b{font-size:16.5px;font-weight:800;letter-spacing:.01em}
+    #hud .chip .plus{display:flex;align-items:center;justify-content:center;width:22px;height:22px;
+      border-radius:50%;background:#45a35a;color:#fff;font-weight:800;font-size:15px;line-height:1;margin-left:2px}
+    #hud .wxchip{border-radius:16px;padding:5px 12px 5px 8px;gap:8px;min-height:44px}
+    #hud .wxic{display:flex;width:30px;height:30px;flex:none}
+    #hud .wxic svg{width:100%;height:100%}
+    #hud .wxchip b{font-size:14px}
+    #hud .wxchip small{font-size:11px;color:var(--mut);white-space:nowrap}
+    #hud .hbtn{width:44px;height:44px;border-radius:50%;padding:0;font-size:17px;
+      background:rgba(253,251,247,.95);box-shadow:0 4px 14px rgba(52,58,54,.12)}
+
+    #rail{left:12px;top:78px;bottom:auto;width:78px;max-height:calc(100vh - 190px);overflow-y:auto;
+      padding:8px 6px;gap:2px;border:1px solid var(--line);border-radius:20px;
+      background:rgba(253,251,247,.94);box-shadow:0 6px 18px rgba(52,58,54,.14);scrollbar-width:none}
+    #railtoggle{display:none}
+    .ritem{flex-direction:column;justify-content:center;gap:3px;padding:7px 2px 6px;font-size:12px;
+      font-weight:600;border-radius:14px;text-align:center;line-height:1.15}
+    .ritem .ic{width:23px;height:23px}
+    .ritem .rbadge{top:2px;right:7px}
+
+    #bbar{bottom:12px;padding:8px;gap:6px;border-radius:22px;max-width:calc(100vw - 24px);
+      background:rgba(253,251,247,.95);box-shadow:0 8px 24px rgba(52,58,54,.16)}
+    #bbar .act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+      width:76px;height:68px;padding:6px 4px;border-radius:16px;font-size:12px;font-weight:700;line-height:1.1;
+      white-space:normal;text-align:center}
+    #bbar .act svg{width:30px;height:30px;flex:none}
+    #bbar [data-bb="build"]{padding:6px 4px;font-size:12.5px;box-shadow:inset 0 -3px 0 rgba(150,110,40,.25)}
+    #bbar [data-speed],#bbar #audiobtn,#bbar #fscrbtn{min-width:40px;height:40px;padding:0 9px;border-radius:12px}
+
+    #rcol{top:80px}
+    .pop{top:80px}
+    .tutcard{top:80px}
+    #sum{left:102px;bottom:104px;width:300px;padding:9px 12px}
+    #sum .sumhead b{font-size:15px}
+    #sum .sumkpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:7px}
+    #sum .sumkpi>div{display:flex;align-items:center;gap:7px;background:#f6f1e4;border:1px solid var(--line);
+      border-radius:10px;padding:5px 8px}
+    #sum .sumkpi small{display:block;color:var(--mut);font-size:10.5px}
+    #sum .sumkpi b{font-size:13px;white-space:nowrap}
+    #sum .ki{font-style:normal;font-size:10px;width:20px;height:20px;border-radius:50%;display:flex;
+      align-items:center;justify-content:center;color:#fff;flex:none}
+    #sum .ki.up{background:#45a35a}#sum .ki.dn{background:#d0675c}
+    #sum{flex-wrap:wrap}
+    #mmap{align-self:flex-end;width:252px;padding:7px 9px}
+    #mmap .mmapsvg{height:118px;width:auto;max-width:100%;margin:0 auto}
+    .mmaphd .reg{display:block;color:var(--mut);font-size:10.5px;font-weight:600}
+
+    #evbox{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+    #rcol:has(#ctx:not([hidden])) #evbox{display:none}
+    .evcard{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;
+      border-radius:16px;background:linear-gradient(135deg,#fdf6e3,#f7ecd2);border-color:#e7d6ac}
+    .evcard[hidden]{display:none}
+    .evcard small{display:block;color:var(--mut);font-size:10.5px}
+    .evcard b{display:block;font-size:14px}
+    .evic{display:flex;width:38px;height:38px;border-radius:12px;background:var(--gold);color:#5a4820;
+      align-items:center;justify-content:center;flex:none}
+    .evic .ic{width:22px;height:22px}
+    .evlinks{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+    .evlink{display:flex;align-items:center;gap:8px;min-width:150px;padding:8px 14px;border-radius:99px;
+      font-weight:700;font-size:13px;position:relative;background:rgba(253,251,247,.95);
+      box-shadow:0 4px 14px rgba(52,58,54,.12)}
+    .evlink .ic{width:20px;height:20px;color:#b8892a}
+    .badge2{position:absolute;top:-5px;right:-4px;background:var(--terra);color:#fff;border-radius:99px;
+      font-size:10px;padding:1px 6px;border:2px solid var(--surface)}
+    #ctx[hidden]+#mmap{margin-top:auto}
+
+    /* ---------- mobile ≤720px (fase 9 P0-5): HUD dua baris ringkas ≤72px,
+       rail = menu lipat (tombol ☰), bar aksi dua baris tanpa luapan,
+       lembaran bawah selebar layar di atas bar. ---------- */
     @media (max-width:720px){
-      #hud{flex-wrap:wrap;height:auto;max-height:108px;gap:6px;
-        padding-top:calc(6px + env(safe-area-inset-top))}
-      #hud .fps{display:none}
-      /* fase 9 — dua baris tertib: baris 1 identitas + jam/cuaca + bell/gear,
-         baris 2 kas + energi (zona tengah referensi menjadi baris kedua) */
-      #hud .hleft{flex:1 1 auto;min-width:0}
-      #hud .who{min-width:0}
-      #hud .who b{max-width:96px}
-      #hud .hcenter{flex:1 1 100%;justify-content:flex-start}
-      #hud .hright{flex:0 1 auto;min-width:0}
-      #hud .hright .chip{min-width:0}
-      .hbtn{padding:9px 11px}
-      #rail{width:58px;top:0;bottom:calc(58px + env(safe-area-inset-bottom));
-        overflow-y:auto;padding-top:calc(114px + env(safe-area-inset-top))}
-      #rail .rlabel{display:none}
-      .ritem{padding:11px 8px}
-      #railtoggle{padding:9px 0}
-      /* lembaran bawah: anchor di atas bar bawah; kelas .open mengikuti
-         atribut hidden panel (satu sumber — src/app/sheet.ts) + animasi
-         luncur kecil saat terbuka; minimap hanya pada keadaan terbuka
-         (peek tinggi = gagang + ringkasan saja, dunia tetap luas). */
-      #rcol{left:62px;right:0;top:auto;bottom:calc(58px + env(safe-area-inset-bottom));
-        width:auto;max-height:72vh;z-index:32;
+      #hud{grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;height:auto;
+        padding:calc(4px + env(safe-area-inset-top)) 6px 4px;gap:4px 6px;max-height:calc(76px + env(safe-area-inset-top))}
+      #hud .hleft{grid-column:1;grid-row:1;padding:2px 8px 2px 3px;border-radius:14px;gap:5px}
+      #hud .avaspr{width:30px!important;height:30px!important}
+      #hud .who{min-width:0;gap:1px}
+      #hud .who b,#hud .xpwrap,#hud .rank{display:none}
+      #hud .hright{grid-column:3;grid-row:1;gap:4px}
+      #hud .hcenter{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:4px}
+      #hud .chip.res{min-height:30px;padding:2px 6px 2px 3px;gap:4px;flex:1 1 auto;justify-content:center}
+      #hud .chip.res .i{width:20px;height:20px}
+      #hud .chip.res b{font-size:13px}
+      #hud .chip .plus{width:17px;height:17px;font-size:12px}
+      #hud .wxchip{min-height:30px;padding:2px 8px 2px 4px;gap:4px;border-radius:12px}
+      #hud .wxic{width:22px;height:22px}
+      #hud .wxchip small{display:none}
+      #hud .wxchip b{font-size:12px}
+      #hud .hbtn{width:32px;height:32px;font-size:14px}
+      #rail{top:calc(82px + env(safe-area-inset-top));left:6px;width:auto;max-height:calc(100vh - 220px);
+        padding:4px;border-radius:14px}
+      #railtoggle{display:block;width:40px;height:40px;margin:0;padding:0;font-size:0;border:0;background:none}
+      #railtoggle::before{content:'\2630';font-size:19px;color:var(--text)}
+      #rail .ritem{display:none}
+      #rail.collapsed{width:76px;padding:6px 5px}
+      #rail.collapsed .ritem{display:flex}
+      #rail.collapsed .rlabel{display:inline}
+      #rcol{left:0;right:0;top:auto;bottom:calc(120px + env(safe-area-inset-bottom));
+        width:auto;max-height:62vh;z-index:32;
         background:var(--surface);border:1px solid var(--line);border-bottom:0;
         border-radius:16px 16px 0 0;box-shadow:0 -10px 32px rgba(52,58,54,.16);
-        padding:0 10px calc(10px + env(safe-area-inset-bottom))}
+        padding:0 10px calc(8px + env(safe-area-inset-bottom))}
       #rcol.open{animation:sheetup .22s ease}
       #rcol:not(.open) #mmap{display:none}
       @keyframes sheetup{from{transform:translateY(26px);opacity:.6}
         to{transform:translateY(0);opacity:1}}
-      #sheetgr{display:flex}
-      #sum{position:static;left:auto;bottom:auto;width:auto;padding:7px 10px}
-      #ctx{min-height:200px}
-      #mmap{margin-top:8px;padding:6px 4px}
-      #mmap .mmapsvg{height:112px;width:auto;max-width:100%;display:block;margin:0 auto}
+      #sheetgr{display:flex;min-height:40px;padding:4px 10px}
+      #sum{position:static;left:auto;bottom:auto;width:auto;padding:6px 8px}
+      #sum .sumkpi{margin-top:5px}
+      #rcol:not(.open) #sum .sumkpi{display:none}
+      #evbox{display:none}
+      #ctx{min-height:200px;background:none;border:0;box-shadow:none;padding:4px 2px;border-radius:0}
+      #mmap{width:auto;align-self:stretch;margin-top:8px;padding:6px 4px}
+      #mmap .mmapsvg{height:104px}
       .mmaphd{margin-bottom:2px}
-      #bbar{left:8px;right:8px;transform:none;max-width:none;
-        bottom:calc(10px + env(safe-area-inset-bottom))}
-      #bbar button{min-height:42px;padding:8px 12px;font-size:13px}
+      #bbar{left:6px;right:6px;transform:none;max-width:none;display:grid;
+        grid-template-columns:repeat(6,1fr);gap:4px;padding:6px;border-radius:18px;
+        bottom:calc(6px + env(safe-area-inset-bottom))}
+      #bbar .sep{display:none}
+      #bbar .act{width:auto;height:54px;font-size:10.5px;padding:4px 2px;border-radius:12px}
+      #bbar .act svg{width:24px;height:24px}
+      #bbar [data-speed],#bbar #audiobtn,#bbar #fscrbtn{min-width:0;height:40px;padding:0}
       .devbar{display:none}
-      .tutcard{top:calc(118px + env(safe-area-inset-top));width:calc(100vw - 16px)}
-      #toasts{bottom:calc(112px + env(safe-area-inset-bottom))}
+      .tutcard{top:calc(82px + env(safe-area-inset-top));width:calc(100vw - 16px)}
+      #toasts{bottom:calc(132px + env(safe-area-inset-bottom))}
     }
 
     /* ---------- layar PENDEK (telepon lanskap / jendela pendek):
@@ -355,7 +457,7 @@
        ≥ 40px juga di luar media ponsel (spec §Performance QA
        "readable touch controls" untuk breakpoint tablet) ---------- */
     @media (pointer:coarse){
-      #bbar button{min-height:42px;padding:8px 12px;font-size:13px}
+      #bbar [data-speed],#bbar #audiobtn,#bbar #fscrbtn{min-height:42px}
     }
   </style>
 </head>

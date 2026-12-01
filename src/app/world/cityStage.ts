@@ -7,11 +7,52 @@
 // sama; tint bisa digambar ulang saat jam berubah (fajar→malam gradual).
 // Jalur legacy dist/index.html TIDAK disentuh.
 import { Container, FillGradient, Graphics, Sprite, type Spritesheet } from 'pixi.js';
-import { SCENERY, TH, TW, cliffPolygons, tpos, type CitySceneModel, type SceneSprite } from '../../ts/world';
+import { GRID, TH, TW, hsh, tpos, type CitySceneModel, type SceneSprite } from '../../ts/world';
 
 /** Bidang dunia — sama dengan viewBox SVG legacy (900×640). */
 export const WORLD_W = 900;
 export const WORLD_H = 640;
+
+/**
+ * Fase 9 (QA visual P0-1, docs/VISUAL-QA.md) — batas PEMANDANGAN di sekitar
+ * papan kota 900×640: langit, gunung, skyline, padang rumput lanjutan,
+ * jalan yang menyambung keluar, sungai + jembatan, pepohonan. Kamera
+ * dijepit ke batas ini (bukan 900×640) supaya layar selalu terisi dunia,
+ * tanpa ruang kosong. Koordinat dunia papan TIDAK berubah (petak, aktor,
+ * minimap, hook uji tetap memakai sistem yang sama).
+ */
+export const SCENE_BOUNDS = { x: -320, y: -150, w: 1540, h: 930 } as const;
+/** Garis cakrawala (y dunia): di atasnya langit/gunung, di bawahnya tanah. */
+export const HORIZON_Y = 92;
+/** Baris petak sungai di luar tepi kiri-bawah papan (j konstan). */
+const RIVER_J = [9, 10];
+
+/** Petak di luar papan: jenis permukaan. */
+type OuterKind = 'grass' | 'road' | 'water' | 'bridge';
+function outerKind(i: number, j: number): OuterKind {
+  const onRiver = RIVER_J.includes(j);
+  const road = j === 3 || i === 4;          // jalan papan menyambung keluar
+  if (onRiver) return road ? 'bridge' : 'water';
+  return road ? 'road' : 'grass';
+}
+const inBoard = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < GRID && j < GRID;
+
+/** Semua petak luar yang terlihat di dalam SCENE_BOUNDS (urut belakang→depan). */
+function outerTiles(): { i: number; j: number; x: number; y: number; k: OuterKind }[] {
+  const out: { i: number; j: number; x: number; y: number; k: OuterKind }[] = [];
+  const B = SCENE_BOUNDS;
+  for (let s = -14; s <= 34; s++) {           // s = i + j (baris kedalaman)
+    for (let i = -16; i <= 24; i++) {
+      const j = s - i;
+      if (inBoard(i, j)) continue;
+      const [x, y] = tpos(i, j);
+      if (y - TH / 2 < HORIZON_Y - 8) continue;   // petak tak boleh menutupi cakrawala
+      if (x < B.x - TW || x > B.x + B.w + TW || y > B.y + B.h + TH) continue;
+      out.push({ i, j, x, y, k: outerKind(i, j) });
+    }
+  }
+  return out;
+}
 
 /** Poligon berlian petak (v2.js baris 67). */
 const diamond = (x: number, y: number): number[] =>
@@ -79,6 +120,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   overlay.eventMode = 'none';
   root.addChild(
     createBackdrop(),
+    createOuterGround(),
     createGround(scene),
     selection,
     sprites.layer,
@@ -116,7 +158,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     },
     setTint(opacity, color) {
       tint.clear();
-      if (opacity > 0) tint.rect(0, 0, WORLD_W, WORLD_H).fill({ color, alpha: opacity });
+      if (opacity > 0) tint.rect(SCENE_BOUNDS.x, SCENE_BOUNDS.y, SCENE_BOUNDS.w, SCENE_BOUNDS.h).fill({ color, alpha: opacity });
     },
     placeEntity(s) {
       // buang dekorasi seeded di petak itu (padanan redraw legacy:
@@ -186,26 +228,155 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   };
 }
 
-/* ---------- latar: langit gradien, gundukan rumput, tebing pulau ---------- */
+/* ---------- latar (fase 9 QA visual P0-1): langit, gunung, skyline ----------
+ * Pengganti "pulau melayang" fase 2: dunia menyambung sampai cakrawala
+ * seperti referensi pemilik (docs/design/references/master-gameplay.png).
+ * Vektor murni (tanpa aset raster baru) — bisa diganti aset ilustrasi
+ * kelak tanpa mengubah kamera/petak. */
 function createBackdrop(): Container {
+  const B = SCENE_BOUNDS;
   const g = new Graphics();
   const sky = new FillGradient({
     type: 'linear',
     start: { x: 0, y: 0 },
     end: { x: 0, y: 1 },
     colorStops: [
-      { offset: 0, color: SCENERY.skyTop },
-      { offset: 1, color: SCENERY.skyBottom },
+      { offset: 0, color: '#a9d3ee' },
+      { offset: 0.62, color: '#d8ecf3' },
+      { offset: 1, color: '#f3efe2' },
     ],
   });
-  g.rect(0, 0, WORLD_W, WORLD_H).fill(sky);
-  g.ellipse(SCENERY.mound1.cx, SCENERY.mound1.cy, SCENERY.mound1.rx, SCENERY.mound1.ry).fill(SCENERY.mound1.fill);
-  g.ellipse(SCENERY.mound2.cx, SCENERY.mound2.cy, SCENERY.mound2.rx, SCENERY.mound2.ry).fill(SCENERY.mound2.fill);
-  const cliff = cliffPolygons();
-  g.poly(cliff.left.flat()).fill(SCENERY.cliffLeft);
-  g.poly(cliff.bottom.flat()).fill(SCENERY.cliffBottom);
+  g.rect(B.x, B.y, B.w, HORIZON_Y - B.y + 40).fill(sky);
+
+  // gunung jauh (biru pucat) + gunung tengah berpuncak (spt referensi)
+  const far: [number, number][] = [[B.x, 70], [-200, 22], [-90, 48], [40, 4], [170, 40], [260, 18], [330, 44]];
+  far.push([450, -58], [560, 30], [650, 6], [760, 42], [880, 0], [1000, 38], [1110, 14], [B.x + B.w, 52], [B.x + B.w, HORIZON_Y + 30], [B.x, HORIZON_Y + 30]);
+  g.poly(far.flat()).fill('#b7cfdc');
+  // salju tipis di puncak tengah
+  g.poly([450, -58, 478, -36, 466, -30, 452, -38, 437, -28, 424, -34]).fill('#eef4f7');
+  // bukit hijau dekat
+  const hills: [number, number][] = [[B.x, 76], [-170, 56], [-40, 74], [90, 50], [230, 72], [330, 58], [420, 70]];
+  hills.push([540, 54], [660, 74], [790, 52], [930, 72], [1060, 56], [B.x + B.w, 70], [B.x + B.w, HORIZON_Y + 30], [B.x, HORIZON_Y + 30]);
+  g.poly(hills.flat()).fill('#a9c69a');
+
+  // skyline kota generik di kaki bukit (siluet + jendela)
+  const sky1 = [
+    [-250, 30, 18], [-226, 22, 26], [-196, 34, 14], [-168, 26, 22], [-138, 40, 16],
+    [600, 34, 20], [626, 24, 30], [662, 42, 16], [684, 30, 24], [716, 50, 18], [740, 28, 22],
+    [960, 36, 18], [984, 26, 28], [1018, 44, 16],
+  ] as const;
+  for (const [x, h, w] of sky1) {
+    g.rect(x, HORIZON_Y - h - 6, w, h + 6).fill('#c3d2dc');
+    for (let yy = HORIZON_Y - h; yy < HORIZON_Y - 6; yy += 7)
+      for (let xx = x + 3; xx < x + w - 3; xx += 6) g.rect(xx, yy, 2.4, 3).fill('#e6eef3');
+  }
+  // menara landmark generik (bukan replika bangunan nyata)
+  g.rect(176, HORIZON_Y - 62, 6, 56).fill('#c9d6de');
+  g.poly([170, HORIZON_Y - 62, 188, HORIZON_Y - 62, 179, HORIZON_Y - 74]).fill('#d9c48c');
+
+  // tanah dasar di bawah cakrawala (petak luar digambar di atasnya)
+  g.rect(B.x, HORIZON_Y - 6, B.w, B.y + B.h - HORIZON_Y + 6).fill('#b0cb8f');
   g.zIndex = -30;
   return g;
+}
+
+/* ---------- petak luar papan: rumput, jalan menyambung, sungai, jembatan ---------- */
+function createOuterGround(): Container {
+  const g = new Graphics();
+  const tiles = outerTiles();
+  for (const t of tiles) {
+    const d = diamond(t.x, t.y);
+    if (t.k === 'water' || t.k === 'bridge') {
+      g.poly(d).fill((t.i + t.j) % 2 ? '#8ec7df' : '#86c0da');
+    } else if (t.k === 'road') {
+      g.poly(d).fill('#d3cbbd').stroke({ width: 1, color: '#c8bfae' });
+    } else {
+      const shade = hsh(t.i + 40, t.j + 40) % 3;
+      g.poly(d).fill(shade === 0 ? '#b4cf94' : shade === 1 ? '#afcb8e' : '#b8d299')
+        .stroke({ width: 1, color: '#a9c487' });
+    }
+  }
+  // kilau air: lengkung pendek acak (bukan garis putus — tak mirip marka jalan)
+  for (const t of tiles) {
+    if (t.k !== 'water') continue;
+    const h = hsh(t.i * 7, t.j * 13);
+    const ox = (h % 30) - 15, oy = ((h >> 3) % 14) - 7;
+    g.moveTo(t.x + ox - 9, t.y + oy).quadraticCurveTo(t.x + ox, t.y + oy - 4, t.x + ox + 9, t.y + oy);
+    if (h % 3 === 0) g.moveTo(t.x - ox - 6, t.y - oy + 8).quadraticCurveTo(t.x - ox, t.y - oy + 5, t.x - ox + 6, t.y - oy + 8);
+  }
+  g.stroke({ width: 1.8, color: '#e7f5fb', alpha: 0.85 });
+  // bunga liar di sebagian petak rumput (nuansa taman referensi)
+  for (const t of tiles) {
+    if (t.k !== 'grass' || hsh(t.i * 5 + 1, t.j * 3 + 2) % 100 >= 18) continue;
+    // semak berbunga: gundukan hijau + kuntum di atasnya (menempel tanah)
+    const pal = ['#f4b6c8', '#ffffff', '#f6d36b', '#e9a0b4'];
+    for (let n = 0; n < 2; n++) {
+      const hx = hsh(t.i * 11 + n, t.j * 17 - n);
+      const bx = t.x + (hx % 40) - 20, by = t.y + ((hx >> 4) % 14) - 4;
+      g.ellipse(bx, by + 2, 13, 5).fill({ color: '#6f9a5a', alpha: 0.35 });
+      g.ellipse(bx, by - 2, 12, 7).fill('#8fb874');
+      for (let k = 0; k < 5; k++) {
+        const hk = hsh(hx + k, k * 7 + 3);
+        g.circle(bx + (hk % 18) - 9, by - 3 - ((hk >> 3) % 6), 1.9).fill(pal[(hx + k) % pal.length]);
+      }
+    }
+  }
+  // marka jalan luar (melanjutkan marka papan)
+  for (const t of tiles) {
+    if (t.k !== 'road') continue;
+    if (t.j === 3) dashedLine(g, t.x - 18, t.y - 9, t.x + 18, t.y + 9, 9, 7);
+    else dashedLine(g, t.x + 18, t.y - 9, t.x - 18, t.y + 9, 9, 7);
+  }
+  g.stroke({ width: 3, color: '#fffaf0' });
+  // jembatan batu di atas sungai (jalan i=4 menyeberang searah sumbu j):
+  // lantai jembatan + dinding sisi + pagar di dua tepi sejajar arah jalan.
+  for (const t of tiles) {
+    if (t.k !== 'bridge') continue;
+    const lift = 7;
+    const x = t.x, y = t.y - lift;
+    // dinding sisi depan (kanan-bawah) memberi kesan tebal
+    g.poly([x + TW / 2, y, x, y + TH / 2, x, y + TH / 2 + lift, x + TW / 2, y + lift]).fill('#b9a684');
+    g.poly(diamond(x, y)).fill('#dcd2c0').stroke({ width: 1, color: '#c3b597' });
+    // pagar: tepi kanan (kanan→bawah) & tepi kiri (atas→kiri), sejajar arah j
+    for (const [ax, ay, bx, by] of [[x + TW / 2 - 4, y + 2, x - 4, y + TH / 2 + 2], [x + 4, y - TH / 2 - 2, x - TW / 2 + 4, y - 2]]) {
+      g.moveTo(ax, ay - 7).lineTo(bx, by - 7);
+      for (let k = 0; k <= 4; k++) {
+        const px = ax + (bx - ax) * k / 4, py = ay + (by - ay) * k / 4;
+        g.moveTo(px, py).lineTo(px, py - 7);
+      }
+    }
+  }
+  g.stroke({ width: 2.2, color: '#9c8460' });
+  // tepi papan kota: lis tipis supaya batas lahan bisnis tetap terbaca
+  const top = tpos(0, 0), right = tpos(GRID - 1, 0), bot = tpos(GRID - 1, GRID - 1), left = tpos(0, GRID - 1);
+  g.poly([top[0], top[1] - TH / 2, right[0] + TW / 2, right[1], bot[0], bot[1] + TH / 2, left[0] - TW / 2, left[1]])
+    .stroke({ width: 3, color: '#97b57a', alpha: 0.9 });
+  g.zIndex = -25;
+  return g;
+}
+
+/** Dekorasi ter-seed di petak luar (pohon/lampu/payung) — depth-sort i+j sama dengan papan. */
+function outerDecor(): SceneSprite[] {
+  const out: SceneSprite[] = [];
+  for (const t of outerTiles()) {
+    if (t.k === 'grass') {
+      const near = RIVER_J.some(r => Math.abs(t.j - r) === 1) || t.j === 2 || t.j === 4 || t.i === 3 || t.i === 5;
+      const h = hsh(t.i * 37 + 11, t.j * 53 + 7) % 100;
+      if (h < 30) {
+        const key = ['pohon1', 'pohon2', 'pohon3', 'kelapa'][hsh(t.j + 3, t.i + 9) % 4];
+        out.push({ kind: 'pohon', key, x: t.x + (hsh(t.j, t.i) % 24 - 12), y: t.y + 12, w: 52, z: t.i + t.j + .2 });
+        if (h < 9 && !near) {
+          const key2 = ['pohon1', 'pohon3', 'pohon2'][hsh(t.i, t.j + 5) % 3];
+          out.push({ kind: 'pohon', key: key2, x: t.x + 22, y: t.y + 2, w: 44, z: t.i + t.j + .15 });
+        }
+      } else if (near && h < 36) {
+        out.push({ kind: 'lampu', key: 'lampu', x: t.x + 30, y: t.y + 10, w: 18, z: t.i + t.j + .1 });
+      } else if (h > 95) {
+        out.push({ kind: 'lampu', key: 'payung', x: t.x, y: t.y + 10, w: 34, z: t.i + t.j + .1 });
+      }
+    }
+  }
+  return out;
 }
 
 /* ---------- tanah: 64 petak berlian + marka jalan ---------- */
@@ -278,6 +449,14 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
     if ((s.kind === 'biz' || s.kind === 'aset') && s.id)
       entityById.set(s.id, sp);
   }
+  // fase 9 QA visual P0-1 — dekorasi pemandangan di luar papan (bukan
+  // bagian model scene/save; tak bisa diklik, tak memengaruhi paritas).
+  for (const d of outerDecor()) {
+    const sp = makeSprite(d, sheet);
+    sp.eventMode = 'none';
+    layer.addChild(sp);
+    if (d.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
+  }
   return { layer, trees, decorByTile, entityById };
 }
 
@@ -287,7 +466,7 @@ function createTintLayer(scene: CitySceneModel): Graphics {
   g.zIndex = 5;
   g.eventMode = 'none';
   if (scene.tint.opacity > 0) {
-    g.rect(0, 0, WORLD_W, WORLD_H).fill({ color: scene.tint.color, alpha: scene.tint.opacity });
+    g.rect(SCENE_BOUNDS.x, SCENE_BOUNDS.y, SCENE_BOUNDS.w, SCENE_BOUNDS.h).fill({ color: scene.tint.color, alpha: scene.tint.opacity });
   }
   return g;
 }

@@ -11,16 +11,38 @@ import type { Application } from 'pixi.js';
 import { Viewport, type ClickedEvent } from 'pixi-viewport';
 import { tileFromPoint } from '../../ts/world';
 import { DBL_MS, dblTapHit, KEY_OF, keyPanStep, type KeyState, type TapMark } from '../../ts/camerainput';
-import { WORLD_H, WORLD_W } from './cityStage';
+import { HORIZON_Y, SCENE_BOUNDS, WORLD_H, WORLD_W } from './cityStage';
 
-/** Batas zoom legacy: 0.8×–2.5×. */
+/** Batas zoom legacy: 0.8×–2.5×. Fase 9 (QA visual P0-1/P0-2): batas
+ *  BAWAH efektif = skala yang menutup layar dengan SCENE_BOUNDS (tak pernah
+ *  ada ruang kosong di luar dunia) — selalu ≥ ZOOM_MIN. */
 export const ZOOM_MIN = 0.8;
 export const ZOOM_MAX = 2.5;
+
+/** Skala minimum supaya pemandangan menutup seluruh layar w×h. */
+export function coverScale(w: number, h: number): number {
+  return Math.max(ZOOM_MIN, w / SCENE_BOUNDS.w, h / SCENE_BOUNDS.h);
+}
+
+/** Skala awal/"rumah" (P0-2): papan kota terbaca besar — tinggi layar
+ *  memuat ±520 px dunia (bangunan milik ≥120 px di desktop 1536×864),
+ *  tidak pernah di bawah skala penutup, tidak melewati ZOOM_MAX. */
+export function homeScale(w: number, h: number): number {
+  // layar potret sempit (HP): batasi agar ±330 px dunia muat melebar —
+  // gerombol bangunan utuh dengan sedikit ruang (bangunan tetap ≥90 px).
+  const want = Math.min(Math.max(h / 520, w / 1000), w / 330);
+  return Math.min(Math.max(ZOOM_MAX, coverScale(w, h)), Math.max(coverScale(w, h), want));
+}
 
 export interface CityCamera {
   viewport: Viewport;
   /** Ikuti ukuran layar (fullscreen shell), dunia tetap 900×640. */
   resize(w: number, h: number): void;
+  /** Fase 9 — titik fokus "rumah" kamera (pusat bangunan milik pemain). */
+  setHome(x: number, y: number): void;
+  /** Fase 9 — kembali ke tampilan rumah (skala homeScale, pusat setHome);
+   *  time 0 = langsung tanpa animasi. */
+  goHome(time?: number): void;
   /** Petak dari klik terakhir — null kalau di luar grid. */
   onTileClick(cb: (tile: { i: number; j: number } | null) => void): void;
   /** Petak dari pointer bergerak (ghost mode bangun fase 5) — null di luar grid. */
@@ -61,8 +83,9 @@ function inFormTarget(t: EventTarget | null): boolean {
 
 export function createCamera(app: Application, opts: { dblMs?: number } = {}): CityCamera {
   let dblMs = opts.dblMs ?? DBL_MS;
-  const sw = app.renderer.width / app.renderer.resolution;
-  const sh = app.renderer.height / app.renderer.resolution;
+  // ukuran 0 (layout belum mapan) → pakai ukuran jendela sebagai tebakan awal
+  const sw = app.renderer.width / app.renderer.resolution || window.innerWidth;
+  const sh = app.renderer.height / app.renderer.resolution || window.innerHeight;
   const viewport = new Viewport({
     events: app.renderer.events,
     screenWidth: sw,
@@ -71,14 +94,23 @@ export function createCamera(app: Application, opts: { dblMs?: number } = {}): C
     worldHeight: WORLD_H,
     passiveWheel: false, // cegah scroll halaman saat zoom di shell fullscreen
   });
+  const B = SCENE_BOUNDS;
+  const clampOpts = { left: B.x, right: B.x + B.w, top: B.y, bottom: B.y + B.h, underflow: 'center' as const };
+  let home = { x: WORLD_W / 2, y: WORLD_H / 2 - 20 };
+  /** Pemain sudah menggerakkan kamera sendiri? Sebelum itu, resize (rotasi
+   *  layar / viewport seluler yang baru mapan setelah boot) kembali ke
+   *  tampilan rumah supaya zoom dihitung dari ukuran layar yang benar. */
+  let touched = false;
   viewport
     .drag()
     .pinch()                                    // fase 8: zoom dua jari (sentuh)
     .wheel({ percent: 0.1 }) // zoom mengarah ke posisi pointer (default center=null)
     .decelerate()                               // fase 8: inersia lepas seret
-    .clamp({ direction: 'all', underflow: 'center' })
-    .clampZoom({ minScale: ZOOM_MIN, maxScale: ZOOM_MAX });
-  viewport.moveCenter(WORLD_W / 2, WORLD_H / 2);
+    .clamp(clampOpts)
+    .clampZoom({ minScale: coverScale(sw, sh), maxScale: Math.max(ZOOM_MAX, coverScale(sw, sh)) });
+  viewport.setZoom(homeScale(sw, sh), true);
+  viewport.moveCenter(home.x, home.y);
+  for (const ev of ['drag-start', 'pinch-start', 'wheel'] as const) viewport.on(ev, () => { touched = true; });
 
   /* ---------- fase 8: WASD/panah (keadaan tombol → langkah ticker) ----------
    * keydown/keyup hanya MENANDAI keadaan (Set), gerakan terjadi di
@@ -120,7 +152,26 @@ export function createCamera(app: Application, opts: { dblMs?: number } = {}): C
 
   return {
     viewport,
-    resize(w, h) { viewport.resize(w, h, WORLD_W, WORLD_H); },
+    resize(w, h) {
+      viewport.resize(w, h, WORLD_W, WORLD_H);
+      viewport.clampZoom({ minScale: coverScale(w, h), maxScale: Math.max(ZOOM_MAX, coverScale(w, h)) });
+      if (viewport.scale.x < coverScale(w, h)) viewport.setZoom(coverScale(w, h), true);
+      if (!touched) this.goHome(0);
+    },
+    setHome(x, y) { home = { x, y }; },
+    goHome(time = 300) {
+      const s = homeScale(viewport.screenWidth, viewport.screenHeight);
+      // cakrawala (langit/gunung) tampil ±22% dari atas, seperti referensi;
+      // pusat tak pernah lebih rendah dari titik fokus bangunan milik.
+      const viewH = viewport.screenHeight / s;
+      const y = Math.min(home.y, HORIZON_Y - 0.22 * viewH + viewH / 2);
+      if (time <= 0) {
+        viewport.setZoom(s, true);
+        viewport.moveCenter(home.x, y);
+        return;
+      }
+      viewport.animate({ time, position: { x: home.x, y }, scale: s });
+    },
     onTileClick(cb) { clickCb = cb; },
     onTileHover(cb) {
       // ghost mode bangun: posisi layar → koordinat dunia → petak.
@@ -134,6 +185,7 @@ export function createCamera(app: Application, opts: { dblMs?: number } = {}): C
       const c = viewport.center;
       const st = keyPanStep(c.x, c.y, keyState(), dt);
       if (!st.moved) return false;
+      touched = true;
       // clamp tetap dijalankan plugin pada update berikutnya — batas
       // dunia tak pernah terobos menetap (underflow center).
       viewport.moveCenter(st.x, st.y);
