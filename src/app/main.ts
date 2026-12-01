@@ -117,6 +117,7 @@ import { accountSaveKey, SAVE_KEY_BASE } from '../ts/types';
 import { createCityStage, type CityStage } from './world/cityStage';
 import { createCamera, type CityCamera } from './world/camera';
 import { createMarkers, type MarkerCat, type MarkerInfo, type Markers } from './world/markers';
+import { createWorldFx, type WorldFx } from './world/fx';
 import { createActorLayer, type ActorLayer } from './world/actorLayer';
 import { createAmbience, type Ambience } from './world/ambience';
 import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
@@ -461,6 +462,18 @@ async function main(): Promise<void> {
       // Perluasan spec fase 7: langkah 'upe'/'auto' maju SETELAH sukses.
       if (action === 'upgrade' || action === 'upasset') tutToast(tutEvent(state, 'upe'));
       if (action === 'autobuy') tutToast(tutEvent(state, 'auto'));
+      // game feel: aksi sukses dirayakan DI bangunannya (pantul + kilau)
+      if (stage && fx && (action === 'upgrade' || action === 'upasset' || action === 'promo')) {
+        const top = stage.topOf(id);
+        stage.pulse(id);
+        if (top) {
+          fx.burst(top.x, top.y + 18, 'spark');
+          if (action !== 'promo') {
+            const lv = (state.biz.find(b => b.id === id) || state.assets.find(a => a.id === id))?.lvl;
+            if (lv) fx.floatText(top.x, top.y - 26, 'Lv ' + lv, 0xb8892a);
+          } else fx.floatText(top.x, top.y - 26, 'Promo!', 0xd0675c);
+        }
+      }
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
       if (origin === 'fixture' && !wrote) console.info('Aksi tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
       if (pixiApp) updateHud(pixiApp.ticker.FPS);
@@ -1130,6 +1143,30 @@ async function main(): Promise<void> {
 
   /** Fase 9 P1-10 — lapisan penanda (null sebelum Pixi siap / gagal). */
   let markers: Markers | null = null;
+  /** Game feel — efek dunia (angka melayang, partikel, asap); null sebelum Pixi siap. */
+  let fx: WorldFx | null = null;
+  /** Pendapatan per bisnis yang belum ditampilkan sebagai angka melayang
+   *  (diakumulasi dari buku NYATA today.biz[id].rev; tampil maks tiap ±1,3 dtk). */
+  const revPending: Record<string, number> = {};
+  const revShownAt: Record<string, number> = {};
+  const revOf = (): Record<string, number> => {
+    const out: Record<string, number> = {};
+    const day = state.today;
+    if (day && day.biz) for (const id of Object.keys(day.biz)) out[id] = day.biz[id].rev || 0;
+    return out;
+  };
+  function flushRevenueFloats(nowMs: number): void {
+    if (!fx || !stage) return;
+    for (const id of Object.keys(revPending)) {
+      if (revPending[id] <= 0 || nowMs - (revShownAt[id] || 0) < 1300) continue;
+      const top = stage.topOf(id);
+      // geser kecil per bangunan (tetap dari id) supaya angka tetangga tak bertumpuk
+      const off = ((id.charCodeAt(id.length - 1) * 37) % 5 - 2) * 9;
+      if (top) fx.floatText(top.x + off, top.y - 30 - Math.abs(off) * 0.8, '+' + rps(revPending[id]));
+      revPending[id] = 0;
+      revShownAt[id] = nowMs;
+    }
+  }
   function markerInfo(e: SceneSprite): MarkerInfo {
     if (e.kind === 'aset') {
       const cat = ASSET_A[e.type ?? '']?.cat;
@@ -1139,7 +1176,20 @@ async function main(): Promise<void> {
     const cat = (BIZ_T[(e.type ?? '') as keyof typeof BIZ_T]?.cat ?? 'Lain') as MarkerCat;
     return { cat, alert: !!b && (b.paused || b.short) };
   }
-  function syncMarkers(): void { markers?.sync(scene.entities, markerInfo); }
+  function syncMarkers(): void {
+    markers?.sync(scene.entities, markerInfo);
+    // asap hanya dari pabrik milik yang TIDAK dijeda (keadaan nyata)
+    if (fx && stage) {
+      const pts: { x: number; y: number }[] = [];
+      for (const e of scene.entities) {
+        if (e.type !== 'pabrik' || !e.id) continue;
+        const b = state.biz.find(x => x.id === e.id);
+        const top = stage.topOf(e.id);
+        if (b && !b.paused && top) pts.push({ x: top.x + e.w * 0.18, y: top.y + 8 });
+      }
+      fx.setSmokers(pts);
+    }
+  }
 
   function updateHud(fps: number): void {
     const w = weatherOf(clock.day, wseed);
@@ -1155,6 +1205,7 @@ async function main(): Promise<void> {
         + (w.kind === 'hujan' ? ` · hujan ${w.rs}–${w.re}` : ''),
       temp: tempAt(clock.day, clock.hour, wseed),
       cash: rp(state.cash),
+      cashNum: state.cash,
       energy: `${Math.floor(state.energy)} / ${maxE()}`,
       xpPct: (state.xp / need(state.lvl)) * 100,
       xpText: `${Math.floor(state.xp).toLocaleString('id-ID')} / ${need(state.lvl).toLocaleString('id-ID')}`,
@@ -1220,6 +1271,9 @@ async function main(): Promise<void> {
     const mk = createMarkers(sheet);
     markers = mk;
     stg.root.addChild(mk.layer);
+    const wfx = createWorldFx({ reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches });
+    fx = wfx;
+    stg.root.addChild(wfx.layer);
     mk.onPick(id => {
       if (bm?.active || mm?.active) return;   // mode bangun/pindah memakai klik petak
       select(scene.entities.find(e => e.id === id) || null);
@@ -1249,6 +1303,7 @@ async function main(): Promise<void> {
       // setara setelah addBiz = jumlah bisnis di kota itu === 1. (news
       // terjadi di dalam buildBiz murni — urutan relatif tetap.)
       audio.sfx('coin');
+      fx?.burst(sp.x, sp.y - 6, 'dust');     // game feel: debu konstruksi di kaki bangunan
       tutToast(tutEvent(state, 'build'));
       if (state.biz.filter(x => x.city === b.city).length === 1) tutToast(tutEvent(state, 'expand'));
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
@@ -1281,6 +1336,7 @@ async function main(): Promise<void> {
       if (origin === 'fixture' && !wrote) console.info('Rotasi tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
     };
     const soldCb = (id: string, _sp: SceneSprite): void => {
+      fx?.burst(_sp.x, _sp.y - 6, 'dust');
       minimap.removeOwned(id);
       syncCounts();
       if (selected && selected.id === id) select(null);   // bangunan terpilih sudah tak ada
@@ -1354,7 +1410,12 @@ async function main(): Promise<void> {
       select(pickAt(scene, tile.i, tile.j));
     });
     // hover ghost mengikuti pointer (event, bukan per frame di DOM).
-    cam.onTileHover(tile => { bm?.hoverTile(tile); mm?.hoverTile(tile); });
+    cam.onTileHover(tile => {
+      bm?.hoverTile(tile);
+      mm?.hoverTile(tile);
+      // game feel: sorot bangunan di bawah pointer (mode bangun/pindah punya sorotan sendiri)
+      stg.hover(tile && !bm?.active && !mm?.active && pickAt(scene, tile.i, tile.j) ? tile : null);
+    });
     $('stage').addEventListener('pointerleave', () => { bm?.hoverTile(null); mm?.hoverTile(null); });
 
     // minimap: persegi kamera mengikuti viewport (event, bukan per frame).
@@ -1545,6 +1606,8 @@ async function main(): Promise<void> {
       /** Hook uji fase 9 (QA visual P1-10/P0-2) — statistik penanda +
        *  tinggi layar (px) sprite bangunan milik pada skala kamera kini. */
       markers: () => (markers ? markers.stats() : null),
+      /** Hook uji game feel — statistik efek dunia (angka melayang/partikel). */
+      fx: () => (fx ? fx.stats() : null),
       ownedScreenH: () => scene.entities.map(e => {
         const sp = e.id ? stg.spriteOf(e.id) : null;
         return sp ? Math.round(sp.height * cam.viewport.scale.y) : 0;
@@ -1720,11 +1783,29 @@ async function main(): Promise<void> {
       act.sync(actorView(world), dt);
       amb.update(dt, env.rain, stg.trees);
       stg.stepSpawn(dt);
+      wfx.update(dt, simDt);
+      mk.bob(t.lastTime / 1000);
+      flushRevenueFloats(t.lastTime);
       drainShipPending();                       // kurir tertunda menyusul begitu slot legang
 
       const ev = clock.tick(dt);
       if (ev === 'hour' || ev === 'day') {
+        const rev0 = revOf(), lvl0 = state.lvl, day0 = state.day;
         runSimHour();                            // jam yang baru selesai → kas/permintaan/stok/produksi + kurir pengiriman nyata
+        // game feel: pendapatan jam ini (selisih buku NYATA) → angka melayang
+        if (state.day === day0) {
+          const rev1 = revOf();
+          for (const id of Object.keys(rev1)) {
+            const dlt = rev1[id] - (rev0[id] || 0);
+            if (dlt > 0) revPending[id] = (revPending[id] || 0) + dlt;
+          }
+        }
+        if (state.lvl > lvl0) {                 // naik level sungguhan dari XP pendapatan
+          const c = cam.viewport.center;
+          wfx.burst(c.x, c.y - 40, 'confetti');
+          audio.sfx('level');
+          shell.celebrate(`Naik ke Level ${state.lvl}!`, rankOf(state.lvl)[0]);
+        }
         envHour = clock.hour;
         env = actorEnv({ ...state, day: clock.day }, CITY_ID, envHour);
         const light = cityLight(envHour);

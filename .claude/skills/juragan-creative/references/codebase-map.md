@@ -5,6 +5,9 @@
 | Gerak per frame (partikel, tween, ambience) | Ticker tunggal di `src/app/main.ts` (`app.ticker.add`, `dt` sudah dijepit 0,1 dtk); hormati `clock.paused`/`clock.speed` untuk hal yang terikat waktu game | Jangan `setInterval`/animasi terpisah |
 | Lapisan dunia Pixi (tanah, pemandangan, bayangan, sprite) | `src/app/world/cityStage.ts` (`SCENE_BOUNDS`, `createBackdrop`, `createOuterGround`, `outerDecor`, bayangan) | Sprite entitas & dekorasi papan berasal dari model murni `src/ts/world.ts` — jangan ubah model demi hiasan |
 | Hujan, awan, ayunan pohon | `src/app/world/ambience.ts` | |
+| Angka melayang, partikel (debu/kilau/konfeti), asap pabrik | `src/app/world/fx.ts` (`floatText`, `burst`, `setSmokers`; di-pool, dibatasi) — dipicu dari `main.ts` | Hanya dari angka/keadaan nyata; hormati `prefers-reduced-motion` |
+| Medan (rumput bertekstur, jalan, air, jembatan, gunung) | `createTerrain` / `createBackdrop` / `createWaterLife` di `src/app/world/cityStage.ts` | Koordinat ruang petak via `tpos`; jangan kembali ke petak berlian berwarna rata |
+| Pantulan bangunan, sorot hover, cahaya malam, bayangan | `cityStage.pulse/hover/topOf`, `addGlow`, `addShadow` | |
 | Gelembung penanda bangunan | `src/app/world/markers.ts` | Status hanya dari flag nyata (`paused`, `short`) |
 | Aktor (kendaraan, pejalan, kurir) | `src/ts/actors.ts` (logika murni) + `src/app/world/actorLayer.ts` (render) | Kurir terikat pengiriman nyata dari simulasi |
 | Kamera | `src/app/world/camera.ts` (`homeScale`, `goHome`, batas) + `src/ts/camerainput.ts` | Test browser mengukur posisi kamera |

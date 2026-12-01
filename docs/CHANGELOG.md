@@ -2,6 +2,16 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-02 — Dunia terasa nyata + game feel (skill juragan-creative)
+
+- **Medan menyatu** menggantikan petak berlian berwarna rata: hamparan rumput bertekstur (kanvas, ubin mulus), jalan aspal menyambung dengan trotoar, kerb, marka dan zebra cross, sungai lebar di tepi kota dengan tanggul batu dan pantai pasir, danau dan kolam bertepi organik, jembatan batu berpilar (`createTerrain` di `src/app/world/cityStage.ts`). Halaman kota tetap terbaca lewat rumput lebih terang + garis kavling sangat tipis.
+- **Pegunungan megah**: empat lapis (pegunungan jauh, gunung api berkawah dengan salju dan asap tipis, pegunungan menengah bersalju, bukit berhutan), kabut kaki gunung, matahari; langit lebih tinggi; cakrawala tampil ±36% dari atas (27% di layar potret).
+- **Air hidup**: kilau bergantian menyala, tiga perahu berlayar bolak-balik di sungai dan danau.
+- **Game feel** (`src/app/world/fx.ts`): angka "+Rp" melayang di atas bangunan dari pendapatan NYATA per jam (selisih buku `today.biz[id].rev`), debu saat bangun/jual, kilau + pantulan + "Lv N" saat upgrade, konfeti + spanduk + fanfare saat naik level, asap cerobong pabrik yang tidak dijeda, pil kas berdenyut hijau/merah saat berubah, sorot petak bangunan saat pointer di atasnya, gelembung penanda mengambang lembut, burung melintas.
+- **Malam**: lampu jalan dan bangunan berpendar hangat (gradasi radial halus) mengikuti gelapnya langit.
+- **Bayangan** bertepi kabur searah cahaya; tetangga NPC lebih jarang dan selalu berbeda dengan sebelahnya; menara dan tint pudar dihapus.
+- Tidak ada rumus ekonomi yang berubah; semua efek hanya menampilkan keadaan nyata.
+
 ## 2026-12-01 — Gerak halus & tampilan lebih hidup (skill juragan-creative)
 
 - **Kendaraan berakselerasi** dari diam ke kecepatan jelajah ±0,6 dtk (spec "acceleration/braking"); pengereman tetap seketika supaya jarak ikut & antre persimpangan terjamin (`src/ts/actors.ts`, test B13).

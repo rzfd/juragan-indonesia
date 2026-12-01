@@ -25,12 +25,12 @@ export function coverScale(w: number, h: number): number {
 }
 
 /** Skala awal/"rumah" (P0-2): papan kota terbaca besar — tinggi layar
- *  memuat ±520 px dunia (bangunan milik ≥120 px di desktop 1536×864),
+ *  memuat ±600 px dunia (bangunan milik ±120–150 px di desktop 1536×864; petak bawah tetap bisa diklik di atas bar aksi),
  *  tidak pernah di bawah skala penutup, tidak melewati ZOOM_MAX. */
 export function homeScale(w: number, h: number): number {
   // layar potret sempit (HP): batasi agar ±330 px dunia muat melebar —
   // gerombol bangunan utuh dengan sedikit ruang (bangunan tetap ≥90 px).
-  const want = Math.min(Math.max(h / 520, w / 1000), w / 330);
+  const want = Math.min(Math.max(h / 600, w / 1150), w / 330);
   return Math.min(Math.max(ZOOM_MAX, coverScale(w, h)), Math.max(coverScale(w, h), want));
 }
 
@@ -164,7 +164,9 @@ export function createCamera(app: Application, opts: { dblMs?: number } = {}): C
       // cakrawala (langit/gunung) tampil ±22% dari atas, seperti referensi;
       // pusat tak pernah lebih rendah dari titik fokus bangunan milik.
       const viewH = viewport.screenHeight / s;
-      const y = Math.min(home.y, HORIZON_Y - 0.22 * viewH + viewH / 2);
+      // cakrawala ±34% dari atas: pegunungan terlihat megah di belakang kota
+      const frac = viewport.screenHeight > viewport.screenWidth * 1.3 ? 0.27 : 0.30;   // potret: kota lebih dominan
+      const y = Math.min(home.y, HORIZON_Y - frac * viewH + viewH / 2);
       if (time <= 0) {
         viewport.setZoom(s, true);
         viewport.moveCenter(home.x, y);

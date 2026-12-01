@@ -6,7 +6,7 @@
 // (src/app/world/actorLayer.ts, ambience.ts) yang berbagi depth-sort yang
 // sama; tint bisa digambar ulang saat jam berubah (fajar→malam gradual).
 // Jalur legacy dist/index.html TIDAK disentuh.
-import { Container, FillGradient, Graphics, Sprite, type Spritesheet } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, Texture, TilingSprite, type Spritesheet } from 'pixi.js';
 import { GRID, TH, TW, hsh, tpos, type CitySceneModel, type SceneSprite } from '../../ts/world';
 
 /** Bidang dunia — sama dengan viewBox SVG legacy (900×640). */
@@ -21,19 +21,32 @@ export const WORLD_H = 640;
  * tanpa ruang kosong. Koordinat dunia papan TIDAK berubah (petak, aktor,
  * minimap, hook uji tetap memakai sistem yang sama).
  */
-export const SCENE_BOUNDS = { x: -320, y: -150, w: 1540, h: 930 } as const;
+export const SCENE_BOUNDS = { x: -320, y: -270, w: 1540, h: 1050 } as const;
 /** Garis cakrawala (y dunia): di atasnya langit/gunung, di bawahnya tanah. */
 export const HORIZON_Y = 92;
 /** Baris petak sungai di luar tepi kiri-bawah papan (j konstan). */
-const RIVER_J = [9, 10];
+const ROAD_J = 3, ROAD_I = 4;        // jalan papan (isRoad) yang menyambung keluar
+const RIVER_J = [8, 9, 10];   // menempel tepi kota: kota di tepi sungai
+/** Danau di timur-laut kota (elips dalam ruang petak) — permintaan pemilik: air lebih banyak. */
+const inLake = (i: number, j: number): boolean =>
+  Math.pow((i - 10.6) / 2.7, 2) + Math.pow((j + 2.4) / 2.3, 2) <= 1;
+/** Kolam taman kecil di barat kota. */
+const inPond = (i: number, j: number): boolean => i >= -3 && i <= -2 && j >= 0 && j <= 1;
+const isWater = (i: number, j: number): boolean =>
+  !(j === 3 || i === 4) && (RIVER_J.includes(j) || inLake(i, j) || inPond(i, j));
 
 /** Petak di luar papan: jenis permukaan. */
-type OuterKind = 'grass' | 'road' | 'water' | 'bridge';
+type OuterKind = 'grass' | 'road' | 'water' | 'bridge' | 'sand';
 function outerKind(i: number, j: number): OuterKind {
   const onRiver = RIVER_J.includes(j);
   const road = j === 3 || i === 4;          // jalan papan menyambung keluar
   if (onRiver) return road ? 'bridge' : 'water';
-  return road ? 'road' : 'grass';
+  if (road) return 'road';
+  if (inLake(i, j) || inPond(i, j)) return 'water';
+  // tepi pasir: petak rumput yang bersebelahan dengan air
+  for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const)
+    if (!inBoard(i + di, j + dj) && isWater(i + di, j + dj)) return 'sand';
+  return 'grass';
 }
 const inBoard = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < GRID && j < GRID;
 
@@ -106,6 +119,12 @@ export interface CityStage {
   stepSpawn(dt: number): void;
   /** Animasi konstruksi sedang berjalan? (hook uji). */
   readonly spawning: boolean;
+  /** Game feel — bangunan "memantul" sesaat (upgrade/aksi sukses). */
+  pulse(id: string): void;
+  /** Game feel — sorot petak bangunan di bawah pointer (null = hilang). */
+  hover(tile: { i: number; j: number } | null): void;
+  /** Titik puncak sprite entitas (untuk efek melayang/asap) — null bila tak ada. */
+  topOf(id: string): { x: number; y: number } | null;
 }
 
 /** Bangun stage kota dari model scene + atlas tekstur. */
@@ -118,16 +137,28 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   const overlay = new Container();
   overlay.zIndex = 10;
   overlay.eventMode = 'none';
+  const water = createWaterLife();
+  const hoverG = new Graphics();
+  hoverG.zIndex = -11;
+  hoverG.eventMode = 'none';
+  let hoverKey = '';
   root.addChild(
     createBackdrop(),
-    createOuterGround(),
-    createGround(scene),
+    createTerrain(),
+    water.layer,
     sprites.shadows,
+    hoverG,
     selection,
     sprites.layer,
     tint,
+    sprites.glows,
     overlay,
   );
+  sprites.glows.alpha = glowAlpha(scene.tint.opacity);
+  /** Pantulan bangunan (upgrade): skala dasar disimpan, dipulihkan persis. */
+  interface Pulse { sp: Sprite; bx: number; by: number; t: number }
+  const pulses: Pulse[] = [];
+  const PULSE_DUR = 0.5;
 
   // animasi konstruksi (fase 5): bangunan baru "tumbuh" dari tanah —
   // digerakkan stepSpawn(dt) dari SATU ticker, durasi 0.45 s, ease-out.
@@ -141,6 +172,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     const sp = makeSprite(d, sheet);
     sprites.layer.addChild(sp);
     addShadow(sprites, sp, d);
+    addGlow(sprites, sp, d);
     if (d.kind === 'pohon') sprites.trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
     if (d.tile) sprites.decorByTile.set(d.tile.i + ',' + d.tile.j, sp);
   }
@@ -161,6 +193,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     setTint(opacity, color) {
       tint.clear();
       if (opacity > 0) tint.rect(SCENE_BOUNDS.x, SCENE_BOUNDS.y, SCENE_BOUNDS.w, SCENE_BOUNDS.h).fill({ color, alpha: opacity });
+      sprites.glows.alpha = glowAlpha(opacity);   // lampu & jendela menyala saat gelap
     },
     placeEntity(s) {
       // buang dekorasi seeded di petak itu (padanan redraw legacy:
@@ -177,6 +210,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       const sp = makeSprite(s, sheet);
       sprites.layer.addChild(sp);
       addShadow(sprites, sp, s);
+      addGlow(sprites, sp, s);
       if (s.id) sprites.entityById.set(s.id, sp);
       // animasi konstruksi: naik dari tanah + fade-in (jangkar bawah tetap).
       sp.alpha = 0.3;
@@ -198,7 +232,8 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       if (sp) {
         sp.position.set(s.x, s.y);
         sp.zIndex = Math.round(s.z * 1000);
-        sprites.shadowOf.get(sp)?.position.set(s.x + 6, s.y - 8);
+        sprites.shadowOf.get(sp)?.position.set(s.x + 12, s.y - 8);
+        sprites.glowOf.get(sp)?.position.set(s.x, s.y);
       }
       if (decor) addDecor(decor);
     },
@@ -218,12 +253,15 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     },
     spriteOf(id) { return sprites.entityById.get(id) || null; },
     stepSpawn(dt) {
+      water.step(dt);                       // kilau air & perahu (ambience murni visual)
       for (let k = spawnAnims.length - 1; k >= 0; k--) {
         const a = spawnAnims[k];
         a.t += dt;
         const x = Math.min(1, a.t / SPAWN_DUR);
         const e = 1 - Math.pow(1 - x, 3); // ease-out kubik: cepat lalu halus
-        a.sp.scale.y = a.targetScaleY * (0.55 + 0.45 * e);
+        // sedikit melewati target lalu kembali (ease-out-back) — terasa "mendarat"
+        const c1 = 1.9, eb = 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        a.sp.scale.y = a.targetScaleY * (0.55 + 0.45 * eb);
         a.sp.alpha = 0.3 + 0.7 * e;
         if (x >= 1) {
           a.sp.scale.y = a.targetScaleY;
@@ -231,6 +269,40 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
           spawnAnims.splice(k, 1);
         }
       }
+      for (let k = pulses.length - 1; k >= 0; k--) {
+        const p = pulses[k];
+        p.t += dt;
+        const x = Math.min(1, p.t / PULSE_DUR);
+        // remas-regang teredam: lebar & tinggi berlawanan fase, jangkar bawah tetap
+        const w = Math.sin(x * Math.PI * 3) * (1 - x) * 0.11;
+        const sign = Math.sign(p.sp.scale.x) || 1;
+        p.sp.scale.set(sign * p.bx * (1 - w * 0.6), p.by * (1 + w));
+        if (x >= 1) {
+          p.sp.scale.set(sign * p.bx, p.by);
+          pulses.splice(k, 1);
+        }
+      }
+    },
+    pulse(id) {
+      const sp = sprites.entityById.get(id);
+      if (!sp || spawnAnims.some(a => a.sp === sp)) return;
+      const cur = pulses.find(p => p.sp === sp);
+      if (cur) { cur.t = 0; return; }
+      pulses.push({ sp, bx: Math.abs(sp.scale.x), by: sp.scale.y, t: 0 });
+    },
+    hover(tile) {
+      const key = tile ? tile.i + ',' + tile.j : '';
+      if (key === hoverKey) return;
+      hoverKey = key;
+      hoverG.clear();
+      if (tile) {
+        const [x, y] = tpos(tile.i, tile.j);
+        hoverG.poly(diamond(x, y)).fill({ color: 0xfff3c4, alpha: 0.55 }).stroke({ width: 2, color: 0xf2c14e, alpha: 0.9 });
+      }
+    },
+    topOf(id) {
+      const sp = sprites.entityById.get(id);
+      return sp ? { x: sp.x, y: sp.y - sp.height } : null;
     },
   };
 }
@@ -254,17 +326,88 @@ function createBackdrop(): Container {
     ],
   });
   g.rect(B.x, B.y, B.w, HORIZON_Y - B.y + 40).fill(sky);
+  // matahari lembut di langit kiri
+  g.circle(-120, -190, 46).fill({ color: '#fff6cf', alpha: 0.35 });
+  g.circle(-120, -190, 28).fill({ color: '#fff3b8', alpha: 0.9 });
 
-  // gunung jauh (biru pucat) + gunung tengah berpuncak (spt referensi)
-  const far: [number, number][] = [[B.x, 70], [-200, 22], [-90, 48], [40, 4], [170, 40], [260, 18], [330, 44]];
-  far.push([450, -58], [560, 30], [650, 6], [760, 42], [880, 0], [1000, 38], [1110, 14], [B.x + B.w, 52], [B.x + B.w, HORIZON_Y + 30], [B.x, HORIZON_Y + 30]);
-  g.poly(far.flat()).fill('#a9c8de');
-  // salju tipis di puncak tengah
-  g.poly([450, -58, 478, -36, 466, -30, 452, -38, 437, -28, 424, -34]).fill('#eef4f7');
-  // bukit hijau dekat
-  const hills: [number, number][] = [[B.x, 76], [-170, 56], [-40, 74], [90, 50], [230, 72], [330, 58], [420, 70]];
-  hills.push([540, 54], [660, 74], [790, 52], [930, 72], [1060, 56], [B.x + B.w, 70], [B.x + B.w, HORIZON_Y + 30], [B.x, HORIZON_Y + 30]);
-  g.poly(hills.flat()).fill('#8fc078');
+  // ---------- pegunungan berlapis (permintaan pemilik: gunung lebih megah) ----------
+  // Punggung bergerigi deterministik: setiap lapis = deret puncak [x, tinggi]
+  // disambung lereng dengan patahan kecil ter-seed supaya tidak seperti segitiga.
+  const base = HORIZON_Y + 30;
+  const ridge = (peaks: [number, number][], seed: number, rough: number): number[] => {
+    const pts: number[] = [B.x, base];
+    let px: number = B.x, py = HORIZON_Y - 10;
+    pts.push(px, py);
+    for (const [x, h] of [...peaks, [B.x + B.w, 10] as [number, number]]) {
+      const ty = HORIZON_Y - h;
+      const n = Math.max(2, Math.round(Math.abs(x - px) / 34));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n;
+        const j = k === n ? 0 : ((hsh(seed + Math.round(px) + k * 7, k * 13 + seed) % 100) / 100 - 0.5) * rough;
+        pts.push(px + (x - px) * t, py + (ty - py) * t + j);
+      }
+      px = x; py = ty;
+    }
+    pts.push(B.x + B.w, base);
+    return pts;
+  };
+  // lapis 1 — pegunungan sangat jauh (biru pucat, tinggi)
+  g.poly(ridge([[-230, 150], [-120, 110], [-20, 190], [90, 130], [200, 170], [330, 120], [620, 140], [730, 200], [850, 150], [960, 210], [1090, 140], [1180, 170]], 3, 16)).fill('#bcd3e6');
+  // lapis 2 — gunung api utama di tengah (kerucut lebar, puncak terpotong + kawah)
+  const VX = 470, VH = 250;
+  const cone: number[] = [VX - 380, base];
+  for (let k = 0; k <= 16; k++) {                    // lereng kiri cekung (khas gunung api)
+    const t = k / 16;
+    cone.push(VX - 380 + 352 * t, base - (VH + base - HORIZON_Y) * Math.pow(t, 1.9) + ((hsh(k * 5, 11) % 7) - 3) * (1 - t));
+  }
+  cone.push(VX - 14, HORIZON_Y - VH + 6, VX + 4, HORIZON_Y - VH + 2, VX + 26, HORIZON_Y - VH + 8);   // bibir kawah
+  for (let k = 16; k >= 0; k--) {
+    const t = k / 16;
+    cone.push(VX + 400 - 372 * t, base - (VH + base - HORIZON_Y) * Math.pow(t, 1.9) + ((hsh(k * 3, 29) % 7) - 3) * (1 - t));
+  }
+  cone.push(VX + 400, base);
+  g.poly(cone).fill('#93b4d2');
+  // sisi teduh (kanan) gunung api untuk kesan volume
+  const shade: number[] = [VX + 4, HORIZON_Y - VH + 2, VX + 26, HORIZON_Y - VH + 8];
+  for (let k = 16; k >= 0; k--) {
+    const t = k / 16;
+    shade.push(VX + 400 - 372 * t, base - (VH + base - HORIZON_Y) * Math.pow(t, 1.9));
+  }
+  shade.push(VX + 400, base, VX + 60, base);
+  g.poly(shade).fill({ color: '#6f95b8', alpha: 0.45 });
+  // salju & alur di puncak
+  g.poly([VX - 62, HORIZON_Y - VH + 78, VX - 14, HORIZON_Y - VH + 6, VX + 4, HORIZON_Y - VH + 2, VX + 26, HORIZON_Y - VH + 8,
+    VX + 78, HORIZON_Y - VH + 84, VX + 52, HORIZON_Y - VH + 66, VX + 34, HORIZON_Y - VH + 92, VX + 12, HORIZON_Y - VH + 60,
+    VX - 8, HORIZON_Y - VH + 96, VX - 30, HORIZON_Y - VH + 62]).fill('#f4f8fb');
+  // asap tipis kawah
+  g.ellipse(VX + 14, HORIZON_Y - VH - 12, 20, 9).fill({ color: '#ffffff', alpha: 0.7 });
+  g.ellipse(VX + 34, HORIZON_Y - VH - 26, 26, 11).fill({ color: '#ffffff', alpha: 0.5 });
+  g.ellipse(VX + 62, HORIZON_Y - VH - 36, 20, 8).fill({ color: '#ffffff', alpha: 0.32 });
+  // lapis 3 — pegunungan menengah kiri & kanan (biru-hijau) dengan puncak bersalju
+  const midL: [number, number][] = [[-260, 120], [-170, 185], [-90, 120], [-10, 150], [70, 80], [140, 30]];
+  const midR: [number, number][] = [[800, 30], [880, 120], [960, 90], [1040, 175], [1130, 110], [1200, 140]];
+  g.poly(ridge(midL, 17, 12)).fill('#86b0a8');
+  g.poly(ridge([[760, 0], ...midR], 23, 12)).fill('#86b0a8');
+  for (const [x, h] of [[-170, 185], [1040, 175]] as const)
+    g.poly([x - 22, HORIZON_Y - h + 26, x, HORIZON_Y - h, x + 24, HORIZON_Y - h + 30, x + 8, HORIZON_Y - h + 20, x - 4, HORIZON_Y - h + 32]).fill('#f1f6f8');
+  // kabut tipis di kaki pegunungan
+  g.rect(B.x, HORIZON_Y - 34, B.w, 34).fill({ color: '#eaf3f6', alpha: 0.42 });
+  // lapis 4 — bukit hijau bergelombang berhutan (dekat)
+  const hillPts: number[] = [B.x, base];
+  for (let x = B.x; x <= B.x + B.w; x += 20)
+    hillPts.push(x, HORIZON_Y - 26 - Math.sin(x * 0.011) * 16 - Math.sin(x * 0.029 + 1.3) * 9);
+  hillPts.push(B.x + B.w, base);
+  g.poly(hillPts).fill('#7fb86a');
+  for (let x = B.x + 8; x < B.x + B.w; x += 13) {   // tajuk pepohonan di punggung bukit
+    const y = HORIZON_Y - 26 - Math.sin(x * 0.011) * 16 - Math.sin(x * 0.029 + 1.3) * 9;
+    const r = 5 + (hsh(x + 500, 9) % 5);
+    g.circle(x, y + 1, r).fill(hsh(x, 3) % 2 ? '#6aa758' : '#74b062');
+  }
+  const hill2: number[] = [B.x, base];
+  for (let x = B.x; x <= B.x + B.w; x += 20)
+    hill2.push(x, HORIZON_Y - 4 - Math.sin(x * 0.017 + 2) * 9 - Math.sin(x * 0.041) * 5);
+  hill2.push(B.x + B.w, base);
+  g.poly(hill2).fill('#8fc878');
 
   // skyline kota generik di kaki bukit (siluet + jendela)
   const sky1 = [
@@ -273,112 +416,278 @@ function createBackdrop(): Container {
     [960, 36, 18], [984, 26, 28], [1018, 44, 16],
   ] as const;
   for (const [x, h, w] of sky1) {
-    g.rect(x, HORIZON_Y - h - 6, w, h + 6).fill('#b9cbd8');
+    g.rect(x, HORIZON_Y - h - 6, w, h + 6).fill({ color: '#c2d3de', alpha: 0.85 });
     for (let yy = HORIZON_Y - h; yy < HORIZON_Y - 6; yy += 7)
       for (let xx = x + 3; xx < x + w - 3; xx += 6) g.rect(xx, yy, 2.4, 3).fill('#e6eef3');
   }
-  // menara landmark generik (bukan replika bangunan nyata)
-  g.rect(176, HORIZON_Y - 62, 6, 56).fill('#c9d6de');
-  g.poly([170, HORIZON_Y - 62, 188, HORIZON_Y - 62, 179, HORIZON_Y - 74]).fill('#d9c48c');
-
   // tanah dasar di bawah cakrawala (petak luar digambar di atasnya)
   g.rect(B.x, HORIZON_Y - 6, B.w, B.y + B.h - HORIZON_Y + 6).fill('#a8d283');
   g.zIndex = -30;
   return g;
 }
 
-/* ---------- petak luar papan: rumput, jalan menyambung, sungai, jembatan ---------- */
-function createOuterGround(): Container {
-  const g = new Graphics();
-  const tiles = outerTiles();
-  for (const t of tiles) {
-    const d = diamond(t.x, t.y);
-    if (t.k === 'water' || t.k === 'bridge') {
-      g.poly(d).fill((t.i + t.j) % 2 ? '#7cc6e8' : '#72bfe3');
-    } else if (t.k === 'road') {
-      g.poly(d).fill('#d3cbbd').stroke({ width: 1, color: '#c8bfae' });
-    } else {
-      const shade = hsh(t.i + 40, t.j + 40) % 3;
-      g.poly(d).fill(shade === 0 ? '#acd585' : shade === 1 ? '#a6d07e' : '#b2da8c')
-        .stroke({ width: 1, color: '#9cc675' });
-    }
-  }
-  // kilau air: lengkung pendek acak (bukan garis putus — tak mirip marka jalan)
-  for (const t of tiles) {
+/* ---------- air yang hidup: kilau bergerak + perahu di sungai & danau ---------- */
+interface WaterLife { layer: Container; step(dt: number): void }
+function createWaterLife(): WaterLife {
+  const layer = new Container();
+  layer.zIndex = -24;                    // di atas petak air, di bawah jembatan? (jembatan digambar di lapisan tanah -25; perahu dibatasi agar tak melintasinya)
+  layer.eventMode = 'none';
+  // dua set kilau bergantian menyala — memberi kesan riak tanpa memindahkan apa pun
+  const shines = [new Graphics(), new Graphics()];
+  for (const t of outerTiles()) {
     if (t.k !== 'water') continue;
     const h = hsh(t.i * 7, t.j * 13);
+    const g = shines[h % 2];
     const ox = (h % 30) - 15, oy = ((h >> 3) % 14) - 7;
     g.moveTo(t.x + ox - 9, t.y + oy).quadraticCurveTo(t.x + ox, t.y + oy - 4, t.x + ox + 9, t.y + oy);
     if (h % 3 === 0) g.moveTo(t.x - ox - 6, t.y - oy + 8).quadraticCurveTo(t.x - ox, t.y - oy + 5, t.x - ox + 6, t.y - oy + 8);
   }
-  g.stroke({ width: 1.8, color: '#e7f5fb', alpha: 0.85 });
-  // bunga liar di sebagian petak rumput (nuansa taman referensi)
-  for (const t of tiles) {
-    if (t.k !== 'grass' || hsh(t.i * 5 + 1, t.j * 3 + 2) % 100 >= 18) continue;
-    // semak berbunga: gundukan hijau + kuntum di atasnya (menempel tanah)
-    const pal = ['#f4b6c8', '#ffffff', '#f6d36b', '#e9a0b4'];
+  for (const g of shines) { g.stroke({ width: 1.8, color: '#eefaff', alpha: 0.95, cap: 'round' }); layer.addChild(g); }
+
+  // perahu vektor kecil (lambung + atap/layar) — bolak-balik di ruas air terbuka
+  const boat = (sail: boolean, hull: number): Container => {
+    const c = new Container();
+    const g = new Graphics();
+    g.ellipse(0, 3, 15, 4).fill({ color: 0x1f4f6b, alpha: 0.25 });
+    g.poly([-15, -3, 15, -3, 10, 4, -10, 4]).fill(hull).stroke({ width: 1, color: 0x6b4a2a });
+    if (sail) { g.rect(-0.8, -24, 1.6, 21).fill(0x7a5a3a); g.poly([1, -23, 13, -6, 1, -6]).fill(0xfff7e6).stroke({ width: 0.8, color: 0xd9c9a8 }); }
+    else g.rect(-7, -9, 12, 6).fill(0xf2e9d6).stroke({ width: 0.8, color: 0xc9b78f });
+    c.addChild(g);
+    return c;
+  };
+  interface Boat { c: Container; a: [number, number]; b: [number, number]; u: number; dir: 1 | -1; speed: number }
+  const boats: Boat[] = [
+    // sungai: di antara tepi kiri pemandangan dan jembatan (i=4), dan dari jembatan ke kanan
+    { c: boat(true, 0xc9794b), a: [-7, 9], b: [3.2, 9], u: 0.75, dir: 1, speed: 0.035 },
+    { c: boat(false, 0x4f8fbf), a: [4.8, 9.4], b: [14, 9.4], u: 0.25, dir: -1, speed: 0.028 },
+    // danau
+    { c: boat(true, 0xd2a24c), a: [9, -2.6], b: [12.2, -2.2], u: 0.4, dir: 1, speed: 0.05 },
+  ];
+  for (const b of boats) layer.addChild(b.c);
+  let t = 0;
+  const place = (b: Boat): void => {
+    const e = b.u * b.u * (3 - 2 * b.u);                // melambat di ujung lintasan
+    const [x, y] = tpos(b.a[0] + (b.b[0] - b.a[0]) * e, b.a[1] + (b.b[1] - b.a[1]) * e);
+    b.c.position.set(x, y + Math.sin(t * 1.7 + b.speed * 90) * 1.2);
+    b.c.rotation = Math.sin(t * 1.3 + b.speed * 50) * 0.04;
+    b.c.scale.x = (b.b[0] - b.a[0]) * b.dir >= 0 ? 1 : -1;
+  };
+  boats.forEach(place);
+  return {
+    layer,
+    step(dt) {
+      t += dt;
+      shines[0].alpha = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.5));
+      shines[1].alpha = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.5 + Math.PI));
+      for (const b of boats) {
+        b.u += b.speed * b.dir * dt;
+        if (b.u >= 1) { b.u = 1; b.dir = -1; } else if (b.u <= 0) { b.u = 0; b.dir = 1; }
+        place(b);
+      }
+    },
+  };
+}
+
+/* ---------- medan menyatu (perombakan "terasa nyata") ----------
+ * Bukan lagi petak berlian berwarna rata: SATU hamparan rumput bertekstur,
+ * jalan aspal menyambung dengan trotoar & kerb, sungai/danau/kolam bertepi
+ * melengkung dengan pasir tipis dan buih, jembatan batu. Koordinat tetap
+ * ruang petak (tpos linear) sehingga aktor, seleksi, dan mode bangun pas. */
+const TP = (u: number, v: number): [number, number] => tpos(u, v);
+const quad = (u0: number, v0: number, u1: number, v1: number): number[] =>
+  [...TP(u0, v0), ...TP(u1, v0), ...TP(u1, v1), ...TP(u0, v1)];
+const U0 = -17, U1 = 25;                 // rentang petak yang menutupi pemandangan
+const RV0 = RIVER_J[0] - 0.5, RV1 = RIVER_J[RIVER_J.length - 1] + 0.5;
+const LAKE = { u: 10.6, v: -2.4, ru: 2.7, rv: 2.3 }, POND = { u: -2.5, v: 0.5, ru: 1.15, rv: 0.95 };
+const ellipsePts = (e: { u: number; v: number; ru: number; rv: number }, k: number, wob = 0): number[] => {
+  const out: number[] = [];
+  for (let n = 0; n < 44; n++) {
+    const a = (n / 44) * Math.PI * 2;
+    const w = 1 + wob * Math.sin(a * 3 + e.u) + wob * 0.6 * Math.sin(a * 5 + 1.7);
+    out.push(...TP(e.u + Math.cos(a) * e.ru * k * w, e.v + Math.sin(a) * e.rv * k * w));
+  }
+  return out;
+};
+
+/** Tekstur rumput ubin mulus (kanvas): bercak terang/gelap lembut + helai kecil. */
+function grassTexture(): Texture {
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#a5d27c';
+  g.fillRect(0, 0, N, N);
+  let seed = 11;
+  const rnd = (): number => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const wrap = (fn: (x: number, y: number) => void, x: number, y: number): void => {
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) fn(x + dx, y + dy);
+  };
+  for (let k = 0; k < 70; k++) {
+    const x = rnd() * N, y = rnd() * N, r = 14 + rnd() * 30, light = rnd() > 0.5;
+    wrap((px, py) => {
+      const gr = g.createRadialGradient(px, py, 0, px, py, r);
+      gr.addColorStop(0, light ? 'rgba(196,232,150,.34)' : 'rgba(110,170,88,.26)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.ellipse(px, py, r, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+    }, x, y);
+  }
+  g.lineCap = 'round';
+  for (let k = 0; k < 260; k++) {
+    const x = rnd() * N, y = rnd() * N, dark = rnd() > 0.45;
+    g.strokeStyle = dark ? 'rgba(96,158,78,.5)' : 'rgba(214,240,170,.55)';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 2 - rnd() * 3); g.stroke();
+  }
+  const t = Texture.from(c);
+  t.source.addressMode = 'repeat';
+  return t;
+}
+
+function createTerrain(): Container {
+  const B = SCENE_BOUNDS;
+  const root = new Container();
+  root.zIndex = -25;
+  root.eventMode = 'none';
+  const grass = new TilingSprite({ texture: grassTexture(), width: B.w, height: B.y + B.h - (HORIZON_Y - 8) });
+  grass.position.set(B.x, HORIZON_Y - 8);
+  root.addChild(grass);
+  const g = new Graphics();
+  root.addChild(g);
+
+  // halaman kota (lahan bisnis pemain): rumput sedikit lebih terang + garis kavling sangat tipis
+  g.poly(quad(-0.5, -0.5, GRID - 0.5, GRID - 0.5)).fill({ color: '#c3e69a', alpha: 0.5 });
+  for (let k = 0; k <= GRID; k++) {
+    const a = TP(k - 0.5, -0.5), b2 = TP(k - 0.5, GRID - 0.5), c2 = TP(-0.5, k - 0.5), d2 = TP(GRID - 0.5, k - 0.5);
+    g.moveTo(a[0], a[1]).lineTo(b2[0], b2[1]).moveTo(c2[0], c2[1]).lineTo(d2[0], d2[1]);
+  }
+  g.stroke({ width: 1, color: '#7fb062', alpha: 0.22 });
+
+  // ---------- air ----------
+  const WATER = '#62b8e3', DEEP = '#3f9fd2', SAND = '#efe2b4', WET = '#d9c98f';
+  // sungai: pasir tipis di tepi jauh, tanggul batu di sisi kota
+  g.poly(quad(U0, RV1 - 0.05, U1, RV1 + 0.3)).fill(SAND);
+  g.poly(quad(U0, RV1 - 0.05, U1, RV1 + 0.12)).fill(WET);
+  g.poly(quad(U0, RV0, U1, RV1)).fill(WATER);
+  g.poly(quad(U0, RV0 + 0.75, U1, RV1 - 0.75)).fill({ color: DEEP, alpha: 0.5 });
+  g.poly(quad(U0, RV0 + 1.2, U1, RV1 - 1.2)).fill({ color: DEEP, alpha: 0.35 });
+  g.poly(quad(U0, RV0 - 0.14, U1, RV0 + 0.02)).fill('#cfc6b3');           // tanggul batu
+  g.poly(quad(U0, RV0 + 0.02, U1, RV0 + 0.1)).fill({ color: '#2f6f93', alpha: 0.35 }); // bayangan tanggul di air
+  // danau & kolam: tepi organik (pasir → basah → air → dalam)
+  for (const [e, wob] of [[LAKE, 0.045], [POND, 0.05]] as const) {
+    g.poly(ellipsePts(e, 1.16, wob)).fill(SAND);
+    g.poly(ellipsePts(e, 1.07, wob)).fill(WET);
+    g.poly(ellipsePts(e, 1, wob)).fill(WATER);
+    g.poly(ellipsePts(e, 0.72, wob)).fill({ color: DEEP, alpha: 0.45 });
+    g.poly(ellipsePts(e, 0.45, wob)).fill({ color: DEEP, alpha: 0.35 });
+    g.poly(ellipsePts(e, 1, wob)).stroke({ width: 2, color: '#ffffff', alpha: 0.55 });  // buih tepi
+  }
+  // buih di tepi pasir sungai
+  { const a = TP(U0, RV1 - 0.04), b2 = TP(U1, RV1 - 0.04); g.moveTo(a[0], a[1]).lineTo(b2[0], b2[1]).stroke({ width: 2, color: '#ffffff', alpha: 0.6 }); }
+
+  // ---------- jalan: trotoar + kerb + aspal menyambung ----------
+  const WALK = '#ebe5d6', CURB = '#cfc7b6', ASPH = '#aab1b7', ASPH2 = '#a2a9b0';
+  const HW = 0.5, AW = 0.33;             // setengah lebar trotoar & aspal (satuan petak)
+  // ruas horizontal (j=3) & vertikal (i=4); vertikal berhenti di tepi sungai (jembatan menyusul)
+  g.poly(quad(U0, ROAD_J - HW, U1, ROAD_J + HW)).fill(WALK);
+  g.poly(quad(ROAD_I - HW, U0, ROAD_I + HW, RV0 - 0.14)).fill(WALK);
+  g.poly(quad(ROAD_I - HW, RV1 + 0.3, ROAD_I + HW, U1)).fill(WALK);
+  g.poly(quad(U0, ROAD_J - AW - 0.03, U1, ROAD_J + AW + 0.03)).fill(CURB);
+  g.poly(quad(ROAD_I - AW - 0.03, U0, ROAD_I + AW + 0.03, RV0 - 0.14)).fill(CURB);
+  g.poly(quad(ROAD_I - AW - 0.03, RV1 + 0.3, ROAD_I + AW + 0.03, U1)).fill(CURB);
+  g.poly(quad(U0, ROAD_J - AW, U1, ROAD_J + AW)).fill(ASPH);
+  g.poly(quad(ROAD_I - AW, U0, ROAD_I + AW, RV0 - 0.14)).fill(ASPH);
+  g.poly(quad(ROAD_I - AW, RV1 + 0.3, ROAD_I + AW, U1)).fill(ASPH);
+  g.poly(quad(ROAD_I - AW, ROAD_J - AW, ROAD_I + AW, ROAD_J + AW)).fill(ASPH2);   // persimpangan
+  // sambungan ubin trotoar (garis halus melintang)
+  for (let u = U0; u <= U1; u += 0.5) {
+    for (const v of [ROAD_J - HW, ROAD_J + AW + 0.03]) {
+      const a = TP(u, v), b2 = TP(u, v + (HW - AW - 0.03));
+      g.moveTo(a[0], a[1]).lineTo(b2[0], b2[1]);
+    }
+  }
+  g.stroke({ width: 1, color: '#d6cebd', alpha: 0.7 });
+
+  // ---------- jembatan batu (jalan i=4 menyeberangi sungai) ----------
+  const bu0 = ROAD_I - 0.5, bu1 = ROAD_I + 0.5, bv0 = RV0 - 0.14, bv1 = RV1 + 0.3, lift = 9;
+  const up = (pts: number[]): number[] => pts.map((n, k) => (k % 2 ? n - lift : n));
+  // bayangan jembatan di air + dinding sisi (tebal) + pilar
+  g.poly(quad(bu0 + 0.1, bv0, bu1 + 0.22, bv1)).fill({ color: '#1f5878', alpha: 0.28 });
+  { const a = TP(bu1, bv0), b2 = TP(bu1, bv1); g.poly([a[0], a[1] - lift, b2[0], b2[1] - lift, b2[0], b2[1] + 2, a[0], a[1] + 2]).fill('#b3a385'); }
+  for (const v of [RV0 + 0.9, RV1 - 0.9]) {
+    const p = TP(bu1, v);
+    g.rect(p[0] - 5, p[1] - lift + 4, 10, lift + 8).fill('#9c8c6e');
+  }
+  g.poly(up(quad(bu0, bv0, bu1, bv1))).fill('#e3dccb');
+  g.poly(up(quad(ROAD_I - AW, bv0, ROAD_I + AW, bv1))).fill(ASPH);
+  for (const u of [bu0 + 0.04, bu1 - 0.04]) {       // pagar: palang + tiang
+    const a = TP(u, bv0), b2 = TP(u, bv1);
+    g.moveTo(a[0], a[1] - lift - 8).lineTo(b2[0], b2[1] - lift - 8);
+    for (let k = 0; k <= 8; k++) {
+      const x = a[0] + (b2[0] - a[0]) * k / 8, y = a[1] + (b2[1] - a[1]) * k / 8 - lift;
+      g.moveTo(x, y).lineTo(x, y - 8);
+    }
+  }
+  g.stroke({ width: 2.2, color: '#8f7d5d', cap: 'round' });
+
+  // ---------- marka jalan ----------
+  const dash = (u0: number, v0: number, u1: number, v1: number, dy = 0): void => {
+    const a = TP(u0, v0), b2 = TP(u1, v1);
+    dashedLine(g, a[0], a[1] - dy, b2[0], b2[1] - dy, 10, 8);
+  };
+  dash(U0, ROAD_J, ROAD_I - 0.62, ROAD_J);
+  dash(ROAD_I + 0.62, ROAD_J, U1, ROAD_J);
+  dash(ROAD_I, U0, ROAD_I, ROAD_J - 0.62);
+  dash(ROAD_I, ROAD_J + 0.62, ROAD_I, bv0);
+  dash(ROAD_I, bv0, ROAD_I, bv1, lift);
+  dash(ROAD_I, bv1, ROAD_I, U1);
+  g.stroke({ width: 2.4, color: '#fffdf3', alpha: 0.95 });
+  // zebra cross di empat mulut persimpangan
+  for (const [du, dv] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+    for (let k = -2; k <= 2; k++) {
+      const off = k * 0.125;
+      const cu = ROAD_I + du * 0.52, cv = ROAD_J + dv * 0.52;
+      const a = du ? TP(cu - 0.07, cv + off) : TP(cu + off, cv - 0.07);
+      const b2 = du ? TP(cu + 0.07, cv + off) : TP(cu + off, cv + 0.07);
+      g.moveTo(a[0], a[1]).lineTo(b2[0], b2[1]);
+    }
+  }
+  g.stroke({ width: 3.2, color: '#fffdf3', alpha: 0.9 });
+
+  // semak berbunga di rumput luar (menempel tanah)
+  const pal = ['#f4b6c8', '#ffffff', '#f6d36b', '#e9a0b4'];
+  for (const t of outerTiles()) {
+    if (t.k !== 'grass' || hsh(t.i * 5 + 1, t.j * 3 + 2) % 100 >= 16) continue;
     for (let n = 0; n < 2; n++) {
       const hx = hsh(t.i * 11 + n, t.j * 17 - n);
       const bx = t.x + (hx % 40) - 20, by = t.y + ((hx >> 4) % 14) - 4;
-      g.ellipse(bx, by + 2, 13, 5).fill({ color: '#6f9a5a', alpha: 0.35 });
-      g.ellipse(bx, by - 2, 12, 7).fill('#8fb874');
+      g.ellipse(bx, by + 2, 13, 5).fill({ color: '#4f7f3f', alpha: 0.28 });
+      g.ellipse(bx, by - 2, 12, 7).fill('#7fb266');
       for (let k = 0; k < 5; k++) {
         const hk = hsh(hx + k, k * 7 + 3);
         g.circle(bx + (hk % 18) - 9, by - 3 - ((hk >> 3) % 6), 1.9).fill(pal[(hx + k) % pal.length]);
       }
     }
   }
-  // marka jalan luar (melanjutkan marka papan)
-  for (const t of tiles) {
-    if (t.k !== 'road') continue;
-    if (t.j === 3) dashedLine(g, t.x - 18, t.y - 9, t.x + 18, t.y + 9, 9, 7);
-    else dashedLine(g, t.x + 18, t.y - 9, t.x - 18, t.y + 9, 9, 7);
-  }
-  g.stroke({ width: 3, color: '#fffaf0' });
-  // jembatan batu di atas sungai (jalan i=4 menyeberang searah sumbu j):
-  // lantai jembatan + dinding sisi + pagar di dua tepi sejajar arah jalan.
-  for (const t of tiles) {
-    if (t.k !== 'bridge') continue;
-    const lift = 7;
-    const x = t.x, y = t.y - lift;
-    // dinding sisi depan (kanan-bawah) memberi kesan tebal
-    g.poly([x + TW / 2, y, x, y + TH / 2, x, y + TH / 2 + lift, x + TW / 2, y + lift]).fill('#b9a684');
-    g.poly(diamond(x, y)).fill('#dcd2c0').stroke({ width: 1, color: '#c3b597' });
-    // pagar: tepi kanan (kanan→bawah) & tepi kiri (atas→kiri), sejajar arah j
-    for (const [ax, ay, bx, by] of [[x + TW / 2 - 4, y + 2, x - 4, y + TH / 2 + 2], [x + 4, y - TH / 2 - 2, x - TW / 2 + 4, y - 2]]) {
-      g.moveTo(ax, ay - 7).lineTo(bx, by - 7);
-      for (let k = 0; k <= 4; k++) {
-        const px = ax + (bx - ax) * k / 4, py = ay + (by - ay) * k / 4;
-        g.moveTo(px, py).lineTo(px, py - 7);
-      }
-    }
-  }
-  g.stroke({ width: 2.2, color: '#9c8460' });
-  // tepi papan kota: lis tipis supaya batas lahan bisnis tetap terbaca
-  const top = tpos(0, 0), right = tpos(GRID - 1, 0), bot = tpos(GRID - 1, GRID - 1), left = tpos(0, GRID - 1);
-  g.poly([top[0], top[1] - TH / 2, right[0] + TW / 2, right[1], bot[0], bot[1] + TH / 2, left[0] - TW / 2, left[1]])
-    .stroke({ width: 3, color: '#8fbf6c', alpha: 0.9 });
-  g.zIndex = -25;
-  return g;
+  return root;
 }
 
-/** Dekorasi ter-seed di petak luar (pohon/lampu/payung) — depth-sort i+j sama dengan papan. */
 /** Tetangga NPC (bangunan warga, bukan milik pemain): di sisi jalan yang
  *  menyambung keluar papan. Tidak bisa diklik, tanpa penanda, sedikit lebih
  *  kecil & pudar supaya tak tertukar dengan bisnis pemain. */
-const NPC_KEYS = ['kos', 'kios', 'warung', 'kopi', 'mini', 'kios', 'warung'];
+const NPC_KEYS = ['kos', 'kios', 'warung', 'kopi', 'mini', 'gerobak', 'resto'];
 function npcAt(i: number, j: number): boolean {
   if (RIVER_J.some(r => Math.abs(j - r) <= 1)) return false;
   const besideH = (i < 0 || i >= GRID) && Math.abs(j - 3) === 1;
   const besideV = (j < 0 || j >= GRID) && Math.abs(i - 4) === 1;
-  return (besideH || besideV) && hsh(i * 13 + 5, j * 29 + 3) % 100 < 62;
+  return (besideH || besideV) && hsh(i * 13 + 5, j * 29 + 3) % 100 < 46;
 }
 
 function outerDecor(): SceneSprite[] {
   const out: SceneSprite[] = [];
   for (const t of outerTiles()) {
     if (t.k === 'grass' && npcAt(t.i, t.j)) {
-      const key = NPC_KEYS[hsh(t.i + 21, t.j + 17) % NPC_KEYS.length];
+      const key = NPC_KEYS[(((t.i * 2 + t.j * 3) % NPC_KEYS.length) + NPC_KEYS.length) % NPC_KEYS.length];   // tetangga berurutan selalu beda
       // menghadap jalan: sisi barat/utara jalan dibalik
       const flip = Math.abs(t.j - 3) === 1 ? t.j < 3 : t.i < 4;
       out.push({ kind: 'aset', key, x: t.x, y: t.y + TH / 2 + 4, w: 96, z: t.i + t.j + .5, flip, npc: true } as SceneSprite);
@@ -402,28 +711,6 @@ function outerDecor(): SceneSprite[] {
     }
   }
   return out;
-}
-
-/* ---------- tanah: 64 petak berlian + marka jalan ---------- */
-function createGround(scene: CitySceneModel): Container {
-  const g = new Graphics();
-  for (const t of scene.tiles) {
-    const [x, y] = tpos(t.i, t.j);
-    g.poly(diamond(x, y))
-      // fase 9 — rumput lebih cerah/hangat seperti referensi (model & minimap tetap)
-      .fill(t.road ? '#dedad0' : (t.i + t.j) % 2 ? '#b7da8f' : '#afd487')
-      .stroke({ width: 1, color: t.road ? '#cfc8b8' : '#a3c97c' });
-  }
-  // marka putus-putus (kecuali persimpangan tengah i=4,j=3 — v2.js baris 69)
-  for (const t of scene.tiles) {
-    if (!t.road || (t.i === 4 && t.j === 3)) continue;
-    const [x, y] = tpos(t.i, t.j);
-    if (t.j === 3) dashedLine(g, x - 18, y - 9, x + 18, y + 9, 9, 7);
-    else dashedLine(g, x + 18, y - 9, x - 18, y + 9, 9, 7);
-  }
-  g.stroke({ width: 3, color: '#fffaf0' });
-  g.zIndex = -20;
-  return g;
 }
 
 /* ---------- lapisan outline seleksi (di atas tanah, di bawah sprite) ---------- */
@@ -454,7 +741,10 @@ interface SpriteLayer {
   layer: Container;
   /** Fase 9 (QA visual P2-14) — bayangan lembut di tanah, di bawah sprite. */
   shadows: Container;
-  shadowOf: Map<Sprite, Graphics>;
+  shadowOf: Map<Sprite, Sprite>;
+  /** Game feel — cahaya hangat lampu jalan & bangunan, tampak saat gelap. */
+  glows: Container;
+  glowOf: Map<Sprite, Container>;
   trees: TreeRef[];
   /** Dekorasi per petak (fase 5) — dibuang saat petak dibangun/dipakai. */
   decorByTile: Map<string, Sprite>;
@@ -462,25 +752,90 @@ interface SpriteLayer {
   entityById: Map<string, Sprite>;
 }
 
-/** Bayangan elips lembut di kaki sprite (bangunan & pohon; lampu tidak). */
+/** Bayangan lembut bertepi kabur di kaki sprite, jatuh ke kanan-bawah
+ *  (arah cahaya konsisten); lampu tidak berbayang. */
 function addShadow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
   if (s.kind === 'lampu') return;
   const tree = s.kind === 'pohon';
-  const rx = s.w * (tree ? 0.34 : 0.42), ry = rx * (tree ? 0.36 : 0.4);
-  const g = new Graphics();
-  g.ellipse(0, 0, rx, ry).fill({ color: 0x2f4a2a, alpha: tree ? 0.13 : 0.14 });
-  g.ellipse(0, 0, rx * 0.62, ry * 0.62).fill({ color: 0x2f4a2a, alpha: tree ? 0.07 : 0.08 });
-  g.position.set(sp.x + (tree ? 4 : 6), sp.y - (tree ? 3 : 8));
+  const g = new Sprite(softGlowTexture());
+  g.anchor.set(0.5);
+  g.tint = 0x16301a;
+  g.alpha = tree ? 0.34 : 0.4;
+  g.width = s.w * (tree ? 0.95 : 1.25);
+  g.height = s.w * (tree ? 0.34 : 0.46);
+  g.position.set(sp.x + (tree ? 7 : 12), sp.y - (tree ? 2 : 8));
   g.eventMode = 'none';
   L.shadows.addChild(g);
   L.shadowOf.set(sp, g);
 }
 function dropShadow(L: SpriteLayer, sp: Sprite): void {
   const g = L.shadowOf.get(sp);
-  if (!g) return;
-  L.shadows.removeChild(g);
-  g.destroy();
-  L.shadowOf.delete(sp);
+  if (g) {
+    L.shadows.removeChild(g);
+    g.destroy();
+    L.shadowOf.delete(sp);
+  }
+  const gl = L.glowOf.get(sp);
+  if (gl) {
+    L.glows.removeChild(gl);
+    gl.destroy({ children: true });
+    L.glowOf.delete(sp);
+  }
+}
+
+/** Alpha lapisan cahaya dari gelapnya tint malam (0 siang → 1 malam). */
+const glowAlpha = (tintOpacity: number): number => Math.max(0, Math.min(1, (tintOpacity - 0.08) * 3.4));
+
+/** Tekstur gradasi radial lembut (putih → transparan), dibuat sekali. */
+let glowTex: Texture | null = null;
+function softGlowTexture(): Texture {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  glowTex = Texture.from(c);
+  return glowTex;
+}
+function glowBlob(x: number, y: number, w: number, h: number, color: number, alpha: number): Sprite {
+  const sp = new Sprite(softGlowTexture());
+  sp.anchor.set(0.5);
+  sp.position.set(x, y);
+  sp.width = w;
+  sp.height = h;
+  sp.tint = color;
+  sp.alpha = alpha;
+  sp.blendMode = 'add';
+  return sp;
+}
+
+/** Cahaya hangat saat gelap: lampu jalan = pendar di kepala tiang + kolam
+ *  cahaya di tanah; bangunan = pendar jendela lembut + cahaya depan pintu.
+ *  Gradasi radial halus (bukan cincin), intensitas rendah supaya sprite
+ *  tidak "terbakar". */
+function addGlow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
+  const lamp = s.kind === 'lampu' && s.key === 'lampu';
+  const bld = s.kind === 'biz' || s.kind === 'aset';
+  if (!lamp && !bld) return;
+  if (bld && s.key === 'lahan') return;          // kebun tidak berlampu
+  const g = new Container();
+  if (lamp) {
+    g.addChild(glowBlob(0, -sp.height + 7, 54, 54, 0xffe7a3, 0.75));
+    g.addChild(glowBlob(0, -1, 86, 34, 0xffdf9a, 0.42));
+  } else {
+    const h = sp.height;
+    g.addChild(glowBlob(0, -h * 0.34, s.w * 0.9, h * 0.7, 0xffcf7a, 0.26));
+    g.addChild(glowBlob(6, 2, s.w * 1.05, s.w * 0.36, 0xffdc96, 0.34));
+  }
+  g.position.set(sp.x, sp.y);
+  g.eventMode = 'none';
+  L.glows.addChild(g);
+  L.glowOf.set(sp, g);
 }
 
 function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLayer {
@@ -493,11 +848,15 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
   const shadows = new Container();
   shadows.zIndex = -15;                 // di atas tanah (-20/-25), di bawah seleksi (-10)
   shadows.eventMode = 'none';
-  const L = { layer, trees, decorByTile, entityById, shadows, shadowOf: new Map<Sprite, Graphics>() } as SpriteLayer;
+  const glows = new Container();
+  glows.zIndex = 6;                     // di atas tint malam (5), di bawah penanda (9)
+  glows.eventMode = 'none';
+  const L = { layer, trees, decorByTile, entityById, shadows, shadowOf: new Map<Sprite, Sprite>(), glows, glowOf: new Map<Sprite, Container>() } as SpriteLayer;
   for (const s of scene.sprites) {
     const sp = makeSprite(s, sheet);
     layer.addChild(sp);
     addShadow(L, sp, s);
+    addGlow(L, sp, s);
     if (s.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
     if ((s.kind === 'pohon' || s.kind === 'lampu') && s.tile)
       decorByTile.set(s.tile.i + ',' + s.tile.j, sp);
@@ -510,9 +869,9 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
     const sp = makeSprite(d, sheet);
     sp.eventMode = 'none';
     sp.cursor = 'default';
-    if ((d as SceneSprite & { npc?: boolean }).npc) sp.tint = 0xf0ece4;   // tetangga: sedikit pudar
     layer.addChild(sp);
     addShadow(L, sp, d);
+    addGlow(L, sp, d);
     if (d.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
   }
   return L;

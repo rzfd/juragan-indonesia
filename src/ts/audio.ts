@@ -250,6 +250,9 @@ export function createAudio(state: Pick<SaveState, 'set'>, deps: AudioDeps = {})
       tone(1320, t + .08, .18, 'sine', .4, AU.g.sfx);
     } else if (k === 'err') {
       tone(220, t, .2, 'square', .25, AU.g.sfx);
+    } else if (k === 'level') {
+      // game feel — fanfare naik level: arpeggio mayor naik (C–E–G–C)
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, t + i * .09, i === 3 ? .42 : .14, 'triangle', .4, AU.g.sfx));
     } else if (k === 'coin') {
       tone(1568, t, .08, 'square', .2, AU.g.sfx);
       tone(2093, t + .06, .2, 'square', .2, AU.g.sfx);

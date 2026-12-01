@@ -397,6 +397,25 @@
       font-size:10px;padding:1px 6px;border:2px solid var(--surface)}
     #ctx[hidden]+#mmap{margin-top:auto}
 
+    /* ---------- game feel: denyut pil kas + spanduk naik level ---------- */
+    @keyframes cashup{0%{box-shadow:0 0 0 0 rgba(69,163,90,.55);transform:scale(1)}40%{transform:scale(1.06)}100%{box-shadow:0 0 0 12px rgba(69,163,90,0);transform:scale(1)}}
+    @keyframes cashdown{0%{box-shadow:0 0 0 0 rgba(208,103,92,.5)}100%{box-shadow:0 0 0 12px rgba(208,103,92,0)}}
+    #hud .chip.up{animation:cashup .55s ease-out}
+    #hud .chip.down{animation:cashdown .55s ease-out}
+    #cheer{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:75;pointer-events:none;
+      text-align:center;padding:14px 30px;border-radius:22px;border:2px solid #e7cf8a;
+      background:linear-gradient(180deg,#fff8e1,#fbe9b7);box-shadow:0 14px 40px rgba(120,90,20,.28)}
+    #cheer[hidden]{display:none}
+    #cheer b{display:block;font-size:26px;font-weight:800;color:#7a5510;letter-spacing:.01em}
+    #cheer span{display:block;font-size:13px;color:#8a6a2a;margin-top:2px}
+    @keyframes cheerin{0%{opacity:0;transform:translateX(-50%) scale(.6)}18%{opacity:1;transform:translateX(-50%) scale(1.08)}
+      28%{transform:translateX(-50%) scale(1)}85%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-14px)}}
+    #cheer.show{animation:cheerin 3.2s ease both}
+    .act:active,.ritem:active,.evlink:active,.hbtn:active{transform:scale(.94)}
+    .act,.ritem,.evlink,.hbtn{transition:transform .08s ease,background-color .15s ease,border-color .15s ease}
+    #bbar .act:hover{transform:translateY(-2px)}
+    @media (prefers-reduced-motion:reduce){#hud .chip.up,#hud .chip.down,#cheer.show{animation:none}}
+
     /* ---------- mobile ≤720px (fase 9 P0-5): HUD dua baris ringkas ≤72px,
        rail = menu lipat (tombol ☰), bar aksi dua baris tanpa luapan,
        lembaran bawah selebar layar di atas bar. ---------- */

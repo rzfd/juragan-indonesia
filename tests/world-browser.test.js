@@ -4565,8 +4565,8 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     await mob.evaluate(() => window.__W3.debug.setDblMs(350));
     const dbl1 = await mob.evaluate(() => ({
       center: window.__W3.camera().center,
-      // fase 9: pusat y dijepit batas atas pemandangan (SCENE_BOUNDS.y = -150)
-      expY: Math.max(178, -150 + innerHeight / (2 * window.__W3.camera().scale)),
+      // fase 9: pusat y dijepit batas atas pemandangan (SCENE_BOUNDS.y = -270)
+      expY: Math.max(178, -270 + innerHeight / (2 * window.__W3.camera().scale)),
       sel: (window.__W3.selected() || {}).id,
       sheetOpen: window.__W3.sheet().open,
     }));

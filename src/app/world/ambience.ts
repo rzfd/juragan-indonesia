@@ -46,10 +46,10 @@ export function createAmbience(): Ambience {
   // hidup di LANGIT di atas cakrawala, bukan elips datar di atas tanah.
   const clouds: Cloud[] = [];
   const cloudDefs: [number, number, number, number, number][] = [
-    [-120, -96, 70, 18, .85],
-    [260, -118, 90, 22, .8],
-    [640, -84, 64, 16, .85],
-    [980, -110, 80, 20, .8],
+    [-120, -150, 70, 18, .85],
+    [260, -212, 90, 22, .8],
+    [640, -128, 64, 16, .85],
+    [980, -190, 80, 20, .8],
   ];
   for (const [x, y, rx, ry, a] of cloudDefs) {
     const c = new Graphics();
@@ -61,7 +61,22 @@ export function createAmbience(): Ambience {
     clouds.push({ c, vx: 4 + (x % 17) });
   }
 
-  overlay.addChild(...clouds.map(cl => cl.c), rainC);
+  // burung melintas di langit (game feel): kawanan kecil "v" mengepak,
+  // terbang dari kiri ke kanan lalu muncul lagi beberapa saat kemudian.
+  const birds = new Container();
+  birds.eventMode = 'none';
+  const wings: Graphics[] = [];
+  for (const [bx, by] of [[0, 0], [-16, 8], [-30, -4], [-44, 12], [-22, 20]] as const) {
+    const w = new Graphics();
+    w.moveTo(-6, -2).quadraticCurveTo(-3, -5, 0, 0).quadraticCurveTo(3, -5, 6, -2).stroke({ width: 1.8, color: '#4b5a66', cap: 'round' });
+    w.position.set(bx, by);
+    birds.addChild(w);
+    wings.push(w);
+  }
+  birds.position.set(B.x - 80, -60);
+  let birdWait = 6;
+
+  overlay.addChild(...clouds.map(cl => cl.c), birds, rainC);
 
   let t = 0;
   return {
@@ -75,6 +90,19 @@ export function createAmbience(): Ambience {
         if (cl.c.x - 200 > B.x + B.w) cl.c.x = B.x - 200;
       }
       for (const tr of trees) tr.sp.rotation = Math.sin(t * 0.9 + tr.ph) * 0.025;
+      // burung: tidak terbang saat hujan; jeda acak-tetap antar lintasan
+      if (birdWait > 0) {
+        birdWait -= dt;
+        birds.visible = false;
+        if (birdWait <= 0 && !rain) { birds.x = B.x - 80; birds.y = -170 + ((t * 37) % 110); birds.visible = true; }
+        else if (birdWait <= 0) birdWait = 5;
+      } else {
+        birds.visible = true;
+        birds.x += 46 * dt;
+        birds.y += Math.sin(t * 0.7) * 4 * dt;
+        wings.forEach((w, k) => { w.scale.y = 0.35 + 0.65 * Math.abs(Math.sin(t * 7 + k)); });
+        if (birds.x > B.x + B.w + 80) birdWait = 14;
+      }
     },
     rainOffset: () => rainC.position.y,
     rainDist: () => t * RAIN_SPEED,

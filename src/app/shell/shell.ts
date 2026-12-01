@@ -131,6 +131,8 @@ export interface ShellInfo {
    *  RANKS legacy, permata, dan jenis ikon cuaca kapsul. Opsional supaya
    *  pemanggil lama tetap sah. */
   xpText?: string; rank?: string; gems?: string; wxKind?: keyof typeof WX_ICON;
+  /** Game feel — nilai kas numerik: pil kas berkedip hijau/merah saat berubah. */
+  cashNum?: number;
   fps: string; badge: number;
   /** Fase 9 — jumlah peringatan per seksi rail (badge merah item rail,
    *  padanan "badge merah untuk item yang perlu perhatian" referensi
@@ -163,6 +165,8 @@ export interface Shell {
   /** Fase 7 — host toast (padanan toast() v2.js 22: maks 3 tumpuk,
    *  auto-hilang 4,2 dtk, tombol ✕; sfx menyusul bersama audio fase 7). */
   toast(msg: string, kind?: 'good' | 'bad' | 'or'): void;
+  /** Game feel — spanduk perayaan singkat (naik level); klik tembus ke dunia. */
+  celebrate(title: string, sub?: string): void;
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
@@ -299,7 +303,12 @@ export function createShell(d: ShellDeps): Shell {
     <button id="toggle" class="pri">Paritas: SVG</button>
     <button id="reset">Kamera reset</button>`;
 
-  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar);
+  const cheer = document.createElement('div');
+  cheer.id = 'cheer';
+  cheer.hidden = true;
+  cheer.setAttribute('role', 'status');
+  let cheerTimer = 0, lastCash: number | null = null;
+  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar, cheer);
   // QA visual P0-4 — kontrol paritas/kamera & penghitung fps hanya untuk
   // pengembang (?debug=1); "Kamera reset" pemain ada di popover pengaturan.
   document.body.classList.toggle('debug', DEBUG);
@@ -432,6 +441,15 @@ export function createShell(d: ShellDeps): Shell {
       $('hudlvl').textContent = `Lv ${state.lvl}`;
       ($('hudxp') as HTMLElement).style.width = Math.max(2, Math.min(100, info.xpPct)).toFixed(1) + '%';
       $('hudcash').textContent = info.cash;
+      if (info.cashNum !== undefined) {
+        if (lastCash !== null && info.cashNum !== lastCash) {
+          const chip = $('hudcash').closest('.chip') as HTMLElement;
+          chip.classList.remove('up', 'down');
+          void chip.offsetWidth;                       // mulai ulang animasi CSS
+          chip.classList.add(info.cashNum > lastCash ? 'up' : 'down');
+        }
+        lastCash = info.cashNum;
+      }
       if (info.xpText !== undefined) $('hudxpnum').textContent = info.xpText;
       if (info.rank !== undefined) $('hudrank').textContent = info.rank;
       if (info.gems !== undefined) $('hudgems').textContent = info.gems;
@@ -555,5 +573,16 @@ export function createShell(d: ShellDeps): Shell {
     },
     setTutorial(v) { paintTutorial(v); },
     toast(msg, kind) { pushToast(msg, kind || 'good'); },
+    celebrate(title, sub) {
+      cheer.innerHTML = '<b></b><span></span>';
+      (cheer.querySelector('b') as HTMLElement).textContent = title;
+      (cheer.querySelector('span') as HTMLElement).textContent = sub || '';
+      cheer.hidden = false;
+      cheer.classList.remove('show');
+      void cheer.offsetWidth;
+      cheer.classList.add('show');
+      window.clearTimeout(cheerTimer);
+      cheerTimer = window.setTimeout(() => { cheer.hidden = true; }, 3200);
+    },
   };
 }

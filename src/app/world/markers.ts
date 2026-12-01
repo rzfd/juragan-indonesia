@@ -20,6 +20,8 @@ export interface Markers {
   onPick(cb: (id: string) => void): void;
   /** true bila klik penanda terjadi barusan (abaikan klik petak di bawahnya). */
   justPicked(): boolean;
+  /** Game feel — penanda melayang naik-turun lembut (t = detik berjalan). */
+  bob(t: number): void;
   /** Hook uji: jumlah penanda + jumlah yang beralarm. */
   stats(): { count: number; alerts: number };
 }
@@ -127,6 +129,9 @@ export function createMarkers(sheet: Spritesheet): Markers {
         count++;
         if (infos[k].alert) alerts++;
       });
+    },
+    bob(t) {
+      layer.children.forEach((m, k) => { m.pivot.y = Math.sin(t * 2.2 + k * 1.3) * 2.2; });
     },
     onPick(cb) { pickCb = cb; },
     justPicked() { return performance.now() - pickedAt < 250; },
