@@ -1,6 +1,6 @@
 # TEST RESULTS
 
-Pembaruan terakhir: 2026-12-01 (Fase 7 subsistem 3 — **progression/balancing berbasis simulasi NYATA: `test:progression` baru 39 cek** atas modul murni v3 — **titik awal dibuktikan `newGameState()` ≡ `newGame(false)` legacy byte-per-byte** (PR0, jsdom + Math.random dipatok); 4 strategi × horizon 1/7/30/90/180/**365** hari deterministik seed 12345; invariant identitas kas+permata terverifikasi per run; pengali musiman Lebaran ×1,6 / Harbolnas ×1,5 dan kurva per jam ×3,667 **dibuktikan EKSAK di rumus `demandHour` asli**; hasil aktual lengkap didokumentasikan di `docs/BALANCING.md`; total rantai `npm test` 375→**414 cek**. Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
+Pembaruan terakhir: 2026-12-01 (**Fase 7 PENUTUP — sapu aksi legacy tanpa tombol v3 #43 SELESAI; FASE 7 TUNTAS**, `db6fe82`): **`test:market` baru 16 cek** (pasar manual bumbu/daging + cadangan + pengalih atas modul murni `src/ts/market.ts` — harga pasar hari-62 ter-drift eksak) + **`test:newgame` baru 7 cek** (**paritas BYTE `newGameSave(false)` DAN `(true)` ≡ `newGame()` legacy ASLI di jsdom** — pola PR0) + `test:company` +18 C16–C18 (35→53: toko permata/beli aset/jual franchise — **misi m9 `isDone` TERCAPAI oleh aksi**); total rantai `npm test` 414→**455 cek**; browser 196→**224 cek dua run berturut-turut** (W114a–W114z2). Semua hasil di bawah adalah output nyata dari run pada commit fase terkait, bukan perkiraan.
 
 ## Lingkungan
 
@@ -9,7 +9,7 @@ Pembaruan terakhir: 2026-12-01 (Fase 7 subsistem 3 — **progression/balancing b
 - Python 3.14 (Homebrew, PEP 668) → venv proyek `.venv` dengan pillow/numpy/scipy sesuai `requirements.txt`.
 - Build legacy: `node tools/build_ts.mjs` → `build/ts-bundle.js` (10,9 KB, IIFE `JDATA`) → `.venv/bin/python tools/build_assets.py` → `build/pack.js` (405 KB, 51 aset) → `.venv/bin/python tools/build.py` → `dist/index.html` (629 KB, mandiri). **Fase 4: `dist/index.html` berubah (−143/+2 baris) karena sumber legacy disengaja dibersihkan (hapus `p01`–`p16` + helper mati + handler `skipday`; teks tutorial `afk`) — rebuild dua kali byte-identik (MD5 `e91c2394…`), smoke/balance/save tetap hijau, angka balance identik tabel fase 0.**
 - Pipeline v3: `npm run typecheck` (tsc strict, PASS); `.venv/bin/python tools/build_atlas.py` → atlas 1024×1174, 30 frame, ±1,5 MB; `npm run build:vite` → `dist-v3/` hijau.
-- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + `test:cloud` + `test:profile` + `test:leaderboard` + `test:migrate` + `test:tutorial` + `test:audio` + **`test:progression`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8) dan `server/ npm test` (butuh `TEST_DATABASE_URL`).
+- Perintah: `npm test` = `test:smoke` + `test:balance` + `test:save` + `test:world` + `test:actors` + `test:hud` + `test:build` + `test:manage` + `test:move` + `test:economy` + `test:fleet` + `test:offline` + `test:company` + `test:auth` + `test:cloud` + `test:profile` + `test:leaderboard` + `test:migrate` + `test:tutorial` + `test:audio` + `test:progression` + **`test:market`** + **`test:newgame`**; plus `test:world:browser` (butuh dist-v3 + chromium Playwright — di luar rantai default, formalisasi fase 8) dan `server/ npm test` (butuh `TEST_DATABASE_URL`).
 
 ## test:hud — PASS (fase 4, 25 cek, masuk rantai `npm test`)
 
@@ -113,7 +113,7 @@ Rekonsiliasi waktu pergi murni (`src/ts/offline.ts` — salinan EKSAK v2.js 225-
 - **O10 determinisme** (1): dua run atas state sama → state + laporan identik byte-per-byte.
 - **E1 penjaga arsitektur** (1): `runOffline/offlinePending/OFF_MS` tidak bocor ke `build/ts-bundle.js` legacy (entry `src/ts/index.ts` tak mengimpornya).
 
-## test:company — PASS (baru, fase 5 sapu sisa alur panel: 35 cek, masuk rantai `npm test`)
+## test:company — PASS (baru, fase 5 sapu sisa alur panel + fase 6 rename + fase 7 penutup toko permata/aset/franchise: 53 cek, masuk rantai `npm test`)
 
 Aksi tingkat perusahaan murni (`src/ts/company.ts` — salinan EKSAK hire 687 / train 688 / lvlstaff 689 / fire 690 / dores 697 / rushres 698 / claim 701 / loan 691 / repay 692 + resCost 494 / resLocked 495 / maxStaff 64 / loanLimit 480), dicek terhadap nilai legacy yang dihitung dari fixture:
 
@@ -128,7 +128,10 @@ Aksi tingkat perusahaan murni (`src/ts/company.ts` — salinan EKSAK hire 687 / 
 - **C13 pinjaman** (5): pinjam 10 jt → utang 40→50 jt, kas LANGSUNG, buku tak tersentuh (inc/exp/capex 0); guard plafon 490,66 jt (600 jt ditolak tanpa mutasi); cicil 25 jt LANGSUNG tanpa exp; lunasi + `min(v,debt)` (cicil 60 jt atas utang 50 jt → dibayar 50 jt); guard kosong/dana.
 - **C14 rantai penuh** (1): rekrut→latih→naik level→berhentikan→riset → exp 26.705.000 kategori terpisah (Gaji 1.205.000 = 330 rb rekrut + 875 rb pesangon **5× gaji BARU 175 rb** · Pelatihan 12,5 jt · Riset 13 jt), capex 0.
 - **C15 ganti nama perusahaan** (3, fase 6 subsistem 3): rename sukses — input 41 karakter spasi-kiri → trim + `slice(0,28)` PERSIS legacy → `S.name` 28 karakter, TANPA biaya/energi/berita/capex (teks `'Nama disimpan.'` padanan toast); guard kosong → reason `'kosong'` + banding JSON penuh nol mutasi (legacy diam → v3 tolak jujur); konstanta `NAME_MAX=28` (markup vSet game.js 567 + slice aksinya 707).
-- **E1/E2 penjaga arsitektur** (2): modul tidak bocor ke `build/ts-bundle.js` legacy (daftar E1 kini termasuk `renameCompany`); entry `src/ts/index.ts` tak mengimpornya.
+- **C16 toko permata** (5, fase 7 penutup #43): konstanta refill 60 permata / gem2cash 100 permata → Rp 10 jt (gemshop game.js 704); refill → permata −60 + energi penuh 120 + buku/XP tak tersentuh; gem2cash → **`cash += 10 jt` LANGSUNG tanpa inc() — today.inc 0, XP 0** (kelas kejujuran claim/loan); kedua guard permata kurang → tolak TANPA mutasi (padanan tombol nonaktif legacy).
+- **C17 beli aset** (9, fase 7 penutup #43): konstanta franchise (biaya awal 50 jt · base 8 jt × beli/3 · 5 slot/level — vFranchise 547/sellfr 703); `hasAsset` = hasM 66 (fixture punya gudang/kos/lahan, TIDAK goreng/inkubator/freezer); buyAsset freezer 30 jt → pay+capex atomik · lvl 0 · TANPA occ/ha · inv = harga · **TANPA petak persis legacy** (diisi ensureTiles boot berikutnya); kos → lvl 1 + occ 0 (quirk 694); lahan → ha 2 + lvl 0; guard satu-untuk-semua goreng → `'sudah'` tanpa mutasi (padanan tombol 'Dimiliki' assetshop 693); guard tipe asing + dana; **fallback kota terkunci persis legacy 694** (regOpen? kota : 'sukamaju' — beli lahan Medan/Sumatera Lv 40 atas save Lv 31 → aset ditempatkan sukamaju + pesan jujur).
+- **C18 jual lisensi franchise** (4, fase 7 penutup #43): guard slot penuh jujur (riset fr 0 → slot 0 → `'penuh'` tanpa mutasi, padanan tombol nonaktif frmodal 548); sukses atas riset fr 1 → fr.push {bandung, base 8e6×5/3=13.333.333} + **`inc(50 jt,'Biaya Franchise')` KE BUKU (today.inc/cat/total + XP +5.000)** + berita good — BEDA claim yang langsung; guard `'sudah'` (frmodal 702 tak memunculkan kota bermitra) + kota asing + wilayah terkunci (Sumatera Lv 40); **misi m9 'Jual franchise pertama' `isDone` TERCAPAI oleh aksi** — bukti node atas bukti browser W114o/p (misi yang di sim progression terbukti mustahil tanpa aksi ini).
+- **E1/E2 penjaga arsitektur** (2): modul tidak bocor ke `build/ts-bundle.js` legacy (daftar E1 kini termasuk `renameCompany`/`refillEnergy`/`buyAsset`/`sellFranchise`); entry `src/ts/index.ts` tak mengimpornya.
 
 ## test:profile — PASS (baru, fase 6 subsistem 3: 22 cek, masuk rantai `npm test`)
 
@@ -231,6 +234,28 @@ Simulasi progression/balancing (spec §Idle and progression "Simulate 1/7/30/90/
 - **PR9 tradeoff strategi** (1): worth ekspansi 465 jt > pasif 285 jt; juragan **6,57 M** (23× pasif) dengan misi terbanyak; utang membayar bunga 0,08%/hari dan terkecil worth-nya (192 jt) — bukan keuntungan otomatis.
 - **PR10 kas sehat** (1): kas akhir positif semua strategi × horizon (minimum 13,2 jt; kas intraday minimum 0,3 jt di ekspansi — guard dana modul bekerja, tidak ada bangkrutan diam-diam).
 
+## test:market — PASS (baru, fase 7 penutup #43: 16 cek, masuk rantai `npm test`)
+
+Pasar manual murni (`src/ts/market.ts` — salinan bumbu 678 → buyBumbu 199 / buydaging 680 / selldaging 679 / reserve 681 / set 682), dicek terhadap nilai legacy yang dihitung dari fixture (harga pasar HARI 62 sudah ter-drift endDay game.js 214 — bukan nilai awal newGame 30.000/22.000):
+
+- **MK1 konstanta** (1): cadangan 0..5000 langkah 50 · kunci `set` = toast/autoBumbu/sellSurplus (game.js 573/438/681-682).
+- **MK2 beli bumbu manual** (4): 50 kg → kas −**Rp 1.139.050** (harga pasar 22.781 × diskon rantai 8% — dihitung dari fixture, bukan dari modul) · bumbu 68,44→118,44 kg · exp `'Bahan Baku'` di buku hari ini + total · pesan harga eksak; dana kurang 1 rupiah → tolak TANPA mutasi (guard pay() legacy); teks tolakan bentuk-pendek eksak `"Kas tidak cukup, butuh Rp 1,1 jt."`; jumlah tidak valid ditolak jujur.
+- **MK3 beli daging** (2): 100 kg → kas −Rp 2.742.088,81 (harga pasar hari 62) · daging 250→350 kg · exp `'Bahan Baku'` BUKAN capex (capex tak tersentuh); guard dana tanpa mutasi.
+- **MK4 jual daging** (3): 100 kg → daging 250→150 · **inc `'Penjualan Pasar'` Rp 2.330.775,49** (85% harga pasar) ke buku hari ini + total + **XP +233,08** + **slot bisnis TERNAK ikut terisi** (argumen ketiga legacy game.js 679); stok kosong → teks tolakan legacy EKSAK `"Stok daging kosong"` tanpa mutasi; pecahan dibulatkan ke bawah persis legacy (42,7 → jual 42, sisa 0,7).
+- **MK5 cadangan** (3): +50 → 250→300 (gratis); clamp atas 5000+50 tetap 5000; clamp bawah 0−50 tetap 0.
+- **MK6 pengalih** (2): toggle autoBumbu/sellSurplus/toast true→false (paritas state; pengalih `toast` jujur TIDAK diberi tombol v3 — kelas #32/#36); kunci asing (`'mute'`) ditolak jujur tanpa mutasi.
+- **E1 penjaga arsitektur** (1): market tidak ada di `build/ts-bundle.js` legacy.
+
+## test:newgame — PASS (baru, fase 7 penutup #43: 7 cek, masuk rantai `npm test`)
+
+Pembentuk save baru murni (`src/ts/newgame.ts` = newGame game.js 113-140) — **paritas byte melawan `newGame()` legacy ASLI yang dijalankan via jsdom atas `dist/index.html`** (pola PR0 progression; `Math.random` dipaton 0,5 → seed 1073741823/wseed 5000, `Date.now` dipaton → lastTs identik):
+
+- **N0 fresh paritas** (1): `newGameSave(false)` ≡ `newGame(false)` legacy — JSON kanonik identik byte-per-byte (resto petak (3,4) · gudang petak (2,4) · 2 staff · 5 kandidat).
+- **N1 mid paritas** (1): `newGameSave(true)` ≡ `newGame(true)` legacy — jalur BERAT: 6 bisnis + 12 karyawan + 4 armada + 3 aset + genCands + **7×24 jam simHour** + keep/reset/pulihkan + ensureTiles identik (hari 22 · hist 7 hari).
+- **N2 determinisme** (1): dua run rng/now sama → JSON kanonik identik (mid + fresh).
+- **N3 jangkar** (3): fresh = VER 3 · hari 1 · kas 120 jt · permata 200 · resto lv1 rep 65 target 90 stok 90 · Pak Bowo Koki + Mbak Sari Kasir · pickup · gudang petak terisi · wseed 5000 tak termutasi LCG; mid = hari 22 (15+7) · Lv 24 tetap (keep) · kas 185,62 jt · kondisi armada 92/100/65/88 · **lahan TANPA field lvl (quirk legacy game.js 122 disalin apa adanya)** · berita kepala event musiman; mid memakai sim sungguhan (hist 7 hari + buku segar + stok resto = target).
+- **E1 penjaga arsitektur** (1): newgame/market/company tidak ada di `build/ts-bundle.js` legacy.
+
 ## Server `npm test` — 37/40 cek HIJAU melawan PostgreSQL 16 SUNGGUHAN (baru terverifikasi fase 6 subsistem 4)
 
 **Bukan lagi hanya mock**: docker lokal `postgres:16-alpine` (image yang sudah ada di mesin) + `TEST_DATABASE_URL` → seluruh suite server dijalankan di Node v20.18.2 dengan `NODE_OPTIONS=--experimental-require-module` (Node ≥22.12 tidak butuh flag):
@@ -238,7 +263,7 @@ Simulasi progression/balancing (spec §Idle and progression "Simulate 1/7/30/90/
 - auth 17/17, saves 10/10, misc 5/5, **leaderboard (baru) 5/5**: butuh login (401 tanpa token); worth dihitung server dari save terunggah (nilai ≡ kalkulasi independen test, alice rank 1, hanya username+nama+level+worth dibocorkan — TANPA email/userId); save non-VER3/tanpa save tidak diranking (total jujur); 21 pemain seri + outsider → top 20 + `me.rank 24` + tie-break username naik; akun tanpa save → me=null; save rusak (cash string/tanpa nama) dilewati.
 - **client.test.js 3 cek = SKIP jujur di lingkungan ini** (butuh Node ≥22 type-stripping untuk mengimpor `src/ts/backend.ts` langsung) — sudah tercatat di blocker #2; jalur produksi VPS pemilik tetap tidak diklaim teruji.
 
-## test:world:browser — PASS (196 baris check: W1–W110 + W112 + W113 + W111 final; fase 4/5/6/7 memakai sub-cek a/b/c yang dihitung terpisah)
+## test:world:browser — PASS (224 baris check: W1–W110 + W112 + W113 + W114 + W111 final; fase 4/5/6/7 memakai sub-cek a/b/c yang dihitung terpisah)
 
 Chromium headless nyata + WebGL, dist-v3 di-serve lokal, 1280×720. Fase 4 menambah:
 
@@ -412,7 +437,23 @@ Fase 5 sapu sisa alur panel menambah (semua PASS, dua run berturut-turut 147/147
   - **W113d** slider volume (vSet 571 + input data-vol 738): popover terbuka → nilai tersinkron dari save (40/30/60) · geser Musik→80 → `vol.mus=0.8` · gain musik `.12×.8` node asli · TERSIMPAN.
   - **W113e** sfx wiring: klik "Ulangi tutorial" → `tap` +1 + `ok` +1 (toast `"Tutorial dimulai ulang"` teks legacy) · tutreset tetap bekerja (step 5→0, kartu `(1/9)`).
   - **W113f** bangun warung NYATA atas save pemain → **`sfx('coin')` +1** (urutan kconfirm game.js 716) · toast kemajuan tutorial → ok +1 · tap ×3 (Bangun/pilih/konfirmasi) · warung TERSIMPAN (biz +1, tut 0→1, gems +20).
-- Run segar pada `7d1d548`: **196/196 PASS DUA run berturut-turut** (W113a–W113f baru; run sebelumnya 190/190 dua run berturut pada `d15d278`; 181/181 tiga run berturut pada `df04ca5`).
+- **W114a–W114z2 fase 7 penutup — SAPU AKSI LEGACY TANPA TOMBOL v3 (#43; paritas node `tests/company|market|newgame.test.js`, ekonomi dibekukan supaya angka eksak)**:
+  - **W114a/a2 toko permata dari chip ENERGI HUD** (padanan chipc gemshop game.js 369): KPI Permata/Energi segar · permata 50 < 60/100 → KEDUA tombol nonaktif jujur (tanpa sukses palsu) · Escape menutup tanpa aksi.
+  - **W114b refill NYATA** (705): permata 3.625→3.565 (−60) · energi 40→120 penuh · HUD `"120 / 120"` · TERSIMPAN di localStorage · buku harian tak tersentuh (today.inc 0).
+  - **W114c gem2cash NYATA** (706): permata −100 → 3.465 · **kas +Rp 10 jt LANGSUNG tanpa inc() — today.inc tetap 0** (persis legacy) · TERSIMPAN.
+  - **W114d/e savenow 708**: baris popover + stempel padanan vSet 568 `"Terakhir: hari 62, 00:00"` · klik → save NYATA + toast `"Progres tersimpan"` + SATU tulisan.
+  - **W114f katalog aset** (assetshop 693) seksi Bisnis: 6 tombol harga legacy (Hotel 90 jt · Gudang 100 jt · Lahan 60 jt · Mesin 45 jt · Inkubator 40 jt · Freezer 30 jt) · 3 aset dimiliki terdaftar.
+  - **W114g beli freezer NYATA** (694): kas −30 jt CAPEX · aset ke-4 {freezer, Sukamaju, lvl 0, inv 30 jt} **TANPA petak (diisi ensureTiles boot berikutnya — persis legacy)** · tombol tetap aktif (bukan one).
+  - **W114h beli GUDANG**: petak ditugaskan freeTile LEBIH DINI oleh lapisan aplikasi → **TAMPIL DI DUNIA TANPA RELOAD: entitas +1 · titik minimap +1 · tile tersimpan**.
+  - **W114i beli mesin goreng** (one-untuk-semua hasM 66): kas −45 jt · tombol katalog jadi `"Dimiliki"` NONAKTIF jujur.
+  - **W114j/k tombol mesin kartu pabrik/ternak** (padanan 429-430): pabrik `"Mesin otomatis terpasang"` nonaktif; **beli inkubator DARI baris unit ternak tetap di seksi Produksi (stopPropagation — klik tombol tidak ikut memilih bangunan)**.
+  - **W114l franchise TERKUNCI** (vFranchise 545 — res.fr 0): pill `"Terkunci"` · 3 syarat (Lv 30 31/30 · ops 2/3 · fr 0/1) · KPI `"Rp 50 jt"` + `"5 mitra"`.
+  - **W114m franchise TERBUKA** (loadState res.fr 1 → slot 5): KPI `"0 / 5"` · **baris jual = 15 kota terbuka, Sumatera Lv 40 jujur tidak dijual**.
+  - **W114n jual lisensi Bandung NYATA** (703): mitra {bandung, hari 62, base 13.333.333} · **kas +50 jt lewat inc() `"Biaya Franchise"` KE BUKU** (beda claim) · berita good kepala · Bandung hilang dari daftar jual.
+  - **W114o/p MISI m9 END-TO-END**: jual lisensi → **m9 "Jual franchise pertama" SIAP DIKLAIM** (KPI `"Siap diklaim 6"` — m5/d4 ikut terbuka oleh inc 50 jt ke buku) → **klaim NYATA +300 permata (3.625→3.925) · claimed.m9 tersimpan · pill "Diklaim"** — bukti tertutupnya misi yang di sim progression terbukti mustahil tanpa aksi ini.
+  - **W114q–w pasar manual angka eksak** (678-682): label harga hari-62 eksak (bumbu 50 kg Rp 1,1 jt / 150 kg Rp 3,4 jt · daging Rp 2,7 jt) · beli bumbu −1.139.050 · **jual daging +2.330.775,49 ke slot ternak** · beli daging exp BUKAN capex · cadangan 250→300 · autoBumbu toggle TERSIMPAN + balik.
+  - **W114x–z2 game baru** (709): modal label skenario vSet 569 EKSAK · konfirmasi confirmM EKSAK + catatan cadangan · **Escape = batal GRATIS save byte-persis tak tersentuh** · **FRESH SUNGGUHAN: cadangan `…:backup:newgame` = byte ASLI (48.969 B) · dunia baru hari 1 Lv 1 kas 120 jt permata 200 · resto stok 90 + Pak Bowo/Mbak Sari + pickup + gudang · kartu tutorial (1/9) · tanpa tawaran offline · save baru ter-mute**.
+- Run segar pada `db6fe82`: **224/224 PASS DUA run berturut-turut** (W114a–W114z2 baru; run sebelumnya 196/196 dua run berturut pada `7d1d548`; 190/190 dua run berturut pada `d15d278`; 181/181 tiga run berturut pada `df04ca5`).
 
 
 ## test:smoke — PASS (exit 0, `errors []`)

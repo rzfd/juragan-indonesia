@@ -35,7 +35,7 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 - [x] Rantai: peternakan (daging) → pabrik (ayam goreng/nugget; resep otomatis/ag/ng) → gudang (`S.inv.ag`) → armada → resto (stok porsi).
 - [x] Supplier eksternal: bumbu racik (CV Rempah Jaya), porsi ayam siap jual (PT Ayam Siap Saji), kontrak otomatis untuk kopi/mini/karaoke.
 - [x] Armada: truk/pickup/motor (kapasitas kg, kondisi %, mogok, servis, beli kendaraan), optimasi rute (biaya kirim −20% / 7 hari), riset rantai pasok permanen.
-- [x] Cadangan surplus (`reserve`), jual surplus daging otomatis, beli bumbu otomatis.
+- [x] Cadangan surplus (`reserve`), jual surplus daging otomatis, beli bumbu otomatis. → v3 fase 7 penutup (`db6fe82`): blok "Pasar & gudang" seksi Produksi — beli bumbu manual 50/150 kg (fungsi `buyBumbu` economy YANG SAMA), jual/beli daging 100 kg, cadangan ±50 kg (clamp 0..5000), pengalih autoBumbu/sellSurplus; otomatisnya tetap dijalankan simHour; pengalih `toast` jujur tanpa tombol (kelas #32/#36).
 
 ## SDM
 
@@ -45,7 +45,7 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 ## Keuangan & aset
 
 - [x] Kas, pinjaman + bunga, neraca, laba rugi, arus kas, summary; kekayaan (`worth` = kas + aset − utang).
-- [x] Aset: gudang (kapasitas porsi), kos/rumah (okupansi), lahan (ha), mesin penggorengan (otomasi produksi), kendaraan.
+- [x] Aset: gudang (kapasitas porsi), kos/rumah (okupansi), lahan (ha), mesin penggorengan (otomasi produksi), kendaraan. → v3 fase 7 penutup (`db6fe82`): `buyAsset` = buyasset 694 (guard satu-untuk-semua + dana, pay+capex atomik, fallback kota terkunci 'sukamaju') — katalog "Aset & properti" seksi Bisnis (padanan assetshop 693) + tombol mesin goreng/inkubator kartu pabrik/ternak (padanan 429-430); aset properti baru TAMPIL DI DUNIA tanpa reload; beli kendaraan tetap di seksi Logistik (fase 5.3(2)).
 - [x] Riset: ops, otomasi, efisiensi, rantai pasok, marketing, menu, franchise (poin riset per jam + biaya uang).
 
 ## Ekspansi, misi, meta
@@ -53,7 +53,7 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 - [x] 18 kota di 5 wilayah (jabar Lv1, jateng 6, jatim 12, bali 30, sumatera 40); buka cabang dengan validasi dana/energi; kompetisi & sewa per kota.
 - [x] Misi utama + harian + pencapaian (gems).
 - [x] Event & berita ekonomi (efek harga/permintaan), info ekonomi.
-- [x] Franchise: pratinjau terkunci (Lv 30, riset ops 3 + fr 1, royalti 5% omzet) — gameplay mitra belum aktif.
+- [x] Franchise: pratinjau terkunci (Lv 30, riset ops 3 + fr 1, royalti 5% omzet) — ~~gameplay mitra belum aktif~~ → **v3 fase 7 penutup (`db6fe82`): gameplay mitra AKTIF** — `sellFranchise` = sellfr 703 (fr.push base 8e6×beli/3 + inc 50 jt 'Biaya Franchise' KE BUKU + berita) + blok seksi Keuangan padanan vFranchise 545-549 (TERKUNCI 3 syarat/KPI pratinjau → TERBUKA baris mitra + "Jual lisensi" per kota terbuka, slot 5/level riset); royalti 5% tetap endDay; **misi m9 'Jual franchise pertama' terbuka + terklaim end-to-end (W114n/o/p)**.
 - [x] Leaderboard: rival NPC seeded + papan pemain (artifact DB di claude.ai; label provisional, belum divalidasi server). → v3 fase 6 subsistem 4 menggantikan papan provisional: seksi rail "Peringkat" di atas `GET /api/leaderboard` (backend sendiri) — worth dihitung SERVER dari save VER 3 terunggah (bukan klaim klien), NPC rival tetap lokal (aturan legacy `lbAll`), tamu/galat = label jujur.
 - [x] Laporan lengkap: overview, per bisnis, per wilayah, komposisi beban.
 
@@ -62,7 +62,7 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 - [x] Waktu jalan sendiri (timer 1 s per jam game; pause; 1/2/4x), tutup buku tengah malam (gaji, sewa, bunga, tagihan).
 - [x] Offline: 1 jam game per 2 menit nyata, cap 24 jam, klaim sekali (anti duplikat via `lastTs`), berhenti aman saat kas habis.
 - [x] Simpan otomatis `localStorage` (`juragan-indonesia-v3`, `VER=3`) + migrasi `migrate()`; save per akun (`KEY` + id akun) bila login.
-- [x] Cloud save + konflik versi lebih baru (artifact DB, hanya claude.ai), tombol simpan manual.
+- [x] Cloud save + konflik versi lebih baru (artifact DB, hanya claude.ai), tombol simpan manual. → v3: cloud = backend sendiri `server/` fase 6 (konflik 409 SELALU ditawarkan); **tombol simpan manual (`savenow` 708) + stempel vSet 568 nyata fase 7 penutup (`db6fe82`)**; **game baru (`newgame` 709) — modal skenario vSet 569 + confirmM EKSAK + paritas byte `newGameSave` ≡ `newGame()` legacy + cadangan save lama byte-asli `…:backup:newgame` (never delete progress)**; toko permata (`gemshop` 704-706) dari chip energi HUD.
 
 ## Tutorial & audio
 

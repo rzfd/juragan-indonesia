@@ -525,6 +525,49 @@ tests/progression.test.js (node, 39 cek, masuk rantai npm test):
 - **Posisi arsitektural**: simulasi berjalan 100% di ATAS modul murni yang sudah ada (economy/company/manage/build/fleet/tutorial/missions/offline) — tidak menambah lapisan aplikasi; nilainya adalah bukti end-to-end bahwa modul-modul itu menghasilkan progression yang bermakna (XP → level → permata → kapasitas → pendapatan) dan kurva permintaan tahunan/per-jam hidup di rumus asli (Lebaran ×1,6 / Harbolnas ×1,5 / CURVE ×3,667 EKSAK di `demandHour`).
 - **Temuan yang mengarahkan arsitektur berikutnya**: m9 'Jual franchise pertama' mustahil di v3 (aksi `sellfr` yatim #43) padahal riset Franchise 3/3 tercapai — sapuan #43 adalah prasyarat loop royalti; toko beroperasi di batas kapasitas → musim terasa di antrean (lost) bukan omzet puncak (keputusan desain pemilik, didokumentasikan `docs/BALANCING.md`, tidak diubah diam-diam).
 
+## Toko permata, aset, franchise, pasar & game baru v3 (fase 7 penutup — sapu #43)
+
+```
+MODUL MURNI (baru, di luar ts-bundle legacy — penjaga E1 company/market/newgame):
+  company.ts +6:  refillEnergy (705) · gemsToCash (706, cash+=10 jt
+                   LANGSUNG tanpa inc — kelas claim/loan) · buyAsset
+                   (694: guard A.one+hasM 66 → dana; pay+capex atomik;
+                   bentuk aset persis legacy; TANPA petak) ·
+                   sellFranchise (703: fr.push base 8e6×beli/3 + inc
+                   50 jt KE BUKU + berita good → misi m9 terbuka) ·
+                   hasAsset (66) · franchiseSlots (547: 5/level)
+  market.ts BARU:  buyBumbuManual (678 → memanggil buyBumbu economy
+                   YANG SAMA — bukan salinan kedua) · buyDaging (680)
+                   · sellDaging (679: inc ke slot ternak, tolakan
+                   'Stok daging kosong' EKSAK) · shiftReserve (681
+                   clamp 0..5000) · toggleSetting (682: hanya
+                   toast/autoBumbu/sellSurplus — 'toast' jujur tanpa
+                   tombol v3, kelas #32/#36)
+  newgame.ts BARU: newGameSave = newGame 113-140 (fresh + mid
+                   7×24 jam simHour QUIET + keep/reset; paritas BYTE
+                   vs legacy dibuktikan jsdom N0/N1)
+
+LAPISAN APLIKASI (wiring per tempat legacy; save-on-success #42):
+  gemshop.ts ──── modal dari chip ENERGI HUD (chipc 369) → corpAction
+  newgame.ts ──── skenario vSet 569 EKSAK → confirmM 709 EKSAK →
+                  executeNewgame (main.ts): cadangan byte-asli
+                  …:backup:newgame → tulis → reload
+  shell.ts ────── chip energi klik-able + baris "Simpan sekarang"
+                  (stempel vSet 568) + "Game baru"
+  panels.ts ───── bisnis: blok aset (assetshop 693) · produksi:
+                  blok pasar (435-439) + tombol mesin kartu unit
+                  (429-430, stopPropagation) · keuangan: blok
+                  franchise (vFranchise 545-549: TERKUNCI 3 syarat
+                  → TERBUKA KPI + baris "Jual lisensi")
+  main.ts ─────── corpAction +9 aksi · placeAssetWorld (aset
+                  properti tampil tanpa rebuild — freeTile lebih
+                  dini, fungsi legacy sama dijalankan lebih awal) ·
+                  onSavenow (708) · Escape = tutup tanpa aksi
+```
+
+- **Kejujuran arsitektural yang terdokumentasi di header modul**: (a) `buyAsset` TIDAK menugaskan petak (persis legacy — petak baru diisi `ensureTiles()` MIGRATE saat boot berikutnya); lapisan aplikasi v3 menjalankan `freeTile` saat pembelian supaya dunia menampilkannya TANPA reload — fungsi legacy yang sama, hanya lebih dini; (b) `newgame` v3 selalu mencadangkan save lama byte-asli ke `…:backup:newgame` sebelum menimpa (legacy menimpa langsung — never delete progress); (c) `gem2cash`/`sellfr` dua KEBIJAKAN buku yang berbeda dan keduanya persis legacy: gem2cash LANGSUNG tanpa inc (buku steril), sellfr LEWAT inc (masuk buku — sampai membuka misi harian m5/d4 di W114o); (d) pengalih `toast` diizinkan modul (paritas state) tanpa tombol v3 — tidak ada tombol tanpa efek.
+- **Penutup rantai**: aksi ini adalah yang diramalkan sim progression (`docs/BALANCING.md`) sebagai pembuka m9 + loop royalti; bukti end-to-end-nya di browser W114n/o/p (jual → siap-diklaim → klaim tersimpan). Setelah sapuan ini TIDAK ada lagi aksi legacy tanpa tombol di cangkang v3 (#43 habis) — jalur permainan penuh dari game baru sampai franchise hidup di satu shell.
+
 ## Target arsitektur (spec, fase 5+)
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
