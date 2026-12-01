@@ -579,6 +579,21 @@ function createWaterLife(sheet?: Spritesheet): WaterLife {
     { c: boat(true, 0xd2a24c), a: [9, -2.6], b: [12.2, -2.2], u: 0.4, dir: 1, speed: 0.05 },
   ];
   for (const b of boats) layer.addChild(b.c);
+  // bebek berenang berkeliling di kolam (model 3D); tanpa frame atlas = tidak ada bebek
+  const duckTex = sheet?.textures['bebek'];
+  const ducks: { sp: Sprite; ph: number; r: number; sh: Graphics }[] = [];
+  if (duckTex) {
+    for (let k = 0; k < 4; k++) {
+      const sh = new Graphics();
+      sh.ellipse(0, 0, 6, 2.2).fill({ color: 0x1f4f6b, alpha: 0.25 });
+      const sp = new Sprite(duckTex);
+      sp.anchor.set(0.5, 0.85);
+      sp.width = 13;
+      sp.height = 13 * (duckTex.height / duckTex.width);
+      layer.addChild(sh, sp);
+      ducks.push({ sp, sh, ph: k * 0.55 + (k > 1 ? 2.6 : 0), r: 0.5 + (k % 2) * 0.12 });
+    }
+  }
   let t = 0;
   const place = (b: Boat): void => {
     const e = b.u * b.u * (3 - 2 * b.u);                // melambat di ujung lintasan
@@ -595,6 +610,14 @@ function createWaterLife(sheet?: Spritesheet): WaterLife {
       t += dt;
       shines[0].alpha = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.5));
       shines[1].alpha = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.5 + Math.PI));
+      for (const d of ducks) {              // iring-iringan bebek mengitari kolam
+        const a = t * 0.16 + d.ph;
+        const [x, y] = tpos(POND.u + Math.cos(a) * POND.ru * d.r, POND.v + Math.sin(a) * POND.rv * d.r);
+        d.sp.position.set(x, y + Math.sin(t * 2.4 + d.ph * 3) * 0.6);
+        d.sh.position.set(x, y + 1);
+        // arah renang di layar: turunan x = -(sin a)·ru - (cos a)·rv (proyeksi petak)
+        d.sp.scale.x = Math.abs(d.sp.scale.x) * (-Math.sin(a) * POND.ru - Math.cos(a) * POND.rv >= 0 ? 1 : -1);
+      }
       for (const b of boats) {
         b.u += b.speed * b.dir * dt;
         if (b.u >= 1) { b.u = 1; b.dir = -1; } else if (b.u <= 0) { b.u = 0; b.dir = 1; }
@@ -1026,6 +1049,7 @@ function glowBlob(x: number, y: number, w: number, h: number, color: number, alp
  *  cahaya di tanah; bangunan = pendar jendela lembut + cahaya depan pintu.
  *  Gradasi radial halus (bukan cincin), intensitas rendah supaya sprite
  *  tidak "terbakar". */
+let glowSheet: Spritesheet | null = null;
 function addGlow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
   const lamp = s.kind === 'lampu' && s.key === 'lampu';
   const bld = s.kind === 'biz' || s.kind === 'aset';
@@ -1039,6 +1063,16 @@ function addGlow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
     const h = sp.height;
     g.addChild(glowBlob(0, -h * 0.34, s.w * 0.95, h * 0.75, 0xffcf7a, 0.5));
     g.addChild(glowBlob(6, 2, s.w * 1.15, s.w * 0.42, 0xffdc96, 0.62));
+    // jendela & papan neon menyala: lintasan malam render 3D (hanya kaca/benda berpendar)
+    const nt = glowSheet?.textures[s.key + '_malam'];
+    if (nt) {
+      const win = new Sprite(nt);
+      win.anchor.set(0.5, 1);
+      win.width = s.w;
+      win.height = s.w * (nt.height / nt.width);
+      if (s.flip) win.scale.x *= -1;
+      g.addChild(win);
+    }
   }
   g.position.set(sp.x, sp.y);
   g.eventMode = 'none';
@@ -1047,6 +1081,7 @@ function addGlow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
 }
 
 function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLayer {
+  glowSheet = sheet;
   const layer = new Container();
   layer.sortableChildren = true;
   layer.zIndex = 0;

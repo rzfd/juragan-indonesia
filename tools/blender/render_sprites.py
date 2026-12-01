@@ -30,8 +30,49 @@ def rgb(hx):
     return tuple(lin(int(hx[k:k + 2], 16) / 255) for k in (0, 2, 4)) + (1,)
 
 _mats = {}
+NIGHT = False          # lintasan malam: hanya kaca & benda berpendar yang dirender, sisanya holdout (alfa 0)
+
+def _night_mat(hx, rough, emit):
+    lit = rough <= 0.1 or emit > 0
+    key = ('N', hx if emit > 0 else '', lit)
+    if key in _mats:
+        return _mats[key]
+    m = bpy.data.materials.new('night')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes['Principled BSDF'])
+    out = nt.nodes['Material Output']
+    if not lit:
+        h = nt.nodes.new('ShaderNodeHoldout')
+        nt.links.new(h.outputs[0], out.inputs['Surface'])
+    else:
+        e = nt.nodes.new('ShaderNodeEmission')
+        e.inputs['Strength'].default_value = 1.0
+        if emit > 0:
+            e.inputs['Color'].default_value = rgb(hx)
+        else:                       # kaca: sebagian jendela menyala hangat, sebagian gelap (noise posisi dunia)
+            geo = nt.nodes.new('ShaderNodeNewGeometry')
+            nz = nt.nodes.new('ShaderNodeTexNoise')
+            nz.inputs['Scale'].default_value = 7.0
+            gt = nt.nodes.new('ShaderNodeMath')
+            gt.operation = 'GREATER_THAN'
+            gt.inputs[1].default_value = 0.44
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type = 'RGBA'
+            mix.inputs[6].default_value = (0.03, 0.05, 0.11, 1)
+            mix.inputs[7].default_value = rgb('ffd27a')
+            nt.links.new(geo.outputs['Position'], nz.inputs['Vector'])
+            nt.links.new(nz.outputs[0], gt.inputs[0])
+            nt.links.new(gt.outputs[0], mix.inputs[0])
+            nt.links.new(mix.outputs[2], e.inputs['Color'])
+        nt.links.new(e.outputs[0], out.inputs['Surface'])
+    _mats[key] = m
+    return m
+
 def M(hx, rough=0.78, metal=0.0, emit=0.0, kind='', hx2=None, scale=20.0):
     """Material Principled; kind: 'bands' (genteng/seng), 'brick' (paving/bata)."""
+    if NIGHT:
+        return _night_mat(hx, rough, emit)
     key = (hx, rough, metal, emit, kind, hx2, scale)
     if key in _mats:
         return _mats[key]
@@ -971,6 +1012,8 @@ def h_taman():
 _flat = {}
 def MF(hx):
     """Material tanpa bayangan (emisi murni): warna sRGB persis sama dengan jalan yang digambar game."""
+    if NIGHT:
+        return _night_mat(hx, 1.0, 0)
     if hx in _flat:
         return _flat[hx]
     m = bpy.data.materials.new('flat' + hx)
@@ -1263,6 +1306,40 @@ def w_perahu2():
         box(-0.12 + k * 0.09, 0, 0.082, 0.03, 0.1, 0.03, M(('f2b632', '45a35a', 'e8833a')[k]), 0.006)   # muatan
     box(-0.23, 0, 0.07, 0.04, 0.04, 0.05, M('3a3a3a'), 0.008)                    # mesin tempel
 
+def a_balon():
+    """Balon udara bergaris merah-putih dengan keranjang."""
+    n = 12
+    for k in range(n):                                                          # kelopak balon (irisan bola memanjang)
+        a0, a1 = k * math.tau / n, (k + 1) * math.tau / n
+        vs, fs = [], []
+        rings = 9
+        for r in range(rings + 1):
+            t = r / rings
+            ph = math.pi * (0.04 + 0.96 * t)
+            rad = math.sin(ph) * 0.42 * (1.0 if t < 0.55 else 1.0 - 0.35 * ((t - 0.55) / 0.45) ** 1.5)
+            z = 0.75 + math.cos(ph) * 0.48
+            vs += [(math.cos(a0) * rad, math.sin(a0) * rad, z), (math.cos(a1) * rad, math.sin(a1) * rad, z)]
+        for r in range(rings):
+            fs.append((2 * r, 2 * r + 1, 2 * r + 3, 2 * r + 2))
+        solid(vs, fs, M('e5533d' if k % 2 == 0 else 'fbf7ee', rough=0.6), smooth=True)
+    cyl(0, 0, 0.26, 0.12, 0.03, M('f2b632'), seg=16)
+    box(0, 0, 0.02, 0.13, 0.13, 0.1, M('b8773f', kind='bands', hx2='9a6230', scale=90), 0.012)   # keranjang
+    for sx_ in (-0.055, 0.055):
+        for sy_ in (-0.055, 0.055):
+            cyl(sx_, sy_, 0.12, 0.004, 0.15, M('6b4a2e'), seg=6)
+    ball(0, 0, 0.15, 0.03, M('f1c9a0'), sub=2)                                   # penumpang
+
+def a_bebek():
+    """Bebek putih berenang (badan terpotong garis air)."""
+    w = M('fbf7ee', rough=0.8)
+    ball(0, 0, 0.02, 0.07, w, sq=(1.35, 0.9, 0.7), sub=3)
+    ball(-0.085, 0, 0.05, 0.03, w, sq=(1.2, 0.8, 0.8), sub=2)                      # ekor
+    cyl(0.06, 0, 0.04, 0.022, 0.07, w, seg=10)
+    ball(0.068, 0, 0.125, 0.036, w, sub=3)
+    box(0.108, 0, 0.108, 0.04, 0.03, 0.014, M('f29b32'), 0.005)                  # paruh
+    for sg in (-1, 1):
+        ball(0.09, sg * 0.022, 0.135, 0.006, M('2a2a2a'), sub=1)
+
 MODELS = {
     # kunci atlas: (fungsi, lebar tampil di game [px dunia] atau None = potong bbox)
     'gerobak': (b_gerobak, 122), 'kios': (b_kios, 122), 'warung': (b_warung, 122), 'kopi': (b_kopi, 122),
@@ -1276,7 +1353,7 @@ MODELS = {
     'lampu': (p_lampu, None), 'payung': (p_payung, None),
     'angkot': (v_angkot, None), 'truck': (v_truck, None), 'motor': (v_motor, None), 'kurir': (v_kurir, None),
     # aktor dunia 3D (potret UI tetap memakai ilustrasi asli berkunci sama tanpa akhiran)
-    'perahu': (w_perahu, None), 'perahu2': (w_perahu2, None),
+    'perahu': (w_perahu, None), 'perahu2': (w_perahu2, None), 'balon': (a_balon, None), 'bebek': (a_bebek, None),
     'staf3d': (c_staf, None), 'bos3d': (c_bos, None), 'payung3d': (c_payung, None),
     # bingkai langkah (a = kaki kanan maju, b = kaki kiri maju); berdiri = tanpa akhiran
     'staf3d_a': (lambda: c_staf(1), None), 'staf3d_b': (lambda: c_staf(-1), None),
@@ -1343,11 +1420,13 @@ def setup():
 FWD = Vector((-math.cos(math.radians(30)) / math.sqrt(2), math.cos(math.radians(30)) / math.sqrt(2), -0.5))
 UPV = Vector((-0.5 / math.sqrt(2), 0.5 / math.sqrt(2), math.cos(math.radians(30))))
 
-def render(key, icon=False):
+def render(key, icon=False, night=False):
     """icon=True: render besar (512 px) model yang sama untuk ikon PWA -> assets/sprites3d/icon/."""
     fn, disp = MODELS[key][:2]
     scale = MODELS[key][2] if len(MODELS[key]) > 2 else BSCALE
     below = MODELS[key][3] if len(MODELS[key]) > 3 else 31 + 8 / 3
+    global NIGHT
+    NIGHT = night
     _mats.clear()
     _flat.clear()
     s, cam = setup()
@@ -1383,6 +1462,15 @@ def render(key, icon=False):
     bpy.ops.render.render(write_still=True)
     im = Image.open(tmp).convert('RGBA')
     bb = im.getbbox()
+    if night:                      # jendela menyala: setengah resolusi, jangkar bawah-tengah sama dengan sprite siang
+        NIGHT = False
+        if not bb:
+            print(f'malam {key}: kosong'); return
+        im = im.crop((0, max(0, bb[1] - 4), W, H))
+        im = im.resize((W // 2, max(1, im.height // 2)), Image.LANCZOS)
+        im.save(os.path.join(OUT, key + '_malam.png'), optimize=True)
+        print(f'malam {key}: {im.size}')
+        return
     if icon:
         os.makedirs(os.path.join(OUT, 'icon'), exist_ok=True)
         im.crop(bb).save(os.path.join(OUT, 'icon', key + '.png'), optimize=True)
@@ -1409,6 +1497,10 @@ def render(key, icon=False):
     print(f'{key}: {im.size[0]}x{im.size[1]}')
 
 if __name__ == '__main__':
+    if '--night' in sys.argv:
+        for k in [a for a in sys.argv[1:] if a in MODELS] or [k for k, v in MODELS.items() if v[1] and not k.startswith('jembatan') and k not in ('lahan', 'taman')]:
+            render(k, night=True)
+        sys.exit(0)
     if '--icon' in sys.argv:
         render('warung', icon=True)
         sys.exit(0)

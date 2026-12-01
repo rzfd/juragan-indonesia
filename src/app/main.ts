@@ -1884,7 +1884,7 @@ async function main(): Promise<void> {
       const simDt = clock.paused ? 0 : dt * clock.speed;
       stepActorSys(world, simDt, env);
       act.sync(actorView(world), dt, stg.night());
-      amb.update(dt, env.rain, stg.trees);
+      amb.update(dt, env.rain, stg.trees, stg.night());
       stg.stepSpawn(dt);
       let rainArea: { x: number; y: number; w: number; h: number } | null = null;
       if (env.rain) {
@@ -1915,6 +1915,16 @@ async function main(): Promise<void> {
         if (state.day !== day0) {               // tutup buku: rekap dari riwayat NYATA (hist terakhir)
           const y = state.hist[state.hist.length - 1];
           if (y) shell.dayRecap(y.day, rps(y.inc - y.exp), y.inc - y.exp >= 0);
+          // kembang api bila laba hari yang baru ditutup memecahkan REKOR riwayat (data nyata, min. 3 hari riwayat)
+          if (y && state.hist.length >= 3 && y.inc - y.exp > 0
+            && state.hist.slice(0, -1).every(h => h.inc - h.exp < y.inc - y.exp)) {
+            const c = cam.viewport.center;
+            wfx.burst(c.x - 90, c.y - 150, 'firework');
+            wfx.burst(c.x + 40, c.y - 190, 'firework');
+            wfx.burst(c.x + 150, c.y - 140, 'firework');
+            shell.toast('Rekor laba harian baru!', 'good');
+            audio.sfx('level');
+          }
         }
         if (state.lvl > lvl0) {                 // naik level sungguhan dari XP pendapatan
           const c = cam.viewport.center;

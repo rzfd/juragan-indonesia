@@ -7,7 +7,7 @@
 // ekonomi dan tidak mengarang nilai.
 import { Container, Graphics, Text } from 'pixi.js';
 
-export type BurstKind = 'dust' | 'spark' | 'confetti' | 'tap';
+export type BurstKind = 'dust' | 'spark' | 'confetti' | 'tap' | 'firework';
 
 export interface WorldFx {
   layer: Container;
@@ -87,6 +87,13 @@ export function createWorldFx(opts: { reducedMotion?: boolean } = {}): WorldFx {
         // riak ketukan: dua cincin melebar di tanah — umpan balik sentuhan
         spawnPart(x, y, 0xffffff, 5, 0, 0, 0.38, 0, 2.4, 0.9, false, true);
         spawnPart(x, y, 0xfff3c4, 3, 0, 0, 0.5, 0, 3.4, 0.7, false, true);
+      } else if (kind === 'firework') {
+        // kembang api: bola percik berwarna yang mekar lalu jatuh pelan (dipicu rekor laba NYATA)
+        const col = CONFETTI[bursts % 5];
+        for (let k = 0; k < 30; k++) {
+          const a = (k / 30) * Math.PI * 2 + rnd() * 0.2, v = 55 + rnd() * 35;
+          spawnPart(x, y, k % 4 ? col : 0xffffff, 1.6 + rnd() * 1.2, Math.cos(a) * v, Math.sin(a) * v * 0.9, 1.1 + rnd() * 0.5, 38, -0.5, 1, false);
+        }
       } else if (kind === 'dust') {
         for (let k = 0; k < 12; k++) {
           const a = Math.PI + rnd() * Math.PI;      // setengah lingkaran ke atas
