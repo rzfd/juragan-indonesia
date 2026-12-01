@@ -2,6 +2,15 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-02 — Putaran poles ketiga: aktor menapak tanah, malam hidup, umpan balik sentuhan
+
+- Kendaraan & pejalan kaki punya **bayangan kaki** lembut; kendaraan menyalakan **lampu depan** saat malam (mengikuti arah hadap).
+- **Lencana level** nyata di gelembung penanda; **grafik tren laba 7 hari** (riwayat tutup buku) di kartu Kinerja.
+- **Riak ketukan** di titik klik/ketuk dunia; bintang berkelip pelan.
+- **Pohon tanpa alas ubin**: ubin krem bawaan sprite pohon dihapus saat dimuat (aset asli tak diubah) sehingga pohon menapak langsung di rumput.
+- Klaim misi sukses memberi kilau + bunyi koin; README mendapat bagian versi 3.
+- Uji baru W132a–c (kartu tujuan dari misi nyata, Spasi = jeda, tooltip bangunan). Suite browser 269/269.
+
 ## 2026-12-02 — Putaran poles kedua: lanskap, arahan bermain, gerak UI
 
 - **Lanskap**: sawah berpetak (pematang, larik padi, sebagian tergenang) di empat lokasi; bintang dan bulan sabit di belakang pegunungan saat malam; bayangan awan berarak di atas kota; kota kecil beratap genteng di kejauhan; cipratan hujan di tanah saat hujan.

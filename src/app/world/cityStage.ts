@@ -292,6 +292,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     spriteOf(id) { return sprites.entityById.get(id) || null; },
     stepSpawn(dt) {
       water.step(dt);                       // kilau air & perahu (ambience murni visual)
+      if (nightSky.alpha > 0.02) nightSky.alpha = sprites.glows.alpha * (0.86 + 0.14 * Math.sin(selT * 2.3));   // bintang berkelip pelan
       selT += dt;                           // cincin seleksi berdenyut lembut
       selection.alpha = 0.72 + 0.28 * Math.sin(selT * 4.2);
       for (const sh of shades) {              // bayangan awan: hanya di daratan (bawah cakrawala)
@@ -815,9 +816,50 @@ function createSelectionLayer(): Graphics {
 
 /* ---------- sprite entitas & dekorasi, depth-sort i+j ---------- */
 
+/* ---------- pohon tanpa alas ubin ----------
+ * Sprite pohon bawaan berdiri di atas ubin krem (peninggalan papan petak).
+ * Di atas rumput menyatu ubin itu terlihat janggal, jadi untuk TAMPILAN
+ * dibuat salinan tekstur yang ubinnya dihapus: piksel terang ber-saturasi
+ * rendah di 32% bagian bawah sprite (ubin + halo putih) dijadikan
+ * transparan; batang (cokelat) dan rumput kecil (hijau) tetap. Aset asli
+ * dan atlas tidak diubah; gagal memproses = pakai tekstur asli. */
+const TREE_KEYS = new Set(['pohon1', 'pohon2', 'pohon3', 'kelapa']);
+const cleanedTrees = new Map<string, Texture>();
+function treeTexture(sheet: Spritesheet, key: string): Texture | null {
+  if (!TREE_KEYS.has(key)) return null;
+  const hit = cleanedTrees.get(key);
+  if (hit) return hit;
+  try {
+    const tex = sheet.textures[key];
+    const src = tex.source.resource as CanvasImageSource | undefined;
+    if (!tex || !src) return null;
+    const { x, y, width: w, height: h } = tex.frame;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(src, x, y, w, h, 0, 0, w, h);
+    const img = g.getImageData(0, 0, w, h), d = img.data, y0 = Math.floor(h * 0.68);
+    for (let py = y0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const k = (py * w + px) * 4, r = d[k], gg = d[k + 1], b = d[k + 2];
+        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+        // ubin/halo: terang & nyaris netral. Batang cokelat dan daun hijau lebih jenuh/gelap.
+        if (mx > 150 && mx - mn < 46) d[k + 3] = 0;
+        else if (mx > 120 && mx - mn < 30) d[k + 3] = Math.round(d[k + 3] * 0.35);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const out = Texture.from(c);
+    cleanedTrees.set(key, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 /** Buat satu sprite dari model (aturan sama untuk scene awal & konstruksi baru). */
 function makeSprite(s: SceneSprite, sheet: Spritesheet): Sprite {
-  const tex = sheet.textures[s.key];
+  const tex = treeTexture(sheet, s.key) ?? sheet.textures[s.key];
   if (!tex) throw new Error('Atlas tidak punya frame "' + s.key + '" — jalankan tools/build_atlas.py');
   const sp = new Sprite(tex);
   sp.anchor.set(0.5, 1);

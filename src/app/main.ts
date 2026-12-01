@@ -564,6 +564,12 @@ async function main(): Promise<void> {
       }
       default: return { ok: false, msg: 'Aksi tidak dikenal.' };
     }
+    if (r.ok && action === 'claim' && fx && camera) {
+      // game feel: klaim misi sukses → kilau di tengah layar + bunyi koin (hadiah sudah masuk state)
+      const c = camera.viewport.center;
+      fx.burst(c.x, c.y, 'spark');
+      audio.sfx('coin');
+    }
     if (r.ok) {
       // Tutorial kontekstual (fase 7): hire legacy memanggil tut('worker')
       // SETELAH sukses (game.js 687) — KNOWN-ISSUES #39 selesai.
@@ -1443,6 +1449,7 @@ async function main(): Promise<void> {
 
     // klik petak: mode kota mengonsumsi klik (bangun/pindah/rotasi/jual),
     // seleksi bila tidak ada mode aktif.
+    cam.viewport.on('clicked', e => { wfx.burst(e.world.x, e.world.y, 'tap'); });   // riak ketukan di dunia
     cam.onTileClick(tile => {
       if (markers?.justPicked()) return;     // klik penanda sudah memilih bangunan
       if (!tile) {

@@ -4,6 +4,24 @@ Game simulasi bisnis (tycoon) berbasis browser. Semuanya jalan di satu file HTML
 
 Versi live dipublish sebagai artifact di claude.ai. Cloud save dan leaderboard pemain memakai database artifact, jadi dua fitur itu hanya aktif di sana. Di luar claude.ai, game tetap jalan dan menyimpan progres di `localStorage`.
 
+## Versi 3.0 "Living Business World" (branch `feat/living-world-v3`)
+
+Di samping build satu-file di atas, branch ini berisi versi 3: dunia isometrik layar penuh di atas TypeScript + Vite + PixiJS, dengan backend akun/cloud save sendiri.
+
+```bash
+npm ci
+npm run build:vite     # build ke dist-v3/
+npm run dev            # server pengembangan
+npm test && npm run typecheck
+node tests/world-browser.test.js   # suite browser (butuh Chromium Playwright)
+```
+
+Yang dimainkan pemain: kota hidup (lalu lintas, pejalan, kurir pengiriman nyata, cuaca, siang–malam dengan lampu), pemandangan pegunungan, sungai, danau dan sawah, mode bangun, kelola/upgrade/pindah, ekonomi dan logistik per jam, laporan offline, tutorial, audio, akun dan cloud save, PWA.
+
+Pintasan: **Spasi** jeda · **1 / 2 / 4** kecepatan · **B** bangun · **WASD**/panah geser kamera · klik ganda fokus.
+
+Dokumen: `docs/FINAL-REPORT.md` (ringkasan, hasil test, keterbatasan), `docs/BACKEND.md` (server `server/`), `docs/VISUAL-QA.md`, `docs/CHANGELOG.md`.
+
 ## Struktur
 
 ```

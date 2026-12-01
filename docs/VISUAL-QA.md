@@ -30,6 +30,17 @@ Semua P0 dan P1 dikerjakan, diukur ulang, dan ditinjau visual terhadap referensi
 
 **Batas jujur:** tampilan kini **mengikuti susunan referensi**, bukan identik. Referensi adalah lukisan konsep dengan detail jauh lebih tinggi; menyamainya butuh aset gambar baru, bukan kode. Peninjauan visual di atas dilakukan pada build lokal (Chromium headless, save fixture hari 62).
 
+## Pembaruan 2026-12-02 — perombakan "terasa nyata" (atas masukan pemilik)
+
+Masukan pemilik saat peninjauan: pegunungan kurang, perairan kurang, semuanya kurang nyata, gedung dan lingkungan terasa aneh. Tindak lanjut (screenshot `docs/design/qa/2026-12-02-nyata/`):
+
+- **Pegunungan**: empat lapis + gunung api berkawah bersalju, kabut, matahari; cakrawala ±30% dari atas.
+- **Perairan**: sungai lebar di tepi kota (tanggul batu, pantai pasir), danau, kolam bertepi organik, jembatan batu, kilau air, perahu.
+- **Lingkungan**: petak berlian berwarna rata diganti hamparan rumput bertekstur menyatu; jalan aspal + trotoar + zebra cross; sawah berpetak; bayangan bertepi kabur; kota kecil beratap genteng di kejauhan; tetangga tidak kembar bersebelahan.
+- **Hidup**: angka pendapatan melayang, efek bangun/upgrade/naik level, asap pabrik, cahaya malam, lampu kendaraan, burung, bayangan awan, cipratan hujan.
+
+Batas jujur tetap sama: pemandangan adalah gambar vektor/prosedural buatan kode. Hasilnya jauh lebih alami daripada sebelumnya, tetapi belum sedetail lukisan referensi; bangunan memakai sprite lama (dengan alas petaknya sendiri), jadi sambungan sprite–tanah masih terlihat di beberapa tempat.
+
 ## Ringkasan
 
 Fungsi game lengkap dan palet UI sudah sesuai spec, tetapi **kesan visualnya belum seperti referensi**: kota tampil sebagai diorama kecil yang melayang di ruang kosong, UI terasa seperti dashboard (sidebar penuh, tombol teks kecil, label kecil), dan ada kontrol debug yang terlihat pemain. Di HP, sebagian besar layar kosong dan tombol bawah terpotong.

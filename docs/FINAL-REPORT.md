@@ -85,7 +85,7 @@ Strategi "juragan" aktif mencapai Lv 69 dan kekayaan bersih Rp 6,57 M di hari 36
 
 ## 5b. Pembaruan 2026-12-02 (setelah laporan ini pertama ditulis)
 
-Dunia dirombak agar terasa nyata (medan bertekstur menyatu, jalan aspal, sungai/danau/kolam, jembatan, pegunungan berlapis, air hidup) dan diberi efek game feel (angka "+Rp" dari pendapatan nyata, pantulan/kilau upgrade, konfeti naik level, asap pabrik, cahaya malam). Test terbaru: `npm test` **500/500**, suite browser **266/266**, legacy tetap byte-identik. Performa headless turun (lihat `docs/PERFORMANCE-REPORT.md`, KNOWN-ISSUES terbaru); perangkat ber-GPU nyata belum diukur. Rincian: `docs/CHANGELOG.md`.
+Dunia dirombak agar terasa nyata (medan bertekstur menyatu, jalan aspal, sungai/danau/kolam, jembatan, pegunungan berlapis, air hidup) dan diberi efek game feel (angka "+Rp" dari pendapatan nyata, pantulan/kilau upgrade, konfeti naik level, asap pabrik, cahaya malam). Putaran berikutnya menambah sawah, langit malam berbintang, bayangan awan, kartu "Tujuan berikutnya", tooltip bangunan, rekap tutup buku, pintasan papan ketik, layar pembuka, lencana level, tren laba 7 hari, bayangan aktor, dan lampu kendaraan malam. Test terbaru: `npm test` **500/500**, suite browser **269/269**, legacy tetap byte-identik. Performa headless turun (lihat `docs/PERFORMANCE-REPORT.md`, KNOWN-ISSUES terbaru); perangkat ber-GPU nyata belum diukur. Rincian: `docs/CHANGELOG.md`.
 
 ## 6. Keterbatasan (jujur)
 
