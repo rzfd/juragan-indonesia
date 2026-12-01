@@ -135,6 +135,8 @@ export interface CityStage {
   night(): number;
   /** Hiasan level bangunan milik pemain (0 = tanpa, 3 = umbul-umbul, 5 = + bintang & balon). */
   setTier(id: string, tier: number): void;
+  /** Hook uji: jumlah rig bianglala, hiasan level, tumpukan jendela malam, bebek. */
+  stats3d(): { wheels: number; decor: number; nightWindows: number; ducks: number };
   /** Game feel — bangunan "memantul" sesaat (upgrade/aksi sukses). */
   pulse(id: string): void;
   /** Game feel — sorot petak bangunan di bawah pointer (null = hilang). */
@@ -446,6 +448,12 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     },
     night: () => sprites.glows.alpha,
     setTier(id, tier) { tierById.set(id, tier); },
+    stats3d: () => ({
+      wheels: wheels.size,
+      decor: decor.size,
+      nightWindows: sprites.glows.children.filter(c => c.children.some(ch => ch.label === 'malam')).length,
+      ducks: water.ducks,
+    }),
     setQuality(level) {
       cloudShade.visible = level >= 2;
       water.setShine(level >= 2);
@@ -629,7 +637,7 @@ function createBackdrop(): { root: Container; stars: Graphics } {
 }
 
 /* ---------- air yang hidup: kilau bergerak + perahu di sungai & danau ---------- */
-interface WaterLife { layer: Container; step(dt: number): void; setShine(on: boolean): void }
+interface WaterLife { layer: Container; step(dt: number): void; setShine(on: boolean): void; ducks: number }
 function createWaterLife(sheet?: Spritesheet): WaterLife {
   const layer = new Container();
   layer.zIndex = -24;                    // di atas petak air, di bawah jembatan? (jembatan digambar di lapisan tanah -25; perahu dibatasi agar tak melintasinya)
@@ -704,6 +712,7 @@ function createWaterLife(sheet?: Spritesheet): WaterLife {
   boats.forEach(place);
   return {
     layer,
+    ducks: ducks.length,
     setShine(on) { for (const g of shines) g.visible = on; },
     step(dt) {
       t += dt;
@@ -1166,6 +1175,7 @@ function addGlow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
     const nt = glowSheet?.textures[s.key + '_malam'];
     if (nt) {
       const win = new Sprite(nt);
+      win.label = 'malam';
       win.anchor.set(0.5, 1);
       win.width = s.w;
       win.height = s.w * (nt.height / nt.width);

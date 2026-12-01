@@ -17,6 +17,7 @@
 | Tutorial | `src/ts/tutorial.ts` | Langkah legacy disalin eksak |
 | Logo | `src/app/brand.ts` (salinan `assets/raw/patch_v02/branding/logo_mark.svg`) | |
 | Aset sprite | `assets/sprites/*.png` → atlas via `tools/build_atlas.py` (`npm run build:vite`) | Aset baru dicatat di `docs/ASSET-MANIFEST.md`; jangan klaim upscale sebagai HD baru |
+| Jendela malam, bianglala berputar, hiasan level | `render_sprites.py --night` (`*_malam`), `syncWheels`/`syncDecor`/`setTier` di `cityStage.ts`; level dikirim `syncMarkers` (`main.ts`) | Hiasan hanya dari level nyata; rig mengikuti sprite tiap frame, jangan jadikan anak Sprite (Pixi v8 memperingatkan) |
 | Sprite 3D (bangunan, pohon, kendaraan, orang, perahu, gunung latar) | `tools/blender/render_sprites.py` / `render_backdrop.py` → `assets/sprites3d/` (butuh `pip install bpy pillow`) | Bangunan dirender dengan bingkai tetap (jangan potong bbox); legacy tetap memakai `assets/sprites/` |
 
 ## Cara melihat hasil

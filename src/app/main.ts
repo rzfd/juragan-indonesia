@@ -1717,6 +1717,7 @@ async function main(): Promise<void> {
       markers: () => (markers ? markers.stats() : null),
       /** Hook uji game feel — statistik efek dunia (angka melayang/partikel). */
       fx: () => (fx ? fx.stats() : null),
+      stage3d: () => (stage ? stage.stats3d() : null),
       /** Hook uji — total pendapatan buku hari berjalan (Σ today.biz[id].rev). */
       revToday: () => Object.values(revOf()).reduce((a, b) => a + b, 0),
       ownedScreenH: () => scene.entities.map(e => {

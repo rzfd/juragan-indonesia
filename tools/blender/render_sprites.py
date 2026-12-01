@@ -1172,12 +1172,12 @@ def _lights(x, w, z):
     for sgn in (-1, 1):
         ball(x, sgn * w, z, 0.02, M('fff3c4', emit=2.5), sq=(0.4, 1, 0.8), sub=2)
 
-def v_angkot():
-    g = M('2fa866', rough=0.3)
+def v_angkot(col='2fa866', strip='f2b632'):
+    g = M(col, rough=0.3)
     z0, z1, w0, w1, gl = _car_body(0.52, 0.23, 0.115, 0.125, g, M('f4f1e6', rough=0.35), -0.25, 0.2, slant=0.07)
     _side_glass(-0.22, 0.12, z0, z1, w0, w1, gl, 3)
-    box(0.0, -0.117, 0.105, 0.5, 0.006, 0.022, M('f2b632'), 0.0)
-    box(0.0, 0.117, 0.105, 0.5, 0.006, 0.022, M('f2b632'), 0.0)
+    box(0.0, -0.117, 0.105, 0.5, 0.006, 0.022, M(strip), 0.0)
+    box(0.0, 0.117, 0.105, 0.5, 0.006, 0.022, M(strip), 0.0)
     box(-0.02, -0.118, 0.06, 0.1, 0.004, 0.09, M('1f7a48', rough=0.5), 0.0)      # pintu samping terbuka
     _lights(0.262, 0.08, 0.1)
     box(0.265, 0, 0.05, 0.02, 0.21, 0.03, M('3a3a3a'), 0.006)
@@ -1186,9 +1186,9 @@ def v_angkot():
     for sgn in (-1, 1):
         _wheel(0.16, sgn * 0.105); _wheel(-0.16, sgn * 0.105)
 
-def v_truck():
+def v_truck(cabc='f29b32', boxc='f7f4ec', boxc2='e2ddd0'):
     box(0.0, 0, 0.065, 0.62, 0.2, 0.03, M('3a3a3a'), 0.006)
-    cab = M('f29b32', rough=0.3)
+    cab = M(cabc, rough=0.3)
     box(0.235, 0, 0.075, 0.17, 0.23, 0.11, cab, 0.03)
     a, b, z0, z1, w0, w1 = 0.15, 0.32, 0.175, 0.29, 0.111, 0.1
     solid([(a, -w0, z0), (b, -w0, z0), (b, w0, z0), (a, w0, z0), (a, -w1, z1), (b - 0.04, -w1, z1), (b - 0.04, w1, z1), (a, w1, z1)],
@@ -1196,7 +1196,7 @@ def v_truck():
     gl = M('4a9cc8', rough=0.05)
     solid([(b + 0.003, -w0 + 0.02, z0 + 0.012), (b + 0.003, w0 - 0.02, z0 + 0.012), (b - 0.037, w1 - 0.012, z1 - 0.014), (b - 0.037, -w1 + 0.012, z1 - 0.014)], [(0, 1, 2, 3)], gl)
     solid([(a + 0.03, -w0 - 0.003, z0 + 0.014), (b - 0.03, -w0 - 0.003, z0 + 0.014), (b - 0.06, -w1 - 0.003, z1 - 0.016), (a + 0.03, -w1 - 0.003, z1 - 0.016)], [(0, 1, 2, 3)], gl)
-    box(-0.1, 0, 0.095, 0.43, 0.24, 0.26, M('f7f4ec', kind='bandsx', hx2='e2ddd0', scale=60, rough=0.5), 0.014)
+    box(-0.1, 0, 0.095, 0.43, 0.24, 0.26, M(boxc, kind='bandsx', hx2=boxc2, scale=60, rough=0.5), 0.014)
     box(-0.1, -0.122, 0.2, 0.34, 0.004, 0.06, M('2f9d6f'), 0.0)
     box(-0.1, -0.122, 0.17, 0.34, 0.004, 0.018, M('f29b32'), 0.0)
     box(-0.1, 0.122, 0.2, 0.34, 0.004, 0.06, M('2f9d6f'), 0.0)
@@ -1230,8 +1230,8 @@ def _bike(col):
     cyl(0.1, 0, 0.165, 0.007, 0.13, M('3a3a3a'), axis='y', seg=8)
     ball(0.117, 0, 0.14, 0.018, M('fff3c4', emit=2.5), sub=2)
 
-def v_motor():
-    _bike('e5533d'); _rider('3d8bd4', 'f2b632')
+def v_motor(bike='e5533d', shirt='3d8bd4', helm='f2b632'):
+    _bike(bike); _rider(shirt, helm)
 
 def v_kurir():
     _bike('2f9d6f'); _rider('2f9d6f', '2f9d6f')
@@ -1276,6 +1276,49 @@ def c_payung(step=0):
             solid([(x, y, zt), (x + math.cos(a0) * r, y + math.sin(a0) * r, zt - 0.06), (x + math.cos(a1) * r, y + math.sin(a1) * r, zt - 0.06)],
                   [(0, 1, 2)], M('3d8bd4' if k % 2 else 'f7f4ec', rough=0.8))
     _person('45a35a', '34507a', '3a2a20', extra=umb, step=step)
+
+def _shrink(k):
+    bpy.context.view_layer.update()
+    sc = Matrix.Scale(k, 4)
+    for o in list(bpy.context.scene.collection.objects):
+        if o.type == 'MESH':
+            o.matrix_world = sc @ o.matrix_world
+
+def c_ibu(step=0):
+    """Ibu berhijab membawa tas belanja."""
+    def x():
+        ball(-0.002, 0, 0.238, 0.049, M('f3c6d6', rough=0.8), sq=(1, 1.04, 1.02), sub=3)      # hijab menutup kepala
+        ball(0.03, 0, 0.23, 0.031, M('f1c9a0', rough=0.7), sq=(0.7, 0.95, 1.0), sub=3)        # wajah
+        for sg in (-1, 1):
+            ball(0.051, sg * 0.013, 0.235, 0.005, M('2a2a2a'), sub=1)
+        box(-0.002, 0, 0.165, 0.06, 0.088, 0.045, M('f3c6d6', rough=0.8), 0.016)               # juntai hijab
+        box(0.0, 0, 0.06, 0.056, 0.082, 0.05, M('7a5a9a', rough=0.85), 0.014)                  # rok panjang
+        box(0.02, -0.058, 0.05, 0.04, 0.016, 0.05, M('45a35a'), 0.006)                         # tas belanja
+    _person('8e6bb0', '7a5a9a', 'f3c6d6', extra=x, step=step * 0.6)
+
+def c_tani(step=0):
+    """Petani bercaping memanggul cangkul."""
+    def x():
+        cyl(0, 0, 0.262, 0.075, 0.04, M('d9a441', rough=0.8), r2=0.006, seg=18)                # caping
+        o = cyl(0, 0.05, 0.2, 0.006, 0.26, M('7a5230'), seg=6)                                 # gagang cangkul
+        o.rotation_euler = (0.5, 0, 0)
+        box(0.0, 0.11, 0.3, 0.05, 0.012, 0.035, M('8b979d', metal=0.5, rough=0.4), 0.004)
+    _person('9a7a4a', '4a4a3a', '2a2a2a', skin='d9a878', extra=x, step=step)
+
+def c_anak(step=0):
+    """Anak SD berseragam putih-merah, bertopi & beransel."""
+    def x():
+        box(-0.034, 0, 0.1, 0.03, 0.06, 0.075, M('3d8bd4'), 0.012)                             # ransel
+        ball(0, 0, 0.262, 0.04, M('c8342c', rough=0.6), sq=(1, 1, 0.5), sub=3)                 # topi
+        box(0.03, 0, 0.255, 0.035, 0.05, 0.008, M('c8342c'), 0.003)
+    _person('fbf7ee', 'c8342c', '2a2a2a', extra=x, step=step)
+    _shrink(0.78)
+
+def c_batik(step=0):
+    """Pegawai berbaju batik."""
+    def x():
+        box(0, 0, 0.097, 0.052, 0.077, 0.09, M('8a4b22', kind='brick', hx2='e0b060', scale=95, rough=0.8), 0.02)
+    _person('8a4b22', '2a2f3a', '2a2a2a', extra=x, step=step)
 
 def p_payung():
     table(0, 0, z=0, s=1.9, parasol=('e5533d', 'fbf7ee'))
@@ -1421,13 +1464,19 @@ MODELS = {
     'perahu': (w_perahu, None), 'perahu2': (w_perahu2, None), 'balon': (a_balon, None), 'bebek': (a_bebek, None),
     'staf3d': (c_staf, None), 'bos3d': (c_bos, None), 'payung3d': (c_payung, None),
     # bingkai langkah (a = kaki kanan maju, b = kaki kiri maju); berdiri = tanpa akhiran
+    # variasi warga & kendaraan (dipilih game dari id aktor): _v1.._v3
+    **{f'staf3d_v{n}{sf}': ((lambda f=f, st=st: f(st)), None)
+       for n, f in ((1, c_ibu), (2, c_tani), (3, c_anak)) for sf, st in (('', 0), ('_a', 1), ('_b', -1))},
+    **{f'bos3d_v1{sf}': ((lambda st=st: c_batik(st)), None) for sf, st in (('', 0), ('_a', 1), ('_b', -1))},
+    'angkot_v1': (lambda: v_angkot('2f7fd0', 'fbf7ee'), None), 'truck_v1': (lambda: v_truck('d9483b', 'fbe9b0', 'efd893'), None),
+    'motor_v1': (lambda: v_motor('3a3f4a', 'f2c94c', 'fbf7ee'), None),
     'staf3d_a': (lambda: c_staf(1), None), 'staf3d_b': (lambda: c_staf(-1), None),
     'bos3d_a': (lambda: c_bos(1), None), 'bos3d_b': (lambda: c_bos(-1), None),
     'payung3d_a': (lambda: c_payung(1), None), 'payung3d_b': (lambda: c_payung(-1), None),
 }
 
 # tampak belakang (akhiran _n): model yang sama diputar 180 derajat, dipakai saat aktor bergerak menjauhi kamera
-for _k in ('angkot', 'truck', 'motor', 'kurir', 'staf3d', 'staf3d_a', 'staf3d_b', 'bos3d', 'bos3d_a', 'bos3d_b', 'payung3d', 'payung3d_a', 'payung3d_b'):
+for _k in [k for k in list(MODELS) if k.split('_')[0] in ('angkot', 'truck', 'motor', 'kurir', 'staf3d', 'bos3d', 'payung3d') and not k.endswith('_n')]:
     MODELS[_k + '_n'] = MODELS[_k]
 
 PAD_ASPECT = {'lampu': 2.6, 'pohon2': 1.4, 'kelapa': 1.0}

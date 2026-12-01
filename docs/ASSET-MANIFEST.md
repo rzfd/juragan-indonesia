@@ -20,6 +20,7 @@ Model 3D **prosedural buatan repo ini** (tanpa aset pihak ketiga), dirender Blen
 | Bianglala berputar | `bianglala_dasar` `bianglala_depan` (bingkai sama) · `roda` (tampak muka 262×262) · `gondola1..3` | — |
 | Hiasan level | `hias3` (umbul-umbul) `hias5` (+ bintang & balon), bingkai bangunan 122 | 366 px |
 | Langit & kolam | `balon` (174×242) · `bebek` (42×36) | — |
+| Variasi aktor (+ `_a/_b` langkah, `_n` belakang) | `staf3d_v1` (ibu berhijab) `staf3d_v2` (petani) `staf3d_v3` (anak SD) `bos3d_v1` (batik) · `angkot_v1` `truck_v1` `motor_v1` | sama dengan dasar |
 | Awan | `awan1` `awan2` `awan3` (dari `render_backdrop.py awan`) | 215–391 px |
 | Ikon PWA | `icon/warung.png` (656×542, `render_sprites.py --icon`) → `tools/build_pwa.py` | bukan atlas |
 | Latar | `backdrop/gunung.webp` (2560×547, alfa) | disalin ke publicDir, bukan atlas |

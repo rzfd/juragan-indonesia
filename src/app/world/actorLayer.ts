@@ -77,7 +77,11 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
       const seen = new Set<number>();
       for (const v of views) {
         // aktor dunia memakai model 3D bila ada (potret UI tetap ilustrasi asli)
-        const base = sheet.textures[v.key + '3d'] ? v.key + '3d' : v.key;
+        const base0 = sheet.textures[v.key + '3d'] ? v.key + '3d' : v.key;
+        // variasi warga/kendaraan dari id aktor (ibu berhijab, petani, anak sekolah, angkot biru, …) bila framenya ada
+        const vn = v.id % 4;
+        const base = vn > 0 && sheet.textures[base0 + '_v' + vn] ? base0 + '_v' + vn
+          : vn > 1 && sheet.textures[base0 + '_v1'] && v.id % 2 === 0 ? base0 + '_v1' : base0;
         let tex = sheet.textures[base];
         if (!tex) continue; // frame atlas hilang → jangan crash dunia
         // jejak gerak: jarak tempuh (bingkai langkah) + arah layar (tampak belakang saat menjauh)

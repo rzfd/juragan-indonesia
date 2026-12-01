@@ -10,6 +10,9 @@ Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di 
 - **Kembang api rekor laba**: saat tutup buku, bila laba hari itu melampaui semua hari sebelumnya di riwayat (min. 3 hari), tiga kembang api + toast "Rekor laba harian baru!".
 - **Kehidupan kecil**: balon udara melintas di langit, layang-layang di atas sawah (siang cerah saja), bebek berenang mengitari kolam.
 - Asap cerobong pabrik dipindah ke puncak cerobong model 3D.
+- **Variasi warga & kendaraan**: ibu berhijab membawa tas belanja, petani bercaping memanggul cangkul, anak SD berseragam, pegawai berbatik; angkot biru, truk merah, motor gelap — dipilih dari id aktor (tampilan saja; kelas & jumlah aktor simulasi tidak berubah).
+- **Cek otomatis baru W133a–b**: atlas memuat frame 3D/lintasan malam/tampak belakang/bagian bianglala; dunia memasang hiasan level nyata, jendela malam, dan 4 bebek (hook `__W3.stage3d()`).
+- **Perbaikan langkah tes (bukan asersi)**: tiga `page.evaluate` di W117 mengembalikan objek viewport Pixi; dengan dunia yang kini berisi lebih banyak objek, serialisasinya melewati batas kedalaman dan suite berhenti (EXC, bukan FAIL). Langkah itu kini tidak mengembalikan nilai; asersi posisi kamera W117a–c tidak diubah.
 - Screenshot kota ramai (fixture uji + 9 bangunan tambahan, hanya untuk tangkapan layar): `docs/design/qa/2026-12-02-3d/kota-ramai-*.png`.
 
 ## 2026-12-02 — Semua sprite dunia jadi model 3D (Blender)

@@ -4216,7 +4216,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     // kartu tutorial. Maka kamera DIPATKAN dulu ke (450,320) — titik
     // klik jadi deterministik (890,435): bebas rail/HUD/kartu/bar
     // bawah/kolom kanan di state mana pun.
-    await page.evaluate(() => window.__W3.viewport.animate({ time: 250, position: { x: 450, y: 320 } }));
+    await page.evaluate(() => { window.__W3.viewport.animate({ time: 250, position: { x: 450, y: 320 } }); });   // tanpa nilai balik: objek viewport Pixi terlalu dalam untuk diserialisasi
     await page.waitForTimeout(340);
     const pt53 = await page.evaluate(() => {
       const r = document.querySelector('#stage canvas').getBoundingClientRect();
@@ -4238,7 +4238,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     // (450,210) supaya titik itu terlihat (y layar 210, bebas HUD/kartu
     // tutorial), lalu klik-ganda → animate kembali ke (350,150) yang
     // di dalam clamp (y≥144, x≥256 — bukan underflow).
-    await page.evaluate(() => window.__W3.viewport.animate({ time: 250, position: { x: 450, y: 210 } }));
+    await page.evaluate(() => { window.__W3.viewport.animate({ time: 250, position: { x: 450, y: 210 } }); });   // tanpa nilai balik: objek viewport Pixi terlalu dalam untuk diserialisasi
     await page.waitForTimeout(340);
     const ptOut = await page.evaluate(() => {
       const r = document.querySelector('#stage canvas').getBoundingClientRect();
@@ -4277,7 +4277,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     // → layar (140,235) jatuh DI ATAS RAIL → ditolak filter; resto x1
     // pusat (400,325) → layar (265,298) ✓ dipilih — sama di game baru
     // maupun fixture).
-    await page.evaluate(() => window.__W3.viewport.animate({ time: 250, position: { x: 550, y: 350 } }));
+    await page.evaluate(() => { window.__W3.viewport.animate({ time: 250, position: { x: 550, y: 350 } }); });   // tanpa nilai balik: objek viewport Pixi terlalu dalam untuk diserialisasi
     await page.waitForTimeout(340);
     const ent = await page.evaluate(() => {
       const r = document.querySelector('#stage canvas').getBoundingClientRect();
@@ -5055,6 +5055,26 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
       const tip = await page.evaluate(() => { const t = document.getElementById('wtip'); return t && !t.hidden ? t.textContent : ''; });
       check('W132c tooltip bangunan saat hover: "' + tip + '"', /Lv \d+/.test(tip) && /Hari ini/.test(tip));
       await page.mouse.move(5, 300);
+    }
+
+    // W133 — SPRITE 3D (render Blender): atlas memuat frame 3D + lintasan malam,
+    // dan dunia memasang hiasan level NYATA, jendela malam, serta bebek kolam.
+    {
+      const s3 = await page.evaluate(async () => {
+        const at = await (await fetch('atlas.json')).json();
+        const lv = (window.__W3.markers() || {}).count;
+        return {
+          s3d: (at.meta.s3d || []).length,
+          night: Object.keys(at.frames).filter(k => k.endsWith('_malam')).length,
+          back: Object.keys(at.frames).filter(k => k.endsWith('_n')).length,
+          wheel: ['bianglala_dasar', 'bianglala_depan', 'roda', 'gondola1'].every(k => !!at.frames[k]),
+          st: window.__W3.stage3d(), lv,
+        };
+      });
+      check('W133a atlas v3 memuat sprite 3D: ' + s3.s3d + ' frame 3D · ' + s3.night + ' lintasan malam · ' + s3.back + ' tampak belakang · bagian bianglala berputar=' + s3.wheel,
+        s3.s3d >= 60 && s3.night >= 12 && s3.back >= 10 && s3.wheel);
+      check('W133b dunia memasang lapisan 3D: hiasan level=' + (s3.st && s3.st.decor) + ' (resto Lv≥3 nyata) · jendela malam=' + (s3.st && s3.st.nightWindows) + ' · bebek kolam=' + (s3.st && s3.st.ducks),
+        !!s3.st && s3.st.decor >= 1 && s3.st.nightWindows >= 1 && s3.st.ducks === 4);
     }
 
     // W130e — P0-4: tanpa ?debug=1 kontrol paritas/kamera dev & fps TIDAK terlihat pemain.
