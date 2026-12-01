@@ -18,7 +18,7 @@
  *   bercabang per versi supaya aset basi tak pernah tercampur.
  */
 const CACHE = 'ji-v3-shell-1';
-const PRECACHE = ['./', './index.html', './atlas.json', './atlas.png', './manifest.webmanifest'];
+const PRECACHE = ['./', './index.html', './atlas.json', './atlas.png', './gunung.webp', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

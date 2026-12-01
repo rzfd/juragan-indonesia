@@ -6,7 +6,7 @@
 // (src/app/world/actorLayer.ts, ambience.ts) yang berbagi depth-sort yang
 // sama; tint bisa digambar ulang saat jam berubah (fajar→malam gradual).
 // Jalur legacy dist/index.html TIDAK disentuh.
-import { Container, FillGradient, Graphics, Sprite, Texture, TilingSprite, type Spritesheet } from 'pixi.js';
+import { Assets, Container, FillGradient, Graphics, Sprite, Texture, TilingSprite, type Spritesheet } from 'pixi.js';
 import { GRID, TH, TW, hsh, tpos, type CitySceneModel, type SceneSprite } from '../../ts/world';
 
 /** Bidang dunia — sama dengan viewBox SVG legacy (900×640). */
@@ -151,7 +151,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   const overlay = new Container();
   overlay.zIndex = 10;
   overlay.eventMode = 'none';
-  const water = createWaterLife();
+  const water = createWaterLife(sheet);
   let selT = 0;
   const backdrop = createBackdrop();
   const nightSky = backdrop.stars;
@@ -411,8 +411,23 @@ function createBackdrop(): { root: Container; stars: Graphics } {
   // matahari lembut di langit kiri
   g.circle(-120, -190, 46).fill({ color: '#fff6cf', alpha: 0.35 });
   g.circle(-120, -190, 28).fill({ color: '#fff3b8', alpha: 0.9 });
-  g = new Graphics();                    // gunung & daratan: lapisan di depan bintang
-  root.addChild(skyG, stars, g);
+  g = new Graphics();                    // gunung vektor (cadangan bila render 3D gagal dimuat)
+  const mtG = g;
+  const land = new Graphics();           // bukit dekat, skyline & tanah dasar: di depan gunung
+  // pegunungan hasil render 3D (tools/blender/render_backdrop.py) menggantikan gunung vektor
+  const mt3d = new Sprite(Texture.EMPTY);
+  mt3d.visible = false;
+  root.addChild(skyG, stars, mtG, mt3d, land);
+  Assets.load('gunung.webp').then((tex: Texture) => {
+    if (!tex || !tex.width) return;
+    mt3d.texture = tex;
+    mt3d.anchor.set(0, 1);
+    mt3d.width = B.w;
+    mt3d.height = B.w * (tex.height / tex.width);
+    mt3d.position.set(B.x, HORIZON_Y + 40);
+    mt3d.visible = true;
+    mtG.visible = false;
+  }).catch(() => { /* tanpa berkas: gunung vektor tetap dipakai */ });
 
   // ---------- pegunungan berlapis (permintaan pemilik: gunung lebih megah) ----------
   // Punggung bergerigi deterministik: setiap lapis = deret puncak [x, tinggi]
@@ -476,6 +491,7 @@ function createBackdrop(): { root: Container; stars: Graphics } {
     g.poly([x - 22, HORIZON_Y - h + 26, x, HORIZON_Y - h, x + 24, HORIZON_Y - h + 30, x + 8, HORIZON_Y - h + 20, x - 4, HORIZON_Y - h + 32]).fill('#f1f6f8');
   // kabut tipis di kaki pegunungan
   g.rect(B.x, HORIZON_Y - 34, B.w, 34).fill({ color: '#eaf3f6', alpha: 0.42 });
+  g = land;
   // lapis 4 — bukit hijau bergelombang berhutan (dekat)
   const hillPts: number[] = [B.x, base];
   for (let x = B.x; x <= B.x + B.w; x += 20)
@@ -515,7 +531,7 @@ function createBackdrop(): { root: Container; stars: Graphics } {
 
 /* ---------- air yang hidup: kilau bergerak + perahu di sungai & danau ---------- */
 interface WaterLife { layer: Container; step(dt: number): void; setShine(on: boolean): void }
-function createWaterLife(): WaterLife {
+function createWaterLife(sheet?: Spritesheet): WaterLife {
   const layer = new Container();
   layer.zIndex = -24;                    // di atas petak air, di bawah jembatan? (jembatan digambar di lapisan tanah -25; perahu dibatasi agar tak melintasinya)
   layer.eventMode = 'none';
@@ -535,6 +551,18 @@ function createWaterLife(): WaterLife {
   const boat = (sail: boolean, hull: number): Container => {
     const c = new Container();
     const g = new Graphics();
+    // model 3D (render Blender) bila ada di atlas; kalau tidak, perahu vektor lama
+    const tex = sheet?.textures[sail ? 'perahu' : 'perahu2'];
+    if (tex) {
+      g.ellipse(0, 2, 17, 5).fill({ color: 0x1f4f6b, alpha: 0.28 });
+      c.addChild(g);
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, sail ? 0.86 : 0.8);
+      sp.width = sail ? 40 : 34;
+      sp.height = sp.width * (tex.height / tex.width);
+      c.addChild(sp);
+      return c;
+    }
     g.ellipse(0, 3, 15, 4).fill({ color: 0x1f4f6b, alpha: 0.25 });
     g.poly([-15, -3, 15, -3, 10, 4, -10, 4]).fill(hull).stroke({ width: 1, color: 0x6b4a2a });
     if (sail) { g.rect(-0.8, -24, 1.6, 21).fill(0x7a5a3a); g.poly([1, -23, 13, -6, 1, -6]).fill(0xfff7e6).stroke({ width: 0.8, color: 0xd9c9a8 }); }
@@ -844,6 +872,8 @@ const TREE_KEYS = new Set(['pohon1', 'pohon2', 'pohon3', 'kelapa']);
 const cleanedTrees = new Map<string, Texture>();
 function treeTexture(sheet: Spritesheet, key: string): Texture | null {
   if (!TREE_KEYS.has(key)) return null;
+  // pohon hasil render 3D (meta.s3d) tidak punya ubin krem — pakai apa adanya
+  if (((sheet.data.meta as unknown as { s3d?: string[] }).s3d ?? []).includes(key)) return null;
   const hit = cleanedTrees.get(key);
   if (hit) return hit;
   try {

@@ -2,6 +2,20 @@
 
 Audit fase 0; diperbarui fase 2 (atlas Pixi). Inventaris aset nyata di repo + cara pemakaiannya. Tidak ada klaim "HD baru" untuk upscale; semua dimensi adalah aslinya.
 
+## Sprite 3D v3 (2026-12-02, `assets/sprites3d/`)
+
+Model 3D **prosedural buatan repo ini** (tanpa aset pihak ketiga), dirender Blender 5.3 (`bpy`, Cycles CPU, 96 sampel + denoise) oleh `tools/blender/render_sprites.py` dan `tools/blender/render_backdrop.py`. Ini render asli pada resolusi tersebut, bukan upscale.
+
+| Kelompok | Kunci | Ukuran render |
+|---|---|---|
+| Bangunan (bingkai tetap, 3× lebar tampil) | `gerobak` `kios` `warung` `kopi` `resto` `mini` `karaoke` `kos` `gudang` `pabrik` `lahan` `ternak` `sapi` `bianglala` | 366–450 px lebar |
+| Alam & properti (potong bbox) | `pohon1` `pohon2` `pohon3` `kelapa` `lampu` `payung` | 42–156 px |
+| Kendaraan & perahu | `angkot` `truck` `motor` `kurir` `perahu` `perahu2` | 53–134 px |
+| Pejalan dunia | `staf3d` `bos3d` `payung3d` (potret UI `staf`/`bos`/… tetap ilustrasi `assets/sprites/`) | 24–66 px |
+| Latar | `backdrop/gunung.webp` (2560×547, alfa) | disalin ke publicDir, bukan atlas |
+
+`tools/build_atlas.py` menimpa frame berkunci sama di atlas **v3 saja** dan menambah kunci baru; `meta.s3d` mendaftar kunci 3D. Legacy tetap memakai `assets/sprites/`. Render ulang: `pip install bpy pillow` lalu `python tools/blender/render_sprites.py [kunci…]` (±1 menit semua) dan `python tools/blender/render_backdrop.py` (±2 menit).
+
 ## Atlas tekstur PixiJS (fase 2, `tools/build_atlas.py`)
 
 30 frame dari sprite/render yang SAMA dengan tabel di atas (peta `spr` + `ternak`/`kopi`/`warung` HD): crop bbox + lebar maks identik dengan `tools/build_assets.py` (300/140/420 px — tanpa upscale), dipack shelf-packing (padding 2 px) ke `build/atlas-v3/atlas.png` (1024×1174, RGBA) + `atlas.json` format spritesheet Pixi v8. Di-build ulang tiap `npm run dev`/`build:vite`, disalin `publicDir` Vite ke `dist-v3/`. Kunci frame = kunci PACK (resto, kopi, warung, mini, karaoke, ternak, sapi, pabrik, gudang, kos, lahan, gerobak, bianglala, kios, truck, angkot, motor, koki, bos, staf, opbiru, ophijau, petani, kurir, pohon1-3, kelapa, lampu, payung). Avatar dan SVG patch v0.2 belum masuk atlas (dipakai UI, fase 4+).

@@ -37,6 +37,7 @@ assets/
   raw/pack/          asset pack asli (master_visual_02, render warung HD)
   raw/patch_v02/     patch v0.2 (peternakan ayam HD, SVG peta/ikon/banner, avatar)
   sprites/           sprite hasil potong dari master_visual_02 (RGBA)
+  sprites3d/         sprite 3D v3 hasil render Blender (tools/blender/), dipakai atlas v3
 tools/
   cut_sprites.py     potong sprite + hapus latar krem dari master_visual_02
   build_assets.py    gabung sprite, render HD dan SVG jadi build/pack.js

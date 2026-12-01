@@ -67,7 +67,8 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
     sync(views, dt = 0, night = 0) {
       const seen = new Set<number>();
       for (const v of views) {
-        const tex = sheet.textures[v.key];
+        // aktor dunia memakai model 3D bila ada (potret UI tetap ilustrasi asli)
+        const tex = sheet.textures[v.key + '3d'] ?? sheet.textures[v.key];
         if (!tex) continue; // frame atlas hilang → jangan crash dunia
         seen.add(v.id);
         let sp = active.get(v.id);

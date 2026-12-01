@@ -36,9 +36,24 @@ imgs['ternak'] = fit(L(PX + 'buildings/peternakan_ayam_hd.png'), 420)
 imgs['kopi'] = fit(L(PK + 'individual_hd/warung_varian_01_original.png'), 420)
 imgs['warung'] = fit(L(PK + 'individual_hd/warung_varian_02_original.png'), 420)
 
+# Sprite 3D (render Blender, tools/blender/render_sprites.py) menggantikan frame
+# berkunci sama di atlas v3 SAJA; jalur legacy tetap memakai assets/sprites/.
+# Bangunan dirender dengan bingkai tetap (jangkar bawah-tengah = sudut depan
+# petak), jadi TIDAK dipotong bbox; hanya dikecilkan bila melebihi batas.
+S3 = os.path.join(ROOT, 'assets/sprites3d/')
+s3d = []
+if os.path.isdir(S3):
+    for f in sorted(os.listdir(S3)):
+        k = f[:-4]
+        if f.endswith('.png'):
+            im = L(S3 + f)
+            cap = 450
+            imgs[k] = im.resize((cap, round(im.height * cap / im.width)), Image.LANCZOS) if im.width > cap else im
+            s3d.append(k)
+
 # Shelf packing: urut tinggi desc, baris setinggi sprite tertinggi + padding.
 PAD = 2
-TARGET_W = 1024
+TARGET_W = 2048
 order = sorted(imgs.items(), key=lambda kv: -kv[1].height)
 x = y = row_h = 0
 frames = {}
@@ -59,8 +74,13 @@ data = {'frames': {k: {'frame': {'x': f[0], 'y': f[1], 'w': f[2], 'h': f[3]},
                        'spriteSourceSize': {'x': 0, 'y': 0, 'w': f[2], 'h': f[3]},
                        'sourceSize': {'w': f[2], 'h': f[3]}} for k, f in frames.items()},
         'meta': {'app': 'juragan tools/build_atlas.py', 'image': 'atlas.png',
-                 'format': 'RGBA8888', 'size': {'w': W, 'h': H}, 'scale': '1'}}
+                 'format': 'RGBA8888', 'size': {'w': W, 'h': H}, 'scale': '1', 's3d': s3d}}
 os.makedirs(OUT, exist_ok=True)
 atlas.save(OUT + 'atlas.png')
 open(OUT + 'atlas.json', 'w').write(json.dumps(data, separators=(',', ':')))
+# latar pegunungan 3D (berkas terpisah, dimuat createBackdrop; tanpa berkas = gunung vektor)
+import shutil
+for extra in ('backdrop/gunung.webp',):
+    if os.path.exists(S3 + extra):
+        shutil.copy(S3 + extra, OUT + os.path.basename(extra))
 print(f'atlas {W}x{H} · {len(frames)} frame · {os.path.getsize(OUT + "atlas.png") // 1024} KB')

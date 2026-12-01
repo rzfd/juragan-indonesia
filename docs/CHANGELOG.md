@@ -2,6 +2,18 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-02 — Semua sprite dunia jadi model 3D (Blender)
+
+Permintaan pemilik: "buat jadi 3D desainnya semua". Plugin `blender-skills` tidak bisa dipasang lewat `/plugin` di lingkungan ini, jadi repo skill-nya dibaca langsung dan Blender dipakai sebagai modul Python (`bpy` 5.3, Cycles CPU).
+
+- **14 bangunan dimodelkan 3D secara prosedural** (`tools/blender/render_sprites.py`): gerobak tahu, kios, warung nasi, warung kopi, restoran, minimarket, game center, hotel, gudang, pabrik, lahan kebun, peternakan ayam, peternakan sapi, bianglala — lengkap dengan pintu, jendela, tenda bergaris, papan nama, meja-kursi, tanaman, peti, ternak. Dirender kamera ortografik 2:1 yang sama dengan proyeksi petak game, bingkai tetap sehingga sudut depan petak selalu di titik jangkar sprite.
+- **Pohon (4 jenis), lampu jalan, payung meja, angkot, truk, motor, kurir, 2 perahu** juga model 3D; **pejalan kaki** di dunia memakai figur 3D (`staf3d`/`bos3d`/`payung3d`), sedangkan potret karyawan di panel tetap ilustrasi asli.
+- **Pegunungan latar = render 3D** (`tools/blender/render_backdrop.py`): medan ber-noise ter-seed dengan gunung api berkawah + asap, punggungan berhutan, puncak bersalju berkabut; dimuat sebagai `gunung.webp` (gunung vektor lama jadi cadangan bila berkas gagal dimuat).
+- Atlas v3 (`tools/build_atlas.py`) memakai `assets/sprites3d/` bila ada; **jalur legacy tidak disentuh** (`assets/sprites/` utuh, `dist/index.html` tetap byte-identik).
+- Papan nama memakai nama jenis usaha generik dari katalog (WARUNG, KOPI, RESTO, MINI MARKET, GAME CENTER, HOTEL, GUDANG, PABRIK) — tidak ada merek nyata.
+- Juga: kilas berita game, kunang-kunang malam di sekitar air/sawah, mode foto (tombol **H**).
+- Screenshot: `docs/design/qa/2026-12-02-3d/`.
+
 ## 2026-12-02 — Putaran poles ketiga: aktor menapak tanah, malam hidup, umpan balik sentuhan
 
 - Kendaraan & pejalan kaki punya **bayangan kaki** lembut; kendaraan menyalakan **lampu depan** saat malam (mengikuti arah hadap).
