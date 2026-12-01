@@ -580,57 +580,76 @@ def b_karaoke():
         ball(0.3 + k * 0.08, -0.36, 0.2, 0.025, M(c, emit=2), sub=2)
     planter(-0.36, -0.37, w=0.14, c='ff5fa2'); bush(0.4, 0.4); bush(-0.42, 0.4, r=0.05)
 
-def b_bianglala():
-    yard(M('e8dcc0', kind='brick', hx2='d6c8a8', scale=26, rough=0.9))
-    hub = (0.0, 0.08, 0.86)
+def _rod(p, q, r, m):
+    v = q - p
+    o = cyl(0, 0, 0, r, v.length, m, seg=8)
+    o.location = (p + q) / 2
+    o.rotation_euler = v.to_track_quat('Z', 'Y').to_euler()
+
+def _gondola(p, col, up=Vector((0, 0, 1))):
+    """Gondola menggantung dari titik p (titik gantung = puncak batang)."""
+    g = p - up * 0.085
+    box(g.x, g.y, g.z - 0.045, 0.1, 0.085, 0.07, M(col, rough=0.5), 0.012, rz=math.pi / 4)
+    box(g.x, g.y, g.z + 0.04, 0.115, 0.1, 0.022, M('fbf7ee'), 0.01, rz=math.pi / 4)
+    _rod(p, g + up * 0.06, 0.005, M('fbf7ee', rough=0.5))
+    box(g.x, g.y, g.z + 0.0, 0.092, 0.078, 0.028, M('bfe6f5', rough=0.1), 0.0, rz=math.pi / 4)
+
+BG_COLS = ('e5533d', 'f2b632', '3d8bd4', '45a35a', 'e8833a', '9b5bd0')
+
+def b_bianglala(part=0):
+    """part 0 = utuh (ikon/katalog) · 1 = dasar tanpa roda & kaki depan · 2 = kaki depan + poros
+    · 3 = roda saja, dibangun TEGAK LURUS arah pandang kamera (lingkaran sejati; game
+    memutarnya lalu memipihkannya 0,866 seperti proyeksi roda tegak)."""
+    hub = Vector((0.0, 0.08, 0.86)) if part != 3 else Vector((0, 0, 0))
     R = 0.6
-    d = 1 / math.sqrt(2)                      # roda menghadap kamera (bidang sejajar layar)
-    ax = Vector((d, -d, 0)); rt = Vector((d, d, 0)); up = Vector((0, 0, 1))
+    d = 1 / math.sqrt(2)
+    ax = Vector((d, -d, 0)); rt = Vector((d, d, 0)); up = Vector((0, 0, 1)) if part != 3 else UPV
     red, white = M('e5533d', rough=0.5), M('fbf7ee', rough=0.5)
     def P(a, r, off=0.0):
-        return Vector(hub) + rt * (math.cos(a) * r) + up * (math.sin(a) * r) + ax * off
-    def rod(p, q, r, m):
-        v = q - p
-        L = v.length
-        o = cyl(0, 0, 0, r, L, m, seg=8)
-        o.location = (p + q) / 2
-        o.rotation_euler = v.to_track_quat('Z', 'Y').to_euler()
+        return hub + rt * (math.cos(a) * r) + up * (math.sin(a) * r) + ax * off
     n = 12
-    for off in (-0.045, 0.045):
-        for k in range(48):                   # pelek
-            a0, a1 = k * math.tau / 48, (k + 1) * math.tau / 48
-            rod(P(a0, R, off), P(a1, R, off), 0.013, red)
-            rod(P(a0, R * 0.62, off), P(a1, R * 0.62, off), 0.007, white)
+    if part in (0, 3):
+        offs = (-0.045, 0.045) if part == 0 else (0.0,)
+        for off in offs:
+            for k in range(48):
+                a0, a1 = k * math.tau / 48, (k + 1) * math.tau / 48
+                _rod(P(a0, R, off), P(a1, R, off), 0.013, red)
+                _rod(P(a0, R * 0.62, off), P(a1, R * 0.62, off), 0.007, white)
+            for k in range(n):
+                _rod(P(k * math.tau / n, 0.03, off), P(k * math.tau / n, R, off), 0.007, white)
+        if part == 3:
+            for k in range(n):                                                  # lampu pelek (menyala malam)
+                q = P(k * math.tau / n + math.tau / 24, R)
+                ball(q.x, q.y, q.z, 0.02, M('fff0b0', emit=2.0), sub=2)
+            return
+    if part == 0:
         for k in range(n):
-            rod(P(k * math.tau / n, 0.03, off), P(k * math.tau / n, R, off), 0.007, white)
-    cols = ('e5533d', 'f2b632', '3d8bd4', '45a35a', 'e8833a', '9b5bd0')
-    for k in range(n):                        # gondola
-        a = k * math.tau / n + 0.26
-        p = P(a, R)
-        rod(P(a, R, -0.045), P(a, R, 0.045), 0.008, white)
-        g = p - up * 0.085
-        o = box(g.x, g.y, g.z - 0.045, 0.1, 0.085, 0.07, M(cols[k % 6], rough=0.5), 0.012, rz=math.pi / 4)
-        o2 = box(g.x, g.y, g.z + 0.04, 0.115, 0.1, 0.022, M('fbf7ee'), 0.01, rz=math.pi / 4)
-        rod(p, g + up * 0.06, 0.005, white)
-        box(g.x, g.y, g.z + 0.0, 0.092, 0.078, 0.028, M('bfe6f5', rough=0.1), 0.0, rz=math.pi / 4)
-    cyl(hub[0], hub[1], hub[2], 0.06, 0.16, M('f2b632', rough=0.4), axis='y', seg=20).rotation_euler = (math.pi / 2, 0, math.pi / 4)
-    for off in (-0.1, 0.1):                   # penyangga A
-        top = Vector(hub) + ax * off
-        for s in (-1, 1):
-            foot = Vector((hub[0], hub[1], 0.03)) + rt * (s * 0.3) + ax * off * 1.6
-            rod(foot, top, 0.022, M('3d8bd4', rough=0.5))
-    for s in (-1, 1):
-        f = Vector((hub[0], hub[1], 0.03)) + rt * (s * 0.3)
+            a = k * math.tau / n + 0.26
+            _rod(P(a, R, -0.045), P(a, R, 0.045), 0.008, white)
+            _gondola(P(a, R), BG_COLS[k % 6])
+    if part in (0, 2):
+        cyl(hub.x, hub.y, hub.z, 0.06, 0.16, M('f2b632', rough=0.4), axis='y', seg=20).rotation_euler = (math.pi / 2, 0, math.pi / 4)
+    for off in (-0.1, 0.1):                   # penyangga A: belakang (dasar) & depan (lapisan atas roda)
+        if (off < 0 and part not in (0, 1)) or (off > 0 and part not in (0, 2)):
+            continue
+        top = hub + ax * off
+        for s_ in (-1, 1):
+            foot = Vector((hub.x, hub.y, 0.03)) + rt * (s_ * 0.3) + ax * off * 1.6
+            _rod(foot, top, 0.022, M('3d8bd4', rough=0.5))
+    if part == 2:
+        return
+    yard(M('e8dcc0', kind='brick', hx2='d6c8a8', scale=26, rough=0.9))
+    for s_ in (-1, 1):
+        f = Vector((hub.x, hub.y, 0.03)) + rt * (s_ * 0.3)
         box(f.x, f.y, 0.03, 0.14, 0.3, 0.03, M('8b979d'), 0.006, rz=math.pi / 4)
-    # loket tiket
-    bx, by = 0.3, -0.3
+    bx, by = 0.3, -0.3                        # loket tiket
     box(bx, by, 0.03, 0.17, 0.17, 0.2, M('fbf7ee'), 0.01)
     on('-y', by - 0.085, bx, 0.12, 0.11, 0.07, M('4a3a2e'), d=0.016)
     for k in range(4):
         box(bx - 0.075 + k * 0.05, by, 0.23, 0.05, 0.21, 0.02, M('e5533d' if k % 2 == 0 else 'fbf7ee'), 0.0)
     text('TIKET', '-y', by - 0.085, bx, 0.07, 0.035, M('d94a3c'), out=0.012)
     fence(-0.42, -0.42, 0.12, -0.42); fence(-0.42, -0.42, -0.42, 0.1)
-    for k, c in enumerate(('e5533d', 'f2b632', '3d8bd4')):                  # balon
+    for k, c in enumerate(('e5533d', 'f2b632', '3d8bd4')):
         cyl(-0.3 + k * 0.035, -0.3, 0.03, 0.003, 0.2 + k * 0.03, M('ffffff'), seg=6)
         ball(-0.3 + k * 0.035, -0.3, 0.26 + k * 0.03, 0.035, M(c, rough=0.3), sq=(1, 1, 1.2), sub=2)
     bush(0.42, 0.4); bush(-0.42, 0.42, r=0.05)
@@ -1340,6 +1359,46 @@ def a_bebek():
     for sg in (-1, 1):
         ball(0.09, sg * 0.022, 0.135, 0.006, M('2a2a2a'), sub=1)
 
+def d_hias(tier=3):
+    """Hiasan level (data nyata): tier 3 = umbul-umbul merah-putih di dua sisi depan kavling;
+    tier 5 = tambah bintang emas di sudut depan + balon di kedua ujung."""
+    c = 0.47
+    poles = [Vector((-c, -c, 0.03)), Vector((c, -c, 0.03)), Vector((c, c, 0.03))]
+    H = 0.36
+    for p in poles:
+        cyl(p.x, p.y, p.z, 0.009, H, M('fbf7ee', rough=0.5), seg=8)
+        ball(p.x, p.y, p.z + H + 0.012, 0.016, M('f2c94c', rough=0.3, metal=0.6), sub=2)
+    n = 11
+    for a, b in ((poles[0], poles[1]), (poles[1], poles[2])):
+        prev = None
+        for k in range(n + 1):
+            t = k / n
+            q = a + (b - a) * t + Vector((0, 0, H - 0.07 * math.sin(math.pi * t)))
+            if prev is not None:
+                _rod(prev, q, 0.003, M('fbf7ee'))
+                m = (prev + q) / 2
+                dv = (q - prev)
+                col = M('e5533d' if k % 2 else 'fbf7ee', rough=0.8)
+                solid([tuple(prev), tuple(q), (m.x, m.y, m.z - 0.07)], [(0, 1, 2)], col)
+            prev = q
+    if tier >= 5:
+        f = poles[1]
+        cyl(f.x, f.y, f.z + H, 0.007, 0.12, M('fbf7ee'), seg=8)
+        pts = []
+        for k in range(10):
+            r = 0.075 if k % 2 == 0 else 0.032
+            a = math.pi / 2 + k * math.pi / 5
+            pts.append((math.cos(a) * r, math.sin(a) * r))
+        d = 1 / math.sqrt(2)
+        zc = f.z + H + 0.17
+        vs = [(f.x + px * d - 0.01, f.y + px * d + 0.01, zc + pz) for px, pz in pts] + [(f.x + px * d + 0.01, f.y + px * d - 0.01, zc + pz) for px, pz in pts]
+        solid(vs, [tuple(range(10)), tuple(range(19, 9, -1))] + [(k, (k + 1) % 10, 10 + (k + 1) % 10, 10 + k) for k in range(10)], M('ffd23f', rough=0.3, metal=0.4, emit=0.6))
+        for p, cols, sg in ((poles[0], ('e5533d', 'f2b632', '3d8bd4'), 1), (poles[2], ('45a35a', 'e5533d', 'f2b632'), -1)):
+            for k0, cc in enumerate(cols):
+                k = 1 + sg * (k0 + 0.6)          # condong ke dalam kavling supaya tidak terpotong bingkai
+                ball(p.x + (k - 1) * 0.035, p.y, p.z + H + 0.09 + (k0 % 2) * 0.04, 0.032, M(cc, rough=0.25), sq=(1, 1, 1.2), sub=2)
+                _rod(Vector((p.x, p.y, p.z + H)), Vector((p.x + (k - 1) * 0.035, p.y, p.z + H + 0.06 + (k0 % 2) * 0.04)), 0.002, M('ffffff'))
+
 MODELS = {
     # kunci atlas: (fungsi, lebar tampil di game [px dunia] atau None = potong bbox)
     'gerobak': (b_gerobak, 122), 'kios': (b_kios, 122), 'warung': (b_warung, 122), 'kopi': (b_kopi, 122),
@@ -1349,6 +1408,12 @@ MODELS = {
     'rumah1': (h_rumah1, 122), 'rumah2': (h_rumah2, 122), 'rumah3': (h_rumah3, 122), 'ruko': (h_ruko, 122), 'taman': (h_taman, 122),
     # jembatan: (fungsi, lebar tampil, skala model, px dunia di bawah titik asal yang ikut dibingkai)
     'jembatan': (lambda: b_jembatan(0), 260, 1.0, 82), 'jembatan_depan': (lambda: b_jembatan(1), 260, 1.0, 82),
+    # bianglala berputar: dasar & kaki depan (bingkai sama dengan 'bianglala'), roda tampak muka, gondola lepas
+    'bianglala_dasar': (lambda: b_bianglala(1), 130), 'bianglala_depan': (lambda: b_bianglala(2), 130),
+    'roda': (lambda: b_bianglala(3), None),
+    'gondola1': (lambda: _gondola(Vector((0, 0, 0)), 'e5533d'), None), 'gondola2': (lambda: _gondola(Vector((0, 0, 0)), 'f2b632'), None),
+    'gondola3': (lambda: _gondola(Vector((0, 0, 0)), '3d8bd4'), None),
+    'hias3': (lambda: d_hias(3), 122), 'hias5': (lambda: d_hias(5), 122),
     'pohon1': (p_pohon1, None), 'pohon2': (p_pohon2, None), 'pohon3': (p_pohon3, None), 'kelapa': (p_kelapa, None),
     'lampu': (p_lampu, None), 'payung': (p_payung, None),
     'angkot': (v_angkot, None), 'truck': (v_truck, None), 'motor': (v_motor, None), 'kurir': (v_kurir, None),
@@ -1444,11 +1509,13 @@ def render(key, icon=False, night=False):
             if o.type in ('MESH', 'FONT'):
                 o.matrix_world = sc @ o.matrix_world
     if disp:                       # bangunan: bingkai tetap = lebar tampil, sudut depan petak 6 px di atas tepi bawah
-        W, H = disp * 3, 840 if key == 'bianglala' else 600
+        W, H = disp * 3, 840 if key.startswith('bianglala') else 600
         up_px = H / 2 - below * 3
     else:                          # properti: bingkai longgar, dipotong bbox setelah render
         W, H = 420, 520
         up_px = H / 2 - 150
+        if key == 'roda':
+            W, H, up_px = 320, 320, 0
     s.render.resolution_x, s.render.resolution_y = W, H
     if icon:
         s.render.resolution_percentage = 200

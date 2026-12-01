@@ -133,6 +133,8 @@ export interface CityStage {
   setQuality(level: number): void;
   /** Seberapa gelap malam saat ini (0 siang … 1 malam) — untuk lampu kendaraan. */
   night(): number;
+  /** Hiasan level bangunan milik pemain (0 = tanpa, 3 = umbul-umbul, 5 = + bintang & balon). */
+  setTier(id: string, tier: number): void;
   /** Game feel — bangunan "memantul" sesaat (upgrade/aksi sukses). */
   pulse(id: string): void;
   /** Game feel — sorot petak bangunan di bawah pointer (null = hilang). */
@@ -147,6 +149,100 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   root.sortableChildren = true;
   const selection = createSelectionLayer();
   const sprites = createSpriteLayer(scene, sheet);
+  // ---- bianglala berputar: roda (render tampak muka, dipipihkan 0,866 = proyeksi roda tegak),
+  // 12 gondola yang tetap menggantung tegak, dan kaki depan dilapis di atas roda. Sprite
+  // entitas ditukar ke frame 'bianglala_dasar'; rig mengikuti posisi/skala/cermin sprite tiap frame.
+  interface WheelRig { rig: Container; wheel: Sprite; gond: Sprite[] }
+  const wheels = new Map<Sprite, WheelRig>();
+  const wFull = sheet.textures['bianglala'], wBase = sheet.textures['bianglala_dasar'];
+  const wFront = sheet.textures['bianglala_depan'], wRoda = sheet.textures['roda'];
+  const wGond = [sheet.textures['gondola1'], sheet.textures['gondola2'], sheet.textures['gondola3']];
+  const canSpin = !!(wFull && wBase && wFront && wRoda && wGond.every(Boolean));
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const HUBX = 4.8, HUBY = -99.3, RW = 50.9;       // poros & jari-jari roda (px dunia, bingkai lebar 130)
+  let wheelA = 0.26;
+  // ---- hiasan level (data nyata dari main.ts): sprite tumpang 'hias3'/'hias5' berbingkai sama
+  // dengan bangunan (jangkar bawah-tengah = sudut depan kavling), mengikuti sprite tiap frame.
+  const tierById = new Map<string, number>();
+  const decor = new Map<Sprite, { sp: Sprite; tier: number }>();
+  function syncDecor(): void {
+    for (const [id, sp] of sprites.entityById) {
+      const tier = tierById.get(id) ?? 0;
+      const tex = tier >= 5 ? sheet.textures['hias5'] : tier >= 3 ? sheet.textures['hias3'] : undefined;
+      let d = decor.get(sp);
+      if (!tex) { if (d) { d.sp.destroy(); decor.delete(sp); } continue; }
+      if (!d) {
+        const o = new Sprite(tex);
+        o.anchor.set(0.5, 1);
+        o.eventMode = 'none';
+        sprites.layer.addChild(o);
+        d = { sp: o, tier };
+        decor.set(sp, d);
+      } else if (d.tier !== tier) { d.sp.texture = tex; d.tier = tier; }
+      const k = Math.abs(sp.scale.y);              // semua sprite bangunan berbingkai tetap berskala sama (1/3 saat diam)
+      d.sp.scale.set(k * (sp.scale.x < 0 ? -1 : 1), k);
+      d.sp.position.set(sp.x, sp.y);
+      d.sp.zIndex = sp.zIndex + 3;
+      d.sp.visible = sp.visible;
+      d.sp.alpha = sp.alpha;
+    }
+    for (const [sp, d] of decor) {
+      if (sp.destroyed || !sp.parent) { d.sp.destroy(); decor.delete(sp); }
+    }
+  }
+  function syncWheels(dt: number): void {
+    if (!canSpin) return;
+    if (!still) wheelA += dt * 0.2;
+    for (const sp of sprites.entityById.values()) {
+      if (sp.texture !== wFull && sp.texture !== wBase) continue;
+      let w = wheels.get(sp);
+      if (!w) {
+        sp.texture = wBase;                          // skala tetap: kedua frame sama lebar
+        const rig = new Container();
+        rig.eventMode = 'none';
+        const holder = new Container();
+        holder.position.set(HUBX, HUBY);
+        holder.scale.set(1, 0.866);
+        const wheel = new Sprite(wRoda);
+        wheel.anchor.set(0.5);
+        wheel.width = wheel.height = (wRoda.width / 3) * 1.2;
+        holder.addChild(wheel);
+        rig.addChild(holder);
+        const gond: Sprite[] = [];
+        for (let k = 0; k < 12; k++) {
+          const t = wGond[k % 3];
+          const g = new Sprite(t);
+          g.anchor.set(0.5, 0);
+          g.width = (t.width / 3) * 1.2;
+          g.height = (t.height / 3) * 1.2;
+          rig.addChild(g);
+          gond.push(g);
+        }
+        const front = new Sprite(wFront);
+        front.anchor.set(0.5, 1);
+        front.width = 130;
+        front.height = 130 * (wFront.height / wFront.width);
+        rig.addChild(front);
+        sprites.layer.addChild(rig);
+        w = { rig, wheel, gond };
+        wheels.set(sp, w);
+      }
+      const k = Math.abs(sp.scale.y) / (130 / wFull.width);
+      w.rig.position.set(sp.x, sp.y);
+      w.rig.scale.set(k * (sp.scale.x < 0 ? -1 : 1), k);
+      w.rig.zIndex = sp.zIndex + 1;
+      w.rig.visible = sp.visible;
+      w.rig.alpha = sp.alpha;
+      w.wheel.rotation = -wheelA;
+      w.gond.forEach((g, n) => {
+        const a = wheelA + n * Math.PI / 6;
+        g.position.set(HUBX + Math.cos(a) * RW, HUBY - Math.sin(a) * RW * 0.866 - 1);
+      });
+    }
+    for (const [sp, w] of wheels) {
+      if (sp.destroyed || !sp.parent) { w.rig.destroy({ children: true }); wheels.delete(sp); }
+    }
+  }
   const tint = createTintLayer(scene);
   const overlay = new Container();
   overlay.zIndex = 10;
@@ -303,6 +399,8 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     spriteOf(id) { return sprites.entityById.get(id) || null; },
     stepSpawn(dt) {
       water.step(dt);                       // kilau air & perahu (ambience murni visual)
+      syncWheels(dt);                       // bianglala berputar
+      syncDecor();                          // hiasan level mengikuti bangunannya
       if (nightSky.alpha > 0.02) nightSky.alpha = sprites.glows.alpha * (0.86 + 0.14 * Math.sin(selT * 2.3));   // bintang berkelip pelan
       if (sprites.glows.visible) {
         for (const f of flies) {            // kunang-kunang melayang & berkedip
@@ -347,6 +445,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       }
     },
     night: () => sprites.glows.alpha,
+    setTier(id, tier) { tierById.set(id, tier); },
     setQuality(level) {
       cloudShade.visible = level >= 2;
       water.setShine(level >= 2);

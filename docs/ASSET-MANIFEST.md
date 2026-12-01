@@ -16,6 +16,10 @@ Model 3D **prosedural buatan repo ini** (tanpa aset pihak ketiga), dirender Blen
 | Bingkai langkah pejalan | `staf3d_a/_b` `bos3d_a/_b` `payung3d_a/_b` (kanvas tetap 40×64 / 70×84) | — |
 | Jembatan (bingkai tetap 260 px dunia, 82 px di bawah titik asal) | `jembatan` `jembatan_depan` | 780 px → 450 px di atlas |
 | Tampak belakang (model diputar 180°) | akhiran `_n`: `angkot_n` `truck_n` `motor_n` `kurir_n` `staf3d[_a/_b]_n` `bos3d[_a/_b]_n` `payung3d[_a/_b]_n` | sama dengan tampak depan |
+| Jendela malam (½ resolusi, hanya kaca/pendar) | `<bangunan>_malam` untuk 16 bangunan (`render_sprites.py --night`) | 183–225 px |
+| Bianglala berputar | `bianglala_dasar` `bianglala_depan` (bingkai sama) · `roda` (tampak muka 262×262) · `gondola1..3` | — |
+| Hiasan level | `hias3` (umbul-umbul) `hias5` (+ bintang & balon), bingkai bangunan 122 | 366 px |
+| Langit & kolam | `balon` (174×242) · `bebek` (42×36) | — |
 | Awan | `awan1` `awan2` `awan3` (dari `render_backdrop.py awan`) | 215–391 px |
 | Ikon PWA | `icon/warung.png` (656×542, `render_sprites.py --icon`) → `tools/build_pwa.py` | bukan atlas |
 | Latar | `backdrop/gunung.webp` (2560×547, alfa) | disalin ke publicDir, bukan atlas |

@@ -1210,6 +1210,14 @@ async function main(): Promise<void> {
   }
   function syncMarkers(): void {
     markers?.sync(scene.entities, markerInfo);
+    // hiasan level: bisnis milik pemain berhias sesuai level NYATA-nya (≥3 umbul-umbul, ≥5 bintang + balon)
+    if (stage) {
+      for (const e of scene.entities) {
+        if (e.kind !== 'biz' || !e.id) continue;
+        const lv = state.biz.find(x => x.id === e.id)?.lvl ?? 0;
+        stage.setTier(e.id, lv >= 5 ? 5 : lv >= 3 ? 3 : 0);
+      }
+    }
     // asap hanya dari pabrik milik yang TIDAK dijeda (keadaan nyata)
     if (fx && stage) {
       const pts: { x: number; y: number }[] = [];
@@ -1217,7 +1225,7 @@ async function main(): Promise<void> {
         if (e.type !== 'pabrik' || !e.id) continue;
         const b = state.biz.find(x => x.id === e.id);
         const top = stage.topOf(e.id);
-        if (b && !b.paused && top) pts.push({ x: top.x + e.w * 0.18, y: top.y + 8 });
+        if (b && !b.paused && top) pts.push({ x: top.x + e.w * (e.flip ? -0.06 : 0.06), y: top.y + 6 });   // puncak cerobong tinggi model 3D
       }
       fx.setSmokers(pts);
     }

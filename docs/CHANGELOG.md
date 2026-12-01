@@ -2,6 +2,16 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-02 — Putaran kreatif: malam menyala, bianglala berputar, hiasan level
+
+- **Jendela menyala saat malam**: lintasan render kedua (`render_sprites.py --night`) hanya merender kaca dan benda berpendar (sisanya holdout); sebagian jendela menyala hangat, papan neon game center dan lampion restoran berpendar. Ditumpuk di lapisan cahaya malam, memudar mengikuti gelapnya langit.
+- **Bianglala benar-benar berputar**: roda dirender tampak muka lalu dipipihkan 0,866 (proyeksi roda tegak) dan diputar; 12 gondola tetap menggantung tegak; kaki depan dilapis di atas roda. Diam bila `prefers-reduced-motion`.
+- **Hiasan level dari data nyata**: bisnis level ≥3 dipasangi umbul-umbul merah-putih; level ≥5 ditambah bintang emas dan balon. Hilang/berganti otomatis mengikuti level.
+- **Kembang api rekor laba**: saat tutup buku, bila laba hari itu melampaui semua hari sebelumnya di riwayat (min. 3 hari), tiga kembang api + toast "Rekor laba harian baru!".
+- **Kehidupan kecil**: balon udara melintas di langit, layang-layang di atas sawah (siang cerah saja), bebek berenang mengitari kolam.
+- Asap cerobong pabrik dipindah ke puncak cerobong model 3D.
+- Screenshot kota ramai (fixture uji + 9 bangunan tambahan, hanya untuk tangkapan layar): `docs/design/qa/2026-12-02-3d/kota-ramai-*.png`.
+
 ## 2026-12-02 — Semua sprite dunia jadi model 3D (Blender)
 
 Permintaan pemilik: "buat jadi 3D desainnya semua". Plugin `blender-skills` tidak bisa dipasang lewat `/plugin` di lingkungan ini, jadi repo skill-nya dibaca langsung dan Blender dipakai sebagai modul Python (`bpy` 5.3, Cycles CPU).
