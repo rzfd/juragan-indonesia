@@ -14,6 +14,7 @@ Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di 
 - **Cek otomatis baru W133a–b**: atlas memuat frame 3D/lintasan malam/tampak belakang/bagian bianglala; dunia memasang hiasan level nyata, jendela malam, dan 4 bebek (hook `__W3.stage3d()`).
 - **Perbaikan langkah tes (bukan asersi)**: tiga `page.evaluate` di W117 mengembalikan objek viewport Pixi; dengan dunia yang kini berisi lebih banyak objek, serialisasinya melewati batas kedalaman dan suite berhenti (EXC, bukan FAIL). Langkah itu kini tidak mengembalikan nilai; asersi posisi kamera W117a–c tidak diubah.
 - Screenshot kota ramai (fixture uji + 9 bangunan tambahan, hanya untuk tangkapan layar): `docs/design/qa/2026-12-02-3d/kota-ramai-*.png`.
+- Test build final: `npm test` 500/500 · suite browser **271/271** (269 lama + W133a–b) · legacy byte-identik `e91c2394…` · profil headless tanpa error konsol.
 
 ## 2026-12-02 — Semua sprite dunia jadi model 3D (Blender)
 

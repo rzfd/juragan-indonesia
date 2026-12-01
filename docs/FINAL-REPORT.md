@@ -93,7 +93,7 @@ Atas permintaan pemilik, semua bangunan (14), pohon, lampu, kendaraan, perahu, d
 
 ## 5d. Pembaruan 2026-12-02 (putaran kreatif terakhir)
 
-Jendela bangunan menyala saat malam (lintasan render kedua), bianglala berputar dengan gondola menggantung, hiasan level dari data nyata (umbul-umbul ≥ Lv 3, bintang + balon ≥ Lv 5), kembang api saat laba harian memecahkan rekor riwayat, balon udara, layang-layang di atas sawah, dan bebek di kolam. Ditambah variasi warga (ibu berhijab, petani, anak SD, pegawai batik) dan kendaraan. Cek otomatis baru W133a–b (atlas 3D + lapisan dunia). Yang baru terverifikasi lewat screenshot saja (belum ada cek otomatis): putaran roda bianglala dan kembang api (KNOWN-ISSUES #56).
+Jendela bangunan menyala saat malam (lintasan render kedua), bianglala berputar dengan gondola menggantung, hiasan level dari data nyata (umbul-umbul ≥ Lv 3, bintang + balon ≥ Lv 5), kembang api saat laba harian memecahkan rekor riwayat, balon udara, layang-layang di atas sawah, dan bebek di kolam. Ditambah variasi warga (ibu berhijab, petani, anak SD, pegawai batik) dan kendaraan. Cek otomatis baru W133a–b (atlas 3D + lapisan dunia). Hasil test build final: `npm test` 500/500, suite browser 271/271, legacy byte-identik. Yang baru terverifikasi lewat screenshot saja (belum ada cek otomatis): putaran roda bianglala dan kembang api (KNOWN-ISSUES #56).
 
 ## 6. Keterbatasan (jujur)
 
