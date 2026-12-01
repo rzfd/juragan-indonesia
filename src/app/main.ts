@@ -1162,7 +1162,7 @@ async function main(): Promise<void> {
       const top = stage.topOf(id);
       // geser kecil per bangunan (tetap dari id) supaya angka tetangga tak bertumpuk
       const off = ((id.charCodeAt(id.length - 1) * 37) % 5 - 2) * 9;
-      if (top) fx.floatText(top.x + off, top.y - 30 - Math.abs(off) * 0.8, '+' + rps(revPending[id]));
+      if (top) fx.floatText(top.x + off, top.y - 30 - Math.abs(off) * 0.8, '+' + rps(revPending[id]), undefined, id);
       revPending[id] = 0;
       revShownAt[id] = nowMs;
     }
@@ -1608,6 +1608,8 @@ async function main(): Promise<void> {
       markers: () => (markers ? markers.stats() : null),
       /** Hook uji game feel — statistik efek dunia (angka melayang/partikel). */
       fx: () => (fx ? fx.stats() : null),
+      /** Hook uji — total pendapatan buku hari berjalan (Σ today.biz[id].rev). */
+      revToday: () => Object.values(revOf()).reduce((a, b) => a + b, 0),
       ownedScreenH: () => scene.entities.map(e => {
         const sp = e.id ? stg.spriteOf(e.id) : null;
         return sp ? Math.round(sp.height * cam.viewport.scale.y) : 0;

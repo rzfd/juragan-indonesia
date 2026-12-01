@@ -83,6 +83,10 @@ Headless berdetak ±10 fps (KNOWN-ISSUES #28), jadi angka ini **baseline regresi
 
 Strategi "juragan" aktif mencapai Lv 69 dan kekayaan bersih Rp 6,57 M di hari 365; strategi pasif berhenti di Lv 15 / Rp 285 jt; ekspansi agresif nyaris kehabisan kas (kas minimum Rp 0,3 jt) di hari 90. Tidak ada formula yang diubah tanpa data.
 
+## 5b. Pembaruan 2026-12-02 (setelah laporan ini pertama ditulis)
+
+Dunia dirombak agar terasa nyata (medan bertekstur menyatu, jalan aspal, sungai/danau/kolam, jembatan, pegunungan berlapis, air hidup) dan diberi efek game feel (angka "+Rp" dari pendapatan nyata, pantulan/kilau upgrade, konfeti naik level, asap pabrik, cahaya malam). Test terbaru: `npm test` **500/500**, suite browser **266/266**, legacy tetap byte-identik. Performa headless turun (lihat `docs/PERFORMANCE-REPORT.md`, KNOWN-ISSUES terbaru); perangkat ber-GPU nyata belum diukur. Rincian: `docs/CHANGELOG.md`.
+
 ## 6. Keterbatasan (jujur)
 
 1. **Leaderboard SEMENTARA, belum anti-curang** (KNOWN-ISSUES #49): kekayaan dihitung server, tetapi dari isi save yang dikirim klien. Verifikasi sungguhan butuh ekonomi server-authoritative.

@@ -155,6 +155,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     overlay,
   );
   sprites.glows.alpha = glowAlpha(scene.tint.opacity);
+  sprites.glows.visible = sprites.glows.alpha > 0.01;   // siang: lapisan cahaya tidak digambar sama sekali
   /** Pantulan bangunan (upgrade): skala dasar disimpan, dipulihkan persis. */
   interface Pulse { sp: Sprite; bx: number; by: number; t: number }
   const pulses: Pulse[] = [];
@@ -194,6 +195,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       tint.clear();
       if (opacity > 0) tint.rect(SCENE_BOUNDS.x, SCENE_BOUNDS.y, SCENE_BOUNDS.w, SCENE_BOUNDS.h).fill({ color, alpha: opacity });
       sprites.glows.alpha = glowAlpha(opacity);   // lampu & jendela menyala saat gelap
+      sprites.glows.visible = sprites.glows.alpha > 0.01;
     },
     placeEntity(s) {
       // buang dekorasi seeded di petak itu (padanan redraw legacy:
@@ -829,8 +831,8 @@ function addGlow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
     g.addChild(glowBlob(0, -1, 86, 34, 0xffdf9a, 0.42));
   } else {
     const h = sp.height;
-    g.addChild(glowBlob(0, -h * 0.34, s.w * 0.9, h * 0.7, 0xffcf7a, 0.26));
-    g.addChild(glowBlob(6, 2, s.w * 1.05, s.w * 0.36, 0xffdc96, 0.34));
+    g.addChild(glowBlob(0, -h * 0.34, s.w * 0.9, h * 0.7, 0xffcf7a, 0.38));
+    g.addChild(glowBlob(6, 2, s.w * 1.1, s.w * 0.4, 0xffdc96, 0.5));
   }
   g.position.set(sp.x, sp.y);
   g.eventMode = 'none';

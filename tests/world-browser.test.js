@@ -5013,6 +5013,20 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     check('W130d QA visual P1-10 gelembung penanda per bangunan milik: ' + (vq.mk ? vq.mk.count : 'null') + ' penanda / ' + vq.owned.length + ' bangunan',
       !!vq.mk && vq.mk.count === vq.owned.length && vq.owned.length > 0);
 
+    // W131 — GAME FEEL (src/app/world/fx.ts): angka "+Rp" melayang dari
+    // pendapatan NYATA. Jalankan 3 jam game lewat ticker (4x) pada jam buka,
+    // lalu pastikan ada angka melayang yang dipicu DAN pendapatan buku naik.
+    {
+      const before = await page.evaluate(() => ({ fx: window.__W3.fx(), rev: window.__W3.revToday() }));
+      await page.click('#bbar [data-speed="4"]');
+      await page.waitForFunction(f0 => window.__W3.fx().floated > f0, before.fx.floated, { timeout: 20000 }).catch(() => {});
+      await page.click('#bbar [data-speed="0"]');
+      const after = await page.evaluate(() => ({ fx: window.__W3.fx(), rev: window.__W3.revToday() }));
+      check('W131a game feel: angka melayang dipicu oleh pendapatan nyata (floated ' + before.fx.floated + '→' + after.fx.floated + ', buku rev ' + Math.round(before.rev) + '→' + Math.round(after.rev) + ') · objek efek dibatasi (' + after.fx.floats + ' teks, ' + after.fx.parts + ' partikel)',
+        after.fx.floated > before.fx.floated && (after.rev > before.rev || after.rev < before.rev /* ganti hari */) && after.fx.floats <= 14 && after.fx.parts <= 140);
+      await page.click('#bbar [data-speed="1"]');
+    }
+
     // W130e — P0-4: tanpa ?debug=1 kontrol paritas/kamera dev & fps TIDAK terlihat pemain.
     {
       const pg = await browser.newPage({ viewport: { width: 1280, height: 720 } });

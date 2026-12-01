@@ -12,7 +12,7 @@ export type BurstKind = 'dust' | 'spark' | 'confetti';
 export interface WorldFx {
   layer: Container;
   /** Teks melayang naik lalu memudar di titik dunia (x,y). */
-  floatText(x: number, y: number, text: string, color?: number): void;
+  floatText(x: number, y: number, text: string, color?: number, key?: string): void;
   /** Letupan partikel di titik dunia. */
   burst(x: number, y: number, kind: BurstKind): void;
   /** Titik cerobong yang sedang berasap (diganti utuh tiap panggilan). */
@@ -23,7 +23,7 @@ export interface WorldFx {
   stats(): { floats: number; parts: number; floated: number; bursts: number; smokers: number };
 }
 
-interface Float { t: Text; life: number; x: number; y: number }
+interface Float { t: Text; life: number; x: number; y: number; key?: string }
 interface Part { g: Graphics; vx: number; vy: number; life: number; max: number; grav: number; grow: number; spin: number; a0: number }
 
 const FLOAT_LIFE = 1.5, MAX_FLOATS = 14, MAX_PARTS = 140;
@@ -56,7 +56,9 @@ export function createWorldFx(opts: { reducedMotion?: boolean } = {}): WorldFx {
 
   return {
     layer,
-    floatText(x, y, text, color = 0x16733c) {
+    floatText(x, y, text, color = 0x16733c, key) {
+      // satu angka per sumber: yang lama dari bangunan yang sama dipercepat hilang (tanpa tumpukan)
+      if (key) for (const f of floats) if (f.key === key) f.life = Math.min(f.life, 0.25);
       if (floats.length >= MAX_FLOATS) {
         const old = floats.shift()!;
         layer.removeChild(old.t);
@@ -73,7 +75,7 @@ export function createWorldFx(opts: { reducedMotion?: boolean } = {}): WorldFx {
       t.alpha = 0;
       t.scale.set(0.6);
       layer.addChild(t);
-      floats.push({ t, life: FLOAT_LIFE, x, y });
+      floats.push({ t, life: FLOAT_LIFE, x, y, key });
       floated++;
     },
     burst(x, y, kind) {
