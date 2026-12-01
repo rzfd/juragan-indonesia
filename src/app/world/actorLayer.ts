@@ -7,12 +7,17 @@
 // hujan (payung) tanpa membuang sprite.
 import { Container, Sprite, type Spritesheet } from 'pixi.js';
 import type { ActorView } from '../../ts/actors';
+import { softGlowTexture } from './cityStage';
 
 export interface ActorLayer {
   container: Container;
   /** Sinkronkan display list dengan daftar view model (dipanggil per frame).
    *  dt (detik, opsional) menggerakkan transisi arah hadap yang halus. */
-  sync(views: ActorView[], dt?: number): void;
+  sync(views: ActorView[], dt?: number, night?: number): void;
+  /** Bayangan lembut di kaki aktor (lapisan tanah) — pasang di bawah sprite kota. */
+  shadows: Container;
+  /** Lampu kendaraan saat malam (lapisan di atas tint malam). */
+  lights: Container;
   /** Jumlah sprite aktif (HUD/tes). */
   size(): number;
 }
@@ -28,6 +33,23 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
   const FLIP_RATE = 12.5;
   const pool: Sprite[] = [];
 
+  const shadows = new Container();
+  shadows.zIndex = -14;
+  shadows.eventMode = 'none';
+  const lights = new Container();
+  lights.zIndex = 6.5;
+  lights.eventMode = 'none';
+  const shadowOf = new Map<number, Sprite>(), lightOf = new Map<number, Sprite>();
+  const blobPool: Sprite[] = [];
+  const blob = (parent: Container): Sprite => {
+    const b = blobPool.pop() ?? new Sprite(softGlowTexture());
+    b.anchor.set(0.5);
+    b.blendMode = 'normal';
+    parent.addChild(b);
+    return b;
+  };
+  const VEHICLE = new Set(['motor', 'kurir', 'angkot', 'truck']);
+
   const obtain = (): Sprite => {
     const sp = pool.pop();
     if (sp) return sp;
@@ -40,7 +62,9 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
   return {
     container,
     size: () => active.size,
-    sync(views, dt = 0) {
+    shadows,
+    lights,
+    sync(views, dt = 0, night = 0) {
       const seen = new Set<number>();
       for (const v of views) {
         const tex = sheet.textures[v.key];
@@ -67,6 +91,29 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
         sp.zIndex = Math.round(v.z * 1000);
         sp.alpha = v.alpha;
         sp.visible = v.alpha > 0.01;
+        // bayangan kaki: membuat aktor "menapak" tanah
+        const veh = VEHICLE.has(v.key);
+        let sh = shadowOf.get(v.id);
+        if (!sh) { sh = blob(shadows); sh.tint = 0x16301a; shadowOf.set(v.id, sh); }
+        sh.position.set(v.x + (veh ? 3 : 1.5), v.y - (veh ? 3 : 1));
+        sh.width = v.w * (veh ? 1.25 : 1.3);
+        sh.height = v.w * (veh ? 0.42 : 0.5);
+        sh.alpha = 0.42 * v.alpha;
+        sh.visible = sp.visible;
+        // lampu depan kendaraan saat gelap (mengikuti arah hadap)
+        if (veh && night > 0.05) {
+          let lt = lightOf.get(v.id);
+          if (!lt) { lt = blob(lights); lt.tint = 0xfff0b8; lt.blendMode = 'add'; lightOf.set(v.id, lt); }
+          const dirX = Math.sign(sp.scale.x) || 1;
+          lt.position.set(v.x + dirX * v.w * 0.55, v.y - v.w * 0.12);
+          lt.width = v.w * 1.7;
+          lt.height = v.w * 0.75;
+          lt.alpha = 0.6 * night * v.alpha;
+          lt.visible = sp.visible;
+        } else {
+          const lt = lightOf.get(v.id);
+          if (lt) lt.visible = false;
+        }
       }
       for (const [id, sp] of active) {
         if (seen.has(id)) continue;
@@ -74,6 +121,10 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
         pool.push(sp);
         active.delete(id);
         facing.delete(id);
+        for (const m of [shadowOf, lightOf]) {
+          const b = m.get(id);
+          if (b) { b.parent?.removeChild(b); blobPool.push(b); m.delete(id); }
+        }
       }
     },
   };

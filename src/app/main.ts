@@ -1264,10 +1264,12 @@ async function main(): Promise<void> {
         sp.dataset.k = key;
         if (hs.length < 2) sp.innerHTML = '';
         else {
-          const lo = Math.min(...hs, 0), hi = Math.max(...hs, 1), W = 276, H = 30;
+          // skala mengikuti rentang data (naik-turun terlihat); garis nol hanya bila termasuk rentang
+          const lo = Math.min(...hs), hi = Math.max(...hs), W = 276, H = 30;
           const pts = hs.map((v, k) => `${(k / (hs.length - 1) * W).toFixed(1)},${(H - 3 - (v - lo) / (hi - lo || 1) * (H - 6)).toFixed(1)}`).join(' ');
           const zy = (H - 3 - (0 - lo) / (hi - lo || 1) * (H - 6)).toFixed(1);
-          sp.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" y1="${zy}" x2="${W}" y2="${zy}" stroke="#d6cebd" stroke-dasharray="3 3"/><polyline points="${pts}" fill="none" stroke="${hs[hs.length - 1] >= 0 ? '#45a35a' : '#d0675c'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>Laba ${hs.length} hari terakhir</small>`;
+          const zero = lo < 0 && hi > 0 ? `<line x1="0" y1="${zy}" x2="${W}" y2="${zy}" stroke="#d6cebd" stroke-dasharray="3 3"/>` : '';
+          sp.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${zero}<polyline points="${pts}" fill="none" stroke="${hs[hs.length - 1] >= 0 ? '#45a35a' : '#d0675c'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>Laba ${hs.length} hari terakhir</small>`;
         }
       }
     }
@@ -1434,6 +1436,7 @@ async function main(): Promise<void> {
     const act = createActorLayer(sheet);
     actors = act;
     stg.spriteLayer.addChild(act.container);
+    stg.root.addChild(act.shadows, act.lights);   // bayangan kaki aktor + lampu kendaraan malam
     const amb = createAmbience();
     ambience = amb;
     stg.overlay.addChild(amb.overlay);
@@ -1868,7 +1871,7 @@ async function main(): Promise<void> {
       if (!automation && qForced === null && quality.level() !== qApplied) applyQuality(quality.level());
       const simDt = clock.paused ? 0 : dt * clock.speed;
       stepActorSys(world, simDt, env);
-      act.sync(actorView(world), dt);
+      act.sync(actorView(world), dt, stg.night());
       amb.update(dt, env.rain, stg.trees);
       stg.stepSpawn(dt);
       let rainArea: { x: number; y: number; w: number; h: number } | null = null;

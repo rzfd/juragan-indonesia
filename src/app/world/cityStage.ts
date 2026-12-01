@@ -131,6 +131,8 @@ export interface CityStage {
   /** Kualitas adaptif (monitor fase 8): 2 = penuh; 1 = tanpa bayangan awan &
    *  kilau air; 0 = juga tanpa bayangan sprite. Murni visual. */
   setQuality(level: number): void;
+  /** Seberapa gelap malam saat ini (0 siang … 1 malam) — untuk lampu kendaraan. */
+  night(): number;
   /** Game feel — bangunan "memantul" sesaat (upgrade/aksi sukses). */
   pulse(id: string): void;
   /** Game feel — sorot petak bangunan di bawah pointer (null = hilang). */
@@ -326,6 +328,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
         }
       }
     },
+    night: () => sprites.glows.alpha,
     setQuality(level) {
       cloudShade.visible = level >= 2;
       water.setShine(level >= 2);
@@ -878,7 +881,7 @@ const glowAlpha = (tintOpacity: number): number => Math.max(0, Math.min(1, (tint
 
 /** Tekstur gradasi radial lembut (putih → transparan), dibuat sekali. */
 let glowTex: Texture | null = null;
-function softGlowTexture(): Texture {
+export function softGlowTexture(): Texture {
   if (glowTex) return glowTex;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
