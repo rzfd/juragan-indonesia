@@ -457,6 +457,20 @@
     #dayrecap b.gn{color:#2e7d4f}#dayrecap b.rd{color:#c74438}
     @keyframes recap{0%{opacity:0;transform:translateY(-10px)}10%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
     #dayrecap.show{animation:recap 4s ease both}
+    /* mode foto (tombol H): hanya dunia, UI disembunyikan; tekan H lagi untuk kembali */
+    body.hideui #hud,body.hideui #rail,body.hideui #bbar,body.hideui #rcol,body.hideui #sum,body.hideui .tutcard,
+    body.hideui #toasts,body.hideui #newsflash,body.hideui #dayrecap,body.hideui #wtip,body.hideui .pop{display:none!important}
+    /* kilas berita (judul berita game terbaru) */
+    #newsflash{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:41;pointer-events:none;
+      display:flex;align-items:center;gap:8px;max-width:min(520px,calc(100vw - 24px));padding:7px 16px 7px 12px;border-radius:99px;
+      font-size:12.5px;font-weight:600;background:rgba(52,58,54,.9);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+    #newsflash[hidden]{display:none}
+    .tutcard:not([hidden])~#newsflash{top:150px}   /* jangan menumpuk kartu tutorial */
+    #newsflash span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #newsflash i{flex:none;width:8px;height:8px;border-radius:50%;background:#f6d77a}
+    #newsflash.good i{background:#6fd08a}#newsflash.bad i{background:#f08a7e}
+    @keyframes flashin{0%{opacity:0;transform:translateX(-50%) translateY(-10px)}8%{opacity:1;transform:translateX(-50%)}88%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-6px)}}
+    #newsflash.show{animation:flashin 5s ease both}
     /* layar pembuka: logo + gunung, hilang begitu game siap */
     #splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
       pointer-events:none;background:linear-gradient(180deg,#8ecaf0 0%,#cde8f5 55%,#a8d283 55%,#8fc878 100%);transition:opacity .45s ease}
@@ -526,6 +540,8 @@
       #bbar [data-speed],#bbar #audiobtn,#bbar #fscrbtn{min-width:0;height:40px;padding:0}
       .devbar{display:none}
       .tutcard{top:calc(82px + env(safe-area-inset-top));width:calc(100vw - 16px)}
+      #newsflash{top:calc(84px + env(safe-area-inset-top))}
+      #dayrecap{top:calc(84px + env(safe-area-inset-top));right:6px}
       #toasts{bottom:calc(132px + env(safe-area-inset-bottom))}
     }
 

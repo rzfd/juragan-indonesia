@@ -167,6 +167,8 @@ export interface Shell {
   toast(msg: string, kind?: 'good' | 'bad' | 'or'): void;
   /** Game feel — spanduk perayaan singkat (naik level); klik tembus ke dunia. */
   celebrate(title: string, sub?: string): void;
+  /** Kilas berita: judul berita game TERBARU (state.news) tampil 5 dtk di tengah-atas. */
+  newsFlash(text: string, kind?: string): void;
   /** Rekap tutup buku harian (angka buku nyata) — pil kecil 4 dtk di bawah jam. */
   dayRecap(day: number, netText: string, good: boolean): void;
 }
@@ -286,7 +288,7 @@ export function createShell(d: ShellDeps): Shell {
     <div class="prow"><span class="grow">Efek suara</span><input type="range" id="vol_sfx" data-vol="sfx" min="0" max="100" value="60" style="max-width:180px"></div>
     <div class="prow"><span class="mut small">Semua suara dibuat langsung oleh game (tanpa file musik dari luar).</span></div>
     <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>
-    <div class="prow"><span class="mut small">Pintasan: <b>Spasi</b> jeda · <b>1 / 2 / 4</b> kecepatan · <b>B</b> bangun · <b>WASD</b>/panah geser kamera · klik ganda fokus.</span></div>`;
+    <div class="prow"><span class="mut small">Pintasan: <b>Spasi</b> jeda · <b>1 / 2 / 4</b> kecepatan · <b>B</b> bangun · <b>H</b> mode foto (sembunyikan UI) · <b>WASD</b>/panah geser kamera · klik ganda fokus.</span></div>`;
 
   /* ---------- kartu tutorial (fase 7 — padanan tutCard v2.js 32) ----------
    * Ikon buku = salinan SVG legacy; pointer-events NONE pada kartu supaya
@@ -316,7 +318,12 @@ export function createShell(d: ShellDeps): Shell {
   recap.id = 'dayrecap';
   recap.hidden = true;
   recap.setAttribute('role', 'status');
-  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar, cheer, recap);
+  const flash = document.createElement('div');
+  flash.id = 'newsflash';
+  flash.hidden = true;
+  flash.setAttribute('role', 'status');
+  let flashTimer = 0;
+  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar, cheer, recap, flash);
   // QA visual P0-4 — kontrol paritas/kamera & penghitung fps hanya untuk
   // pengembang (?debug=1); "Kamera reset" pemain ada di popover pengaturan.
   document.body.classList.toggle('debug', DEBUG);
@@ -581,6 +588,17 @@ export function createShell(d: ShellDeps): Shell {
     },
     setTutorial(v) { paintTutorial(v); },
     toast(msg, kind) { pushToast(msg, kind || 'good'); },
+    newsFlash(text, kind) {
+      flash.innerHTML = '<i></i><span></span>';
+      (flash.querySelector('span') as HTMLElement).textContent = text;
+      flash.className = kind === 'bad' ? 'bad' : kind === 'good' ? 'good' : '';
+      flash.hidden = false;
+      flash.classList.remove('show');
+      void flash.offsetWidth;
+      flash.classList.add('show');
+      window.clearTimeout(flashTimer);
+      flashTimer = window.setTimeout(() => { flash.hidden = true; }, 5000);
+    },
     dayRecap(day, netText, good) {
       recap.innerHTML = '<span></span><b></b>';
       (recap.querySelector('span') as HTMLElement).textContent = `Hari ${day} ditutup · laba`;

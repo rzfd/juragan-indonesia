@@ -18,7 +18,7 @@ node tests/world-browser.test.js   # suite browser (butuh Chromium Playwright)
 
 Yang dimainkan pemain: kota hidup (lalu lintas, pejalan, kurir pengiriman nyata, cuaca, siang–malam dengan lampu), pemandangan pegunungan, sungai, danau dan sawah, mode bangun, kelola/upgrade/pindah, ekonomi dan logistik per jam, laporan offline, tutorial, audio, akun dan cloud save, PWA.
 
-Pintasan: **Spasi** jeda · **1 / 2 / 4** kecepatan · **B** bangun · **WASD**/panah geser kamera · klik ganda fokus.
+Pintasan: **Spasi** jeda · **1 / 2 / 4** kecepatan · **B** bangun · **H** mode foto · **WASD**/panah geser kamera · klik ganda fokus.
 
 Dokumen: `docs/FINAL-REPORT.md` (ringkasan, hasil test, keterbatasan), `docs/BACKEND.md` (server `server/`), `docs/VISUAL-QA.md`, `docs/CHANGELOG.md`.
 

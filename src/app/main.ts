@@ -1508,6 +1508,11 @@ async function main(): Promise<void> {
       const sel = ev.key === ' ' ? '#bbar [data-speed="0"]'
         : ev.key === '1' || ev.key === '2' || ev.key === '4' ? `#bbar [data-speed="${ev.key}"]`
         : ev.key.toLowerCase() === 'b' ? '#bbar [data-bb="build"]' : '';
+      if (ev.key.toLowerCase() === 'h') {       // mode foto: sembunyikan/tampilkan seluruh UI
+        document.body.classList.toggle('hideui');
+        ev.preventDefault();
+        return;
+      }
       if (!sel) return;
       ev.preventDefault();
       (document.querySelector(sel) as HTMLElement | null)?.click();
@@ -1894,7 +1899,7 @@ async function main(): Promise<void> {
 
       const ev = clock.tick(dt);
       if (ev === 'hour' || ev === 'day') {
-        const rev0 = revOf(), lvl0 = state.lvl, day0 = state.day;
+        const rev0 = revOf(), lvl0 = state.lvl, day0 = state.day, news0 = state.news[0];
         runSimHour();                            // jam yang baru selesai → kas/permintaan/stok/produksi + kurir pengiriman nyata
         // game feel: pendapatan jam ini (selisih buku NYATA) → angka melayang
         if (state.day === day0) {
@@ -1904,6 +1909,9 @@ async function main(): Promise<void> {
             if (dlt > 0) revPending[id] = (revPending[id] || 0) + dlt;
           }
         }
+        // kilas berita: judul teratas berubah = ada berita baru dari simulasi jam ini
+        const n0 = state.news[0];
+        if (n0 && n0 !== news0 && (!news0 || n0.t !== news0.t)) shell.newsFlash(n0.t, n0.k);
         if (state.day !== day0) {               // tutup buku: rekap dari riwayat NYATA (hist terakhir)
           const y = state.hist[state.hist.length - 1];
           if (y) shell.dayRecap(y.day, rps(y.inc - y.exp), y.inc - y.exp >= 0);

@@ -189,6 +189,17 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     overlay,
   );
   nightSky.alpha = glowAlpha(scene.tint.opacity);
+  // kunang-kunang di sekitar kolam, danau & sawah — ikut lapisan cahaya malam
+  interface Fly { sp: Sprite; cx: number; cy: number; ph: number; r: number }
+  const flies: Fly[] = [];
+  for (let k = 0; k < 22; k++) {
+    const home = [POND, LAKE, { u: 6, v: -2.2, ru: 1.4, rv: 1.3 }, { u: 10.8, v: 0.9, ru: 2, rv: 0.6 }][k % 4];
+    const a = (hsh(k * 31 + 7, 19) % 628) / 100, rr = 0.6 + (hsh(k, 5) % 80) / 100;
+    const [cx, cy] = tpos(home.u + Math.cos(a) * home.ru * rr * 1.2, home.v + Math.sin(a) * home.rv * rr * 1.2);
+    const sp = glowBlob(cx, cy - 14, 9, 9, 0xe8ff9a, 0.95);
+    sprites.glows.addChild(sp);
+    flies.push({ sp, cx, cy: cy - 14, ph: k * 1.7, r: 8 + (hsh(k, 3) % 10) });
+  }
   sprites.glows.alpha = glowAlpha(scene.tint.opacity);
   sprites.glows.visible = sprites.glows.alpha > 0.01;   // siang: lapisan cahaya tidak digambar sama sekali
   /** Pantulan bangunan (upgrade): skala dasar disimpan, dipulihkan persis. */
@@ -293,6 +304,12 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     stepSpawn(dt) {
       water.step(dt);                       // kilau air & perahu (ambience murni visual)
       if (nightSky.alpha > 0.02) nightSky.alpha = sprites.glows.alpha * (0.86 + 0.14 * Math.sin(selT * 2.3));   // bintang berkelip pelan
+      if (sprites.glows.visible) {
+        for (const f of flies) {            // kunang-kunang melayang & berkedip
+          f.sp.position.set(f.cx + Math.sin(selT * 0.7 + f.ph) * f.r, f.cy + Math.cos(selT * 0.9 + f.ph * 1.3) * f.r * 0.5);
+          f.sp.alpha = 0.35 + 0.6 * Math.max(0, Math.sin(selT * 2.1 + f.ph * 2));
+        }
+      }
       selT += dt;                           // cincin seleksi berdenyut lembut
       selection.alpha = 0.72 + 0.28 * Math.sin(selT * 4.2);
       for (const sh of shades) {              // bayangan awan: hanya di daratan (bawah cakrawala)
