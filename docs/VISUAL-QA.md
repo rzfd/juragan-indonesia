@@ -24,7 +24,7 @@ Semua P0 dan P1 dikerjakan, diukur ulang, dan ditinjau visual terhadap referensi
 | P1-10 penanda bangunan | ✅ | W130d: 1 gelembung per bangunan milik (ikon kategori katalog nyata), titik merah hanya bila `paused`/`short`, klik = pilih bangunan. |
 | P1-11 event + pintasan | ✅ | Kartu event hanya muncul bila ada efek berjalan nyata (`state.fx`); pintasan Peringkat & Misi (badge = jumlah klaim nyata). Tanpa Pass/Hadiah Harian/kotak surat/Event Ramadan. |
 | Panel kontekstual | ✅ (temuan baru) | Panel kanan kini berlatar kartu; sebelumnya teks menumpang langit pucat dan menjadi tak terbaca setelah dunia memenuhi layar. |
-| P2-12 dunia lebih ramai | ⚠️ sebagian | Semak bunga, payung, lampu, sungai, skyline ditambah. Kepadatan & saturasi referensi butuh **aset ilustrasi baru** (gunung, skyline, jembatan, taman, rumah warga) — vektor saat ini placeholder rapi. |
+| P2-12 dunia lebih ramai | ✅ sebagian besar | Semak bunga, payung, lampu, sungai, skyline; **tetangga NPC** (rumah/toko warga tak-interaktif, sedikit pudar, tanpa penanda) di sisi jalan yang keluar papan; palet dunia lebih cerah & hangat (rumput, langit, air). Detail lukisan referensi tetap butuh aset ilustrasi baru. |
 | P2-13 logo gerbang | ✅ | Monogram `JI` diganti tanda daun asli (`assets/raw/patch_v02/branding/logo_mark.svg`, inline di `src/app/brand.ts`); kartu logo juga tampil di HUD kiri atas pada layar ≥1440 px. |
 | P2-14 bayangan/pencahayaan | ✅ (bayangan) | Bayangan elips lembut di bawah bangunan & pohon, ikut dibangun/dipindah/dijual. Pencahayaan sinematik referensi tidak ditiru. |
 

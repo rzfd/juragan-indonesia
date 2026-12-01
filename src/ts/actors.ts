@@ -149,6 +149,25 @@ export const ROUTES: Route[] = [
   ]),
 ];
 
+/**
+ * Fase 9 (gerak halus) — titik TAMPILAN kendaraan: sama dengan routePoint,
+ * tetapi di dekat sudut polyline (±CORNER_R) posisinya mengikuti kurva
+ * Bézier kuadrat sehingga belokan melengkung, bukan patah. Logika simulasi
+ * (car-follow, persimpangan, titik kiriman) tetap memakai routePoint.
+ */
+export function smoothRoutePoint(r: Route, s: number): [number, number] {
+  for (let k = 1; k < r.pts.length - 1; k++) {
+    const c = r.cum[k];
+    if (Math.abs(s - c) >= CORNER_R) continue;
+    const R = Math.min(CORNER_R, c - r.cum[k - 1], r.cum[k + 1] - c);
+    if (R <= 0 || Math.abs(s - c) >= R) break;
+    const A = routePoint(r, c - R), B = routePoint(r, c + R), C = r.pts[k];
+    const t = (s - (c - R)) / (2 * R), u = 1 - t;
+    return [u * u * A[0] + 2 * u * t * C[0] + t * t * B[0], u * u * A[1] + 2 * u * t * C[1] + t * t * B[1]];
+  }
+  return routePoint(r, s);
+}
+
 export function routePoint(r: Route, s: number): [number, number] {
   const d = Math.max(0, Math.min(r.len, s));
   let k = 1;
@@ -309,6 +328,13 @@ export interface ActorSys {
 
 const MAX_VEH = 9, MAX_RESIDENT = 10, MAX_CUSTOMER = 12;
 const FOLLOW_DIST = 42, MIN_GAP = 16;   // px
+/** Fase 9 (gerak halus) — kecepatan NAIK bertahap: kendaraan butuh ±0,6 dtk
+ *  dari diam ke kecepatan jelajah (spec "acceleration/braking"). Kecepatan
+ *  TURUN tetap seketika = rem keselamatan, jadi jarak ikut & antre di
+ *  persimpangan tetap terjamin persis seperti sebelumnya. */
+const ACCEL_PER_S = 1.6;
+/** Radius pembulatan tikungan tampilan (world-px) — hanya visual. */
+const CORNER_R = 16;
 const LOAD_S = 3, SHOP_S = 10;
 const TRAFFIC_BASE = 6, RESIDENT_BASE = 9, CUSTOMER_BASE = 7;
 
@@ -587,7 +613,8 @@ function stepVeh(sys: ActorSys, a: Actor, dt: number): void {
       }
     }
   }
-  a.v = wait ? 0 : cap;
+  const target = wait ? 0 : cap;
+  a.v = target < a.v ? target : Math.min(target, a.v + a.cruise * ACCEL_PER_S * dt);
   a.state = wait ? 'wait' : 'drive';
 
   // kurir berhenti tepat di titik kiriman
@@ -689,7 +716,7 @@ export function actorView(sys: ActorSys): ActorView[] {
   const rain = sys.env.rain;
   for (const a of sys.veh) {
     if (!a.route) continue;
-    const p = routePoint(a.route, a.s);
+    const p = smoothRoutePoint(a.route, a.s);
     const seg = routeSeg(a.route, a.s);
     const d: [number, number] = [
       a.route.pts[seg + 1][0] - a.route.pts[seg][0],
@@ -710,7 +737,9 @@ export function actorView(sys: ActorSys): ActorView[] {
     const [x, y] = tpos(a.pt[0], a.pt[1]);
     const dist = a.dest ? Math.hypot((a.dest[0] - a.pt[0]) * TW / 2, (a.dest[1] - a.pt[1]) * TH / 2) : 0;
     const moving = dist > .75;
-    const bob = moving ? -Math.abs(Math.sin(sys.t * 11 + a.phase)) * 1.6 : 0;
+    // fase 9 — langkah halus: sin² (tanpa "sudut" di titik bawah seperti
+    // |sin|), amplitudo sedikit lebih kecil — tidak memantul berlebihan.
+    const bob = moving ? -Math.pow(Math.sin(sys.t * 11 + a.phase), 2) * 1.3 : 0;
     let alpha = smooth(Math.min(1, a.walked / 30));
     if (!a.biz && a.state === 'walk') alpha *= smooth(dist / 30);   // resident memudar di portal
     if (a.state === 'leave') alpha *= smooth(dist / 30);           // pelanggan pulang memudar

@@ -2,6 +2,16 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-01 — Gerak halus & tampilan lebih hidup (skill juragan-creative)
+
+- **Kendaraan berakselerasi** dari diam ke kecepatan jelajah ±0,6 dtk (spec "acceleration/braking"); pengereman tetap seketika supaya jarak ikut & antre persimpangan terjamin (`src/ts/actors.ts`, test B13).
+- **Belokan melengkung**: posisi tampilan kendaraan mengikuti kurva Bézier di sudut rute; simulasi tetap memakai rute asli (`smoothRoutePoint`, test B14).
+- **Arah hadap berbalik halus** (±0,16 dtk) alih-alih flip seketika (`src/app/world/actorLayer.ts`).
+- **Langkah pejalan kaki** memakai sin² (tanpa pantulan tajam), amplitudo lebih kecil.
+- **Kamera**: semua animasi fokus/rumah memakai easing `easeInOutSine`.
+- **Tampilan**: palet dunia lebih cerah & hangat; tetangga NPC (rumah/toko warga) di sisi jalan luar papan; bayangan bangunan lebih lembut.
+- Uji: `npm test` 500/500, legacy byte-identik.
+
 ## 2026-12-01 — Fase 9 ditutup: logo asli, bayangan lembut, laporan akhir
 
 - **P2-13**: tanda daun asli (`assets/raw/patch_v02/branding/logo_mark.svg`) menggantikan monogram `JI` di gerbang akun; kartu logo di HUD kiri atas pada layar ≥1440 px (`src/app/brand.ts`).

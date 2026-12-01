@@ -10,8 +10,9 @@ import type { ActorView } from '../../ts/actors';
 
 export interface ActorLayer {
   container: Container;
-  /** Sinkronkan display list dengan daftar view model (dipanggil per frame). */
-  sync(views: ActorView[]): void;
+  /** Sinkronkan display list dengan daftar view model (dipanggil per frame).
+   *  dt (detik, opsional) menggerakkan transisi arah hadap yang halus. */
+  sync(views: ActorView[], dt?: number): void;
   /** Jumlah sprite aktif (HUD/tes). */
   size(): number;
 }
@@ -21,6 +22,10 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
   container.sortableChildren = true;
   container.eventMode = 'none'; // aktor tidak boleh menelan klik kamera
   const active = new Map<number, Sprite>();
+  /** Fase 9 — arah hadap halus per aktor: -1..1, berbalik dalam ±0,16 dtk
+   *  (sprite "memipih" lalu berbalik) alih-alih flip seketika saat belok. */
+  const facing = new Map<number, number>();
+  const FLIP_RATE = 12.5;
   const pool: Sprite[] = [];
 
   const obtain = (): Sprite => {
@@ -35,7 +40,7 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
   return {
     container,
     size: () => active.size,
-    sync(views) {
+    sync(views, dt = 0) {
       const seen = new Set<number>();
       for (const v of views) {
         const tex = sheet.textures[v.key];
@@ -53,8 +58,12 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
         sp.position.set(v.x, v.y);
         sp.width = v.w;
         sp.height = v.w * (tex.height / tex.width);
-        if (v.flip) sp.scale.x = -Math.abs(sp.scale.x);
-        else sp.scale.x = Math.abs(sp.scale.x);
+        const want = v.flip ? -1 : 1;
+        let f = facing.get(v.id);
+        if (f === undefined || dt <= 0) f = want;                 // aktor baru / tanpa dt: langsung
+        else f += Math.max(-FLIP_RATE * dt, Math.min(FLIP_RATE * dt, want - f));
+        facing.set(v.id, f);
+        sp.scale.x = Math.abs(sp.scale.x) * Math.sign(f || want) * Math.max(0.12, Math.abs(f));
         sp.zIndex = Math.round(v.z * 1000);
         sp.alpha = v.alpha;
         sp.visible = v.alpha > 0.01;
@@ -64,6 +73,7 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
         container.removeChild(sp);
         pool.push(sp);
         active.delete(id);
+        facing.delete(id);
       }
     },
   };

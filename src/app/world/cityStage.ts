@@ -248,8 +248,8 @@ function createBackdrop(): Container {
     start: { x: 0, y: 0 },
     end: { x: 0, y: 1 },
     colorStops: [
-      { offset: 0, color: '#a9d3ee' },
-      { offset: 0.62, color: '#d8ecf3' },
+      { offset: 0, color: '#8ecaf0' },
+      { offset: 0.62, color: '#cde8f5' },
       { offset: 1, color: '#f3efe2' },
     ],
   });
@@ -258,13 +258,13 @@ function createBackdrop(): Container {
   // gunung jauh (biru pucat) + gunung tengah berpuncak (spt referensi)
   const far: [number, number][] = [[B.x, 70], [-200, 22], [-90, 48], [40, 4], [170, 40], [260, 18], [330, 44]];
   far.push([450, -58], [560, 30], [650, 6], [760, 42], [880, 0], [1000, 38], [1110, 14], [B.x + B.w, 52], [B.x + B.w, HORIZON_Y + 30], [B.x, HORIZON_Y + 30]);
-  g.poly(far.flat()).fill('#b7cfdc');
+  g.poly(far.flat()).fill('#a9c8de');
   // salju tipis di puncak tengah
   g.poly([450, -58, 478, -36, 466, -30, 452, -38, 437, -28, 424, -34]).fill('#eef4f7');
   // bukit hijau dekat
   const hills: [number, number][] = [[B.x, 76], [-170, 56], [-40, 74], [90, 50], [230, 72], [330, 58], [420, 70]];
   hills.push([540, 54], [660, 74], [790, 52], [930, 72], [1060, 56], [B.x + B.w, 70], [B.x + B.w, HORIZON_Y + 30], [B.x, HORIZON_Y + 30]);
-  g.poly(hills.flat()).fill('#a9c69a');
+  g.poly(hills.flat()).fill('#8fc078');
 
   // skyline kota generik di kaki bukit (siluet + jendela)
   const sky1 = [
@@ -273,7 +273,7 @@ function createBackdrop(): Container {
     [960, 36, 18], [984, 26, 28], [1018, 44, 16],
   ] as const;
   for (const [x, h, w] of sky1) {
-    g.rect(x, HORIZON_Y - h - 6, w, h + 6).fill('#c3d2dc');
+    g.rect(x, HORIZON_Y - h - 6, w, h + 6).fill('#b9cbd8');
     for (let yy = HORIZON_Y - h; yy < HORIZON_Y - 6; yy += 7)
       for (let xx = x + 3; xx < x + w - 3; xx += 6) g.rect(xx, yy, 2.4, 3).fill('#e6eef3');
   }
@@ -282,7 +282,7 @@ function createBackdrop(): Container {
   g.poly([170, HORIZON_Y - 62, 188, HORIZON_Y - 62, 179, HORIZON_Y - 74]).fill('#d9c48c');
 
   // tanah dasar di bawah cakrawala (petak luar digambar di atasnya)
-  g.rect(B.x, HORIZON_Y - 6, B.w, B.y + B.h - HORIZON_Y + 6).fill('#b0cb8f');
+  g.rect(B.x, HORIZON_Y - 6, B.w, B.y + B.h - HORIZON_Y + 6).fill('#a8d283');
   g.zIndex = -30;
   return g;
 }
@@ -294,13 +294,13 @@ function createOuterGround(): Container {
   for (const t of tiles) {
     const d = diamond(t.x, t.y);
     if (t.k === 'water' || t.k === 'bridge') {
-      g.poly(d).fill((t.i + t.j) % 2 ? '#8ec7df' : '#86c0da');
+      g.poly(d).fill((t.i + t.j) % 2 ? '#7cc6e8' : '#72bfe3');
     } else if (t.k === 'road') {
       g.poly(d).fill('#d3cbbd').stroke({ width: 1, color: '#c8bfae' });
     } else {
       const shade = hsh(t.i + 40, t.j + 40) % 3;
-      g.poly(d).fill(shade === 0 ? '#b4cf94' : shade === 1 ? '#afcb8e' : '#b8d299')
-        .stroke({ width: 1, color: '#a9c487' });
+      g.poly(d).fill(shade === 0 ? '#acd585' : shade === 1 ? '#a6d07e' : '#b2da8c')
+        .stroke({ width: 1, color: '#9cc675' });
     }
   }
   // kilau air: lengkung pendek acak (bukan garis putus — tak mirip marka jalan)
@@ -357,15 +357,33 @@ function createOuterGround(): Container {
   // tepi papan kota: lis tipis supaya batas lahan bisnis tetap terbaca
   const top = tpos(0, 0), right = tpos(GRID - 1, 0), bot = tpos(GRID - 1, GRID - 1), left = tpos(0, GRID - 1);
   g.poly([top[0], top[1] - TH / 2, right[0] + TW / 2, right[1], bot[0], bot[1] + TH / 2, left[0] - TW / 2, left[1]])
-    .stroke({ width: 3, color: '#97b57a', alpha: 0.9 });
+    .stroke({ width: 3, color: '#8fbf6c', alpha: 0.9 });
   g.zIndex = -25;
   return g;
 }
 
 /** Dekorasi ter-seed di petak luar (pohon/lampu/payung) — depth-sort i+j sama dengan papan. */
+/** Tetangga NPC (bangunan warga, bukan milik pemain): di sisi jalan yang
+ *  menyambung keluar papan. Tidak bisa diklik, tanpa penanda, sedikit lebih
+ *  kecil & pudar supaya tak tertukar dengan bisnis pemain. */
+const NPC_KEYS = ['kos', 'kios', 'warung', 'kopi', 'mini', 'kios', 'warung'];
+function npcAt(i: number, j: number): boolean {
+  if (RIVER_J.some(r => Math.abs(j - r) <= 1)) return false;
+  const besideH = (i < 0 || i >= GRID) && Math.abs(j - 3) === 1;
+  const besideV = (j < 0 || j >= GRID) && Math.abs(i - 4) === 1;
+  return (besideH || besideV) && hsh(i * 13 + 5, j * 29 + 3) % 100 < 62;
+}
+
 function outerDecor(): SceneSprite[] {
   const out: SceneSprite[] = [];
   for (const t of outerTiles()) {
+    if (t.k === 'grass' && npcAt(t.i, t.j)) {
+      const key = NPC_KEYS[hsh(t.i + 21, t.j + 17) % NPC_KEYS.length];
+      // menghadap jalan: sisi barat/utara jalan dibalik
+      const flip = Math.abs(t.j - 3) === 1 ? t.j < 3 : t.i < 4;
+      out.push({ kind: 'aset', key, x: t.x, y: t.y + TH / 2 + 4, w: 96, z: t.i + t.j + .5, flip, npc: true } as SceneSprite);
+      continue;
+    }
     if (t.k === 'grass') {
       const near = RIVER_J.some(r => Math.abs(t.j - r) === 1) || t.j === 2 || t.j === 4 || t.i === 3 || t.i === 5;
       const h = hsh(t.i * 37 + 11, t.j * 53 + 7) % 100;
@@ -392,8 +410,9 @@ function createGround(scene: CitySceneModel): Container {
   for (const t of scene.tiles) {
     const [x, y] = tpos(t.i, t.j);
     g.poly(diamond(x, y))
-      .fill(t.road ? '#d8d1c4' : (t.i + t.j) % 2 ? '#c2d6a8' : '#bcd2a2')
-      .stroke({ width: 1, color: t.road ? '#cfc6b6' : '#b2c897' });
+      // fase 9 — rumput lebih cerah/hangat seperti referensi (model & minimap tetap)
+      .fill(t.road ? '#dedad0' : (t.i + t.j) % 2 ? '#b7da8f' : '#afd487')
+      .stroke({ width: 1, color: t.road ? '#cfc8b8' : '#a3c97c' });
   }
   // marka putus-putus (kecuali persimpangan tengah i=4,j=3 — v2.js baris 69)
   for (const t of scene.tiles) {
@@ -449,8 +468,8 @@ function addShadow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
   const tree = s.kind === 'pohon';
   const rx = s.w * (tree ? 0.34 : 0.42), ry = rx * (tree ? 0.36 : 0.4);
   const g = new Graphics();
-  g.ellipse(0, 0, rx, ry).fill({ color: 0x2f4a2a, alpha: tree ? 0.16 : 0.2 });
-  g.ellipse(0, 0, rx * 0.62, ry * 0.62).fill({ color: 0x2f4a2a, alpha: tree ? 0.08 : 0.1 });
+  g.ellipse(0, 0, rx, ry).fill({ color: 0x2f4a2a, alpha: tree ? 0.13 : 0.14 });
+  g.ellipse(0, 0, rx * 0.62, ry * 0.62).fill({ color: 0x2f4a2a, alpha: tree ? 0.07 : 0.08 });
   g.position.set(sp.x + (tree ? 4 : 6), sp.y - (tree ? 3 : 8));
   g.eventMode = 'none';
   L.shadows.addChild(g);
@@ -490,6 +509,8 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
   for (const d of outerDecor()) {
     const sp = makeSprite(d, sheet);
     sp.eventMode = 'none';
+    sp.cursor = 'default';
+    if ((d as SceneSprite & { npc?: boolean }).npc) sp.tint = 0xf0ece4;   // tetangga: sedikit pudar
     layer.addChild(sp);
     addShadow(L, sp, d);
     if (d.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });

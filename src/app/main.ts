@@ -394,7 +394,7 @@ async function main(): Promise<void> {
     const sp = scene.entities.find(e => e.id === id) || null;
     if (sp && camera && sp.tile) {
       const [x, y] = [sp.x, sp.y];
-      camera.viewport.animate({ time: 300, position: { x, y } });
+      camera.viewport.animate({ time: 300, ease: 'easeInOutSine', position: { x, y } });
     }
     select(sp);
     if (!sp) {
@@ -654,7 +654,7 @@ async function main(): Promise<void> {
   minimap.root.prepend(mmhead);
   const countEl = mmhead.querySelector('#count') as HTMLElement;
   minimap.onClickWorld((x, y, tile) => {
-    if (camera) camera.viewport.animate({ time: 250, position: { x, y } });
+    if (camera) camera.viewport.animate({ time: 250, ease: 'easeInOutSine', position: { x, y } });
     if (bm?.active) bm.exit();      // memilih via minimap meninggalkan mode kota
     if (mm?.active) mm.exit();
     select(miniPick(scene, tile));
@@ -1394,15 +1394,15 @@ async function main(): Promise<void> {
     cam.onTileDouble((tile, wpt) => {
       if (bm?.active || mm?.active) return;
       if (!tile) {                                    // luar grid: pusatkan ke titik itu saja
-        cam.viewport.animate({ time: 300, position: { x: wpt.x, y: wpt.y } });
+        cam.viewport.animate({ time: 300, ease: 'easeInOutSine', position: { x: wpt.x, y: wpt.y } });
         return;
       }
       const sp = pickAt(scene, tile.i, tile.j);
       if (sp) {
         select(sp);
-        cam.viewport.animate({ time: 300, position: { x: sp.x, y: sp.y } });
+        cam.viewport.animate({ time: 300, ease: 'easeInOutSine', position: { x: sp.x, y: sp.y } });
       } else {
-        cam.viewport.animate({ time: 300, position: { x: wpt.x, y: wpt.y } });
+        cam.viewport.animate({ time: 300, ease: 'easeInOutSine', position: { x: wpt.x, y: wpt.y } });
       }
     });
 
@@ -1717,7 +1717,7 @@ async function main(): Promise<void> {
       if (!automation && qForced === null && quality.level() !== qApplied) applyQuality(quality.level());
       const simDt = clock.paused ? 0 : dt * clock.speed;
       stepActorSys(world, simDt, env);
-      act.sync(actorView(world));
+      act.sync(actorView(world), dt);
       amb.update(dt, env.rain, stg.trees);
       stg.stepSpawn(dt);
       drainShipPending();                       // kurir tertunda menyusul begitu slot legang

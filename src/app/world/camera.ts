@@ -170,7 +170,7 @@ export function createCamera(app: Application, opts: { dblMs?: number } = {}): C
         viewport.moveCenter(home.x, y);
         return;
       }
-      viewport.animate({ time, position: { x: home.x, y }, scale: s });
+      viewport.animate({ time, ease: 'easeInOutSine', position: { x: home.x, y }, scale: s });
     },
     onTileClick(cb) { clickCb = cb; },
     onTileHover(cb) {

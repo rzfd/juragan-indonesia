@@ -260,5 +260,40 @@ const norm = s => JSON.stringify(A.actorView(s).map(v => [v.id, v.key, +v.x.toFi
 check('B12 determinisme: dua dunia dari seed sama & jadwal sama → snapshot identik',
   norm(det1) === norm(det2));
 
+// B13 — fase 9 gerak halus: kendaraan dari DIAM menambah kecepatan bertahap
+// (bukan melompat ke kecepatan jelajah), lalu mencapai jelajah dalam ±0,6 dtk.
+{
+  const acc = isolated();
+  acc.veh = [{ ...acc.veh[0], id: 301, cls: 'truck', w: 48, s: 40, v: 0, cruise: 20.5, state: 'drive', drop: undefined }];
+  acc.veh[0].route = A.ROUTES[0];
+  A.stepActorSys(acc, 0.1, env12);
+  const v1 = acc.veh[0].v;
+  for (let k = 0; k < 9; k++) A.stepActorSys(acc, 0.1, env12);
+  const v10 = acc.veh[0].v;
+  check('B13 akselerasi halus: setelah 0,1 dtk v=' + v1.toFixed(2) + ' (< 30% jelajah), setelah 1 dtk v=' + v10.toFixed(2) + ' (= jelajah 20,5)',
+    v1 > 0 && v1 < 20.5 * 0.3 && Math.abs(v10 - 20.5) < 1e-6);
+}
+
+// B14 — fase 9 belokan melengkung: titik TAMPILAN di sepanjang rute belok
+// kontinu (tanpa lompatan) dan tetap dekat polyline asli (≤ radius tikungan).
+{
+  let maxStep = 0, maxDev = 0, turns = 0;
+  for (const r of A.ROUTES) {
+    if (r.pts.length < 3) continue;
+    turns++;
+    let prev = A.smoothRoutePoint(r, 0);
+    for (let k = 1; k <= 400; k++) {
+      const s = (r.len * k) / 400;
+      const p = A.smoothRoutePoint(r, s), q = A.routePoint(r, s);
+      const step = Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+      maxStep = Math.max(maxStep, step);
+      maxDev = Math.max(maxDev, Math.hypot(p[0] - q[0], p[1] - q[1]));
+      prev = p;
+    }
+  }
+  check('B14 belokan melengkung: ' + turns + ' rute belok · langkah tampilan maks ' + maxStep.toFixed(3) + ' petak · simpangan maks ' + maxDev.toFixed(3) + ' petak (≤ 0,3)',
+    turns >= 4 && maxStep < 0.08 && maxDev > 0 && maxDev <= 0.3);
+}
+
 console.log('kesimpulan:', failed ? 'ADA KEGAGALAN' : 'semua cek lulus');
 process.exit(failed ? 1 : 0);
