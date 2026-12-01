@@ -252,8 +252,9 @@
       box-shadow:0 18px 50px rgba(52,58,54,.20)}
     .gclose{position:absolute;top:10px;right:10px;font-size:11px;padding:4px 8px}
     .glogo{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-    .gmark{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;
-      background:var(--sage);color:#fff;font-weight:800;font-size:15px;letter-spacing:.02em}
+    .gmark{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;
+      background:#f3efe2;border:1px solid var(--line);padding:5px;flex:none}
+    .gmark svg{width:100%;height:100%}
     .glogo b{font-size:17px;letter-spacing:.12em}
     .glogo b+span{font-size:17px;font-weight:800;letter-spacing:.12em;color:var(--sage-deep)}
     .glogo small{display:block;color:var(--mut);font-size:10px;letter-spacing:.02em;margin-top:1px}
@@ -301,6 +302,18 @@
       background:none;border:0;backdrop-filter:none;pointer-events:none}
     #hud>*{pointer-events:auto}
     #hud .hgroup{gap:8px}
+    /* logo game (P2-13) — hanya layar lebar; di layar sempit kartu identitas cukup */
+    #hud .brand{display:none}
+    @media (min-width:1440px){
+      /* kartu logo menempel kiri; kolom kas/energi tetap di tengah layar */
+      #hud .hleft{margin-left:172px}
+      #hud .brand{position:absolute;left:12px;top:8px;width:160px;height:56px;
+        display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;
+        border-radius:18px;background:rgba(253,251,247,.95);border:1px solid var(--line);
+        box-shadow:0 4px 14px rgba(52,58,54,.12)}
+      #hud .brand svg{width:38px;height:38px}
+      #hud .brand b{font-size:15px;line-height:1.05;font-weight:800;color:#3d5a3a;letter-spacing:.01em}
+    }
     #hud .hleft{justify-self:start;background:rgba(253,251,247,.95);border:1px solid var(--line);
       border-radius:18px;padding:5px 14px 5px 6px;box-shadow:0 4px 14px rgba(52,58,54,.12)}
     #hud .hcenter{justify-self:center}

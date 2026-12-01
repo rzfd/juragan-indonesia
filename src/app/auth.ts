@@ -26,6 +26,7 @@
 // sebagai tamu" + jeda dunia ditangani pemanggil (main.ts).
 // Sinkronisasi save cloud + migrasi tamu = fase 6 subsistem 2
 // (src/app/cloud.ts) — dipicu SETELAH gerbang selesai, bukan di sini.
+import { LOGO_MARK_SVG } from './brand';
 import {
   BackendError,
   type AuthStorage,
@@ -98,7 +99,7 @@ export function createGate(deps: GateDeps): {
     <div class="gcard">
       <button class="ib gclose" id="g-close" type="button" ${deps.overlay ? '' : 'hidden'} aria-label="Lanjut sebagai tamu">✕</button>
       <div class="glogo" aria-hidden="true">
-        <span class="gmark">JI</span>
+        <span class="gmark">${LOGO_MARK_SVG}</span>
         <div><b>JURAGAN</b><span>INDONESIA</span><small>Dunia bisnis yang hidup</small></div>
       </div>
       <div class="gcity" aria-hidden="true">${GATE_SPRITES.map(k => sprHTML(deps, k, k === 'bianglala' ? 74 : 56)).join('')}</div>

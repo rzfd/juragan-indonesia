@@ -2,6 +2,10 @@
 
 Pembaruan terakhir: 2026-12-01 (**Fase 9 — tes akhir lintas breakpoint**; laporan angka tetap milik run fase 8 subsistem 1 di bawah). Tambahan fase 9: sweep W128 pada **seluruh 9 breakpoint spec di atas halaman hidup yang sama** (bukan konteks segar per baris) — dunia tetap dirender, HUD terisi, **overflow-x NOL di semua**, HUD desktop satu baris 54 px, HUD ponsel (≤720px) membungkus dua baris tertib ≤112 px, **error konsol/halaman NOL sepanjang sweep** (browser W129) — konsisten dengan pengukuran fase 8 di bawah. Tidak ada perubahan mesin render fase 9 (hanya CSS cangkang: HUD 3 zona, badge rail, aksen Bangun, kartu kinerja kiri-bawah — tanpa efek frame-time yang terukur: puncak-4x pun tidak membebani). Angka di bawah adalah **output nyata** harness `npm run profile` (`tools/profile.mjs`) di mesin pengembangan ini — bukan perkiraan, bukan klaim perangkat. Reproduksi: `npm run build:vite && npm run profile` (butuh dist-v3 + chromium Playwright). Artefak lengkap: `build/perf-report.json`.
 
+## Pembaruan 2026-12-01 — setelah pemandangan & bayangan QA visual fase 9
+
+Run ulang `npm run profile` (headless, sama metodenya) setelah dunia memenuhi layar: **objek Pixi 47 → ±373** (petak luar, pohon, semak, bayangan), **DOM 297 → 406** (ikon HUD/tombol), **heap ±9,5 → 15–22 MB**. Frame-time desktop **tidak berubah** (avg ±98 ms, tetap didominasi kadens headless ±10 fps); HP 390×844 avg 52 ms / p95 67 ms. Overflow: tidak ada di 9 breakpoint. Error konsol: nol. FPS perangkat nyata masih belum diukur. Opsi bila perangkat lemah tersendat: `cacheAsTexture` untuk lapisan pemandangan statis & bayangan.
+
 ## Metode
 
 - **Dunia nyata, bukan stub**: aplikasi v3 (`dist-v3`) di-serve lokal, dibuka di **chromium headless** (Playwright 1.65). Boot dari progres pemain fixture Hari 62 (prefs tamu + save lastTs segar — tanpa gerbang, tanpa tawaran offline), jam dunia diset **siang** (`__W3.debug.setHour(12)` — jam 0 fixture memang sepi: `trafficFactor` 0,35) sehingga lalu lintas/pejalan/pelanggan hidup, ekonomi per jam berjalan.

@@ -25,8 +25,8 @@ Semua P0 dan P1 dikerjakan, diukur ulang, dan ditinjau visual terhadap referensi
 | P1-11 event + pintasan | ✅ | Kartu event hanya muncul bila ada efek berjalan nyata (`state.fx`); pintasan Peringkat & Misi (badge = jumlah klaim nyata). Tanpa Pass/Hadiah Harian/kotak surat/Event Ramadan. |
 | Panel kontekstual | ✅ (temuan baru) | Panel kanan kini berlatar kartu; sebelumnya teks menumpang langit pucat dan menjadi tak terbaca setelah dunia memenuhi layar. |
 | P2-12 dunia lebih ramai | ⚠️ sebagian | Semak bunga, payung, lampu, sungai, skyline ditambah. Kepadatan & saturasi referensi butuh **aset ilustrasi baru** (gunung, skyline, jembatan, taman, rumah warga) — vektor saat ini placeholder rapi. |
-| P2-13 logo gerbang | ❌ belum | Monogram `JI` masih dipakai. |
-| P2-14 bayangan/pencahayaan | ❌ belum | |
+| P2-13 logo gerbang | ✅ | Monogram `JI` diganti tanda daun asli (`assets/raw/patch_v02/branding/logo_mark.svg`, inline di `src/app/brand.ts`); kartu logo juga tampil di HUD kiri atas pada layar ≥1440 px. |
+| P2-14 bayangan/pencahayaan | ✅ (bayangan) | Bayangan elips lembut di bawah bangunan & pohon, ikut dibangun/dipindah/dijual. Pencahayaan sinematik referensi tidak ditiru. |
 
 **Batas jujur:** tampilan kini **mengikuti susunan referensi**, bukan identik. Referensi adalah lukisan konsep dengan detail jauh lebih tinggi; menyamainya butuh aset gambar baru, bukan kode. Peninjauan visual di atas dilakukan pada build lokal (Chromium headless, save fixture hari 62).
 

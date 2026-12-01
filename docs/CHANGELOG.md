@@ -2,6 +2,13 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-01 — Fase 9 ditutup: logo asli, bayangan lembut, laporan akhir
+
+- **P2-13**: tanda daun asli (`assets/raw/patch_v02/branding/logo_mark.svg`) menggantikan monogram `JI` di gerbang akun; kartu logo di HUD kiri atas pada layar ≥1440 px (`src/app/brand.ts`).
+- **P2-14**: bayangan elips lembut di bawah bangunan & pohon, sinkron saat bangun/pindah/jual (`src/app/world/cityStage.ts`).
+- **Profil ulang** setelah pemandangan: objek Pixi 47 → ±373, heap 15–22 MB, frame-time headless tak berubah (`docs/PERFORMANCE-REPORT.md`).
+- **`docs/FINAL-REPORT.md`**: fitur, arsitektur, hasil test, metrik, keterbatasan jujur, konfigurasi, deploy, screenshot.
+
 ## 2026-12-01 — Fase 9: penyelarasan visual P0+P1 `docs/VISUAL-QA.md` (dikerjakan Claude atas permintaan pemilik)
 
 - **Dunia memenuhi layar**: pemandangan vektor di sekitar papan (langit, gunung, skyline, padang lanjutan, jalan menyambung, sungai + jembatan, pohon/semak bunga); batas kamera `SCENE_BOUNDS`, zoom minimum = menutup layar, kamera "rumah" berpusat di bangunan milik (`src/app/world/cityStage.ts`, `camera.ts`, `ambience.ts`).

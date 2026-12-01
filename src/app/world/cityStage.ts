@@ -122,6 +122,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
     createBackdrop(),
     createOuterGround(),
     createGround(scene),
+    sprites.shadows,
     selection,
     sprites.layer,
     tint,
@@ -139,6 +140,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   function addDecor(d: SceneSprite): void {
     const sp = makeSprite(d, sheet);
     sprites.layer.addChild(sp);
+    addShadow(sprites, sp, d);
     if (d.kind === 'pohon') sprites.trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
     if (d.tile) sprites.decorByTile.set(d.tile.i + ',' + d.tile.j, sp);
   }
@@ -167,12 +169,14 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       const old = sprites.decorByTile.get(key);
       if (old) {
         sprites.layer.removeChild(old);
+        dropShadow(sprites, old);
         old.destroy();
         sprites.trees = sprites.trees.filter(t => t.sp !== old);
         sprites.decorByTile.delete(key);
       }
       const sp = makeSprite(s, sheet);
       sprites.layer.addChild(sp);
+      addShadow(sprites, sp, s);
       if (s.id) sprites.entityById.set(s.id, sp);
       // animasi konstruksi: naik dari tanah + fade-in (jangkar bawah tetap).
       sp.alpha = 0.3;
@@ -185,6 +189,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       const old = sprites.decorByTile.get(key);
       if (old) {
         sprites.layer.removeChild(old);
+        dropShadow(sprites, old);
         old.destroy();
         sprites.trees = sprites.trees.filter(t => t.sp !== old);
         sprites.decorByTile.delete(key);
@@ -193,6 +198,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       if (sp) {
         sp.position.set(s.x, s.y);
         sp.zIndex = Math.round(s.z * 1000);
+        sprites.shadowOf.get(sp)?.position.set(s.x + 6, s.y - 8);
       }
       if (decor) addDecor(decor);
     },
@@ -204,6 +210,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
       const sp = s.id ? sprites.entityById.get(s.id) : undefined;
       if (sp) {
         sprites.layer.removeChild(sp);
+        dropShadow(sprites, sp);
         sp.destroy();
         sprites.entityById.delete(s.id!);
       }
@@ -426,11 +433,35 @@ function makeSprite(s: SceneSprite, sheet: Spritesheet): Sprite {
 
 interface SpriteLayer {
   layer: Container;
+  /** Fase 9 (QA visual P2-14) — bayangan lembut di tanah, di bawah sprite. */
+  shadows: Container;
+  shadowOf: Map<Sprite, Graphics>;
   trees: TreeRef[];
   /** Dekorasi per petak (fase 5) — dibuang saat petak dibangun/dipakai. */
   decorByTile: Map<string, Sprite>;
   /** Sprite entitas per id (fase 5 pindah/rotasi/jual — tanpa rebuild). */
   entityById: Map<string, Sprite>;
+}
+
+/** Bayangan elips lembut di kaki sprite (bangunan & pohon; lampu tidak). */
+function addShadow(L: SpriteLayer, sp: Sprite, s: SceneSprite): void {
+  if (s.kind === 'lampu') return;
+  const tree = s.kind === 'pohon';
+  const rx = s.w * (tree ? 0.34 : 0.42), ry = rx * (tree ? 0.36 : 0.4);
+  const g = new Graphics();
+  g.ellipse(0, 0, rx, ry).fill({ color: 0x2f4a2a, alpha: tree ? 0.16 : 0.2 });
+  g.ellipse(0, 0, rx * 0.62, ry * 0.62).fill({ color: 0x2f4a2a, alpha: tree ? 0.08 : 0.1 });
+  g.position.set(sp.x + (tree ? 4 : 6), sp.y - (tree ? 3 : 8));
+  g.eventMode = 'none';
+  L.shadows.addChild(g);
+  L.shadowOf.set(sp, g);
+}
+function dropShadow(L: SpriteLayer, sp: Sprite): void {
+  const g = L.shadowOf.get(sp);
+  if (!g) return;
+  L.shadows.removeChild(g);
+  g.destroy();
+  L.shadowOf.delete(sp);
 }
 
 function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLayer {
@@ -440,9 +471,14 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
   const trees: TreeRef[] = [];
   const decorByTile = new Map<string, Sprite>();
   const entityById = new Map<string, Sprite>();
+  const shadows = new Container();
+  shadows.zIndex = -15;                 // di atas tanah (-20/-25), di bawah seleksi (-10)
+  shadows.eventMode = 'none';
+  const L = { layer, trees, decorByTile, entityById, shadows, shadowOf: new Map<Sprite, Graphics>() } as SpriteLayer;
   for (const s of scene.sprites) {
     const sp = makeSprite(s, sheet);
     layer.addChild(sp);
+    addShadow(L, sp, s);
     if (s.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
     if ((s.kind === 'pohon' || s.kind === 'lampu') && s.tile)
       decorByTile.set(s.tile.i + ',' + s.tile.j, sp);
@@ -455,9 +491,10 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
     const sp = makeSprite(d, sheet);
     sp.eventMode = 'none';
     layer.addChild(sp);
+    addShadow(L, sp, d);
     if (d.kind === 'pohon') trees.push({ sp, ph: (sp.x * 0.013 + sp.y * 0.007) % 6.283 });
   }
-  return { layer, trees, decorByTile, entityById };
+  return L;
 }
 
 /* ---------- overlay pencahayaan (tint redrawable; hujan = ambience.ts) ---------- */

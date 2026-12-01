@@ -118,3 +118,5 @@ Audit fase 0. Urutkan berdasar dampak. Setiap item dicatat jujur; tidak ada yang
 
 13. `bandingan.log`, `agent.log` = file log sesi agent, tidak dikomit (dibiarkan untracked).
 14. Python sistem PEP 668 → build butuh venv (`.venv/`, sudah di `.gitignore`; `package-lock.json` kini dikomit).
+52. **Pemandangan fase 9 = vektor placeholder** (QA visual P0-1/P2-12): gunung, skyline, menara generik, sungai, jembatan, semak dibuat lewat kode di `src/app/world/cityStage.ts`. Tata letak sudah mengikuti referensi, tetapi detail/saturasi lukisan referensi butuh aset ilustrasi baru. Objek Pixi naik ke ±373 (lihat PERFORMANCE-REPORT); FPS perangkat nyata belum diukur.
+53. **W118d (seret gagang lembaran HP) sesekali gagal karena timing headless** — gagal 1 kali dari 4 run pada 2026-12-01 lalu lulus saat diulang; perilaku aplikasi tidak berubah di antara run itu.

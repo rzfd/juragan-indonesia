@@ -7,6 +7,7 @@
 // Ikon jalur stroke disalin dari peta IC legacy (game.js baris 318) dan
 // ikon kas/permata/energi dari I_CASH/I_GEM/I_BOLT (baris 320-322).
 import type { SaveState } from '../../ts/types';
+import { LOGO_MARK_SVG } from '../brand';
 import type { SectionId } from './panels';
 import type { HudAlert } from '../../ts/hud';
 import { claimableOf } from '../../ts/missions';
@@ -190,6 +191,7 @@ export function createShell(d: ShellDeps): Shell {
   const hud = document.createElement('header');
   hud.id = 'hud';
   hud.innerHTML = `
+    <div class="brand" aria-label="Juragan Indonesia">${LOGO_MARK_SVG}<b>Juragan<br>Indonesia</b></div>
     <div class="hgroup hleft">
       ${avatarHTML(d)}
       <div class="who">
