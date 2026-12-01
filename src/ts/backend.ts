@@ -37,7 +37,8 @@ export type PutSaveResult<T = unknown> =
   | { ok: false; conflict: true; current: CloudSave<T> | null };
 
 /** Entri peringkat (kontrak GET /api/leaderboard — fase 6 subsistem 4).
- *  `worth` dihitung SERVER dari save VER 3 yang diunggah, bukan klaim klien. */
+ *  `worth` dihitung SERVER dari save VER 3 yang diunggah pemain. Isi save dikirim
+ *  klien, jadi peringkat ini SEMENTARA (belum anti-curang); server mengirim provisional: true. */
 export interface LeaderboardEntry {
   rank: number;
   name: string;
@@ -50,6 +51,8 @@ export interface LeaderboardEntry {
 }
 
 export interface LeaderboardData {
+  /** Selalu true: nilai dihitung server dari save unggahan klien, belum anti-curang. */
+  provisional?: boolean;
   /** Jumlah akun yang diranking (punya save VER 3 di slot 'main'). */
   total: number;
   /** 20 teratas (padanan limit cloud legacy). */
@@ -330,7 +333,8 @@ export function createBackend(opts: Options) {
 
     /**
      * Peringkat pemain (fase 6 subsistem 4): dihitung server dari save
-     * VER 3 yang diunggah — bukan klaim klien (spec §Cloud persistence).
+     * VER 3 yang diunggah pemain. SEMENTARA: isi save dikirim klien,
+     * jadi belum anti-curang (spec: label provisional).
      * Butuh login; gagal jaringan/kontrak → BackendError, tidak pernah
      * daftar karangan.
      */

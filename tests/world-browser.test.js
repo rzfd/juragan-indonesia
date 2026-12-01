@@ -3068,11 +3068,11 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         && lb.hook.total === 3 && lb.hook.me.username === 'budicloud' && lb.hook.me.mine === true
         && Math.abs(lb.hook.meRow.w - meWorth) < 1e-6 && lb.hook.meRow.src === 'server',
         'server-worth=' + lb.hook.meRow.w + ' vs node ' + meWorth);
-      check('W106b tampilan: 12 baris (9 NPC + 2 pemain + KAMU disorot) · KPI peringkat #' + expRank + ' (posisi gabungan legacy lbAll) · pill server · catatan "dihitung SERVER" · tombol muat ulang',
+      check('W106b tampilan: 12 baris (9 NPC + 2 pemain + KAMU disorot) · KPI peringkat #' + expRank + ' (posisi gabungan legacy lbAll) · pill server · catatan "SEMENTARA · dihitung SERVER · belum anti-curang" · tombol muat ulang',
         lb.title === 'Peringkat' && lb.rows === 12
         && lb.kpis[0] === '#' + expRank && lb.kpis[1] === '12'
         && /server$/.test(lb.kpis[2]) && lb.kamu.includes('Kamu')
-        && /dihitung SERVER/.test(lb.note) && lb.refresh === true
+        && /dihitung SERVER/.test(lb.note) && /SEMENTARA/.test(lb.note) && /belum anti-curang/.test(lb.note) && lb.refresh === true
         && lb.hook.rank === expRank,
         'kpi=' + lb.kpis.join(' | '));
     }

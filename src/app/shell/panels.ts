@@ -567,7 +567,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     } else if (lb.status === 'error') {
       notes = `<p class="note rd">Peringkat server gagal dimuat: ${esc(lb.error || 'galat tak dikenal')}. ${lb.data ? 'Menampilkan data terakhir yang berhasil (bisa basi).' : 'Menampilkan peringkat lokal (NPC + kamu) — pemain lain belum termuat.'}</p>`;
     } else if (lb.status === 'ok') {
-      notes = `<p class="note">Peringkat pemain dihitung SERVER dari save VER 3 yang diunggah (rumus kekayaan bersih legacy worth() — bukan klaim klien).${lb.data && !lb.data.me ? ' Save akunmu belum terunggah — baris Kamu masih memakai nilai lokal; unggah lewat "Simpan ke cloud".' : ''} NPC adalah pesaing simulasi lokal. Peringkat kamu = posisi di daftar gabungan (semantik legacy lbAll).</p>`;
+      notes = `<p class="note">Peringkat SEMENTARA: kekayaan pemain dihitung SERVER dari save VER 3 yang mereka unggah (rumus kekayaan bersih legacy worth()). Save dikirim dari perangkat pemain, jadi peringkat ini belum anti-curang.${lb.data && !lb.data.me ? ' Save akunmu belum terunggah — baris Kamu masih memakai nilai lokal; unggah lewat "Simpan ke cloud".' : ''} NPC adalah pesaing simulasi lokal. Peringkat kamu = posisi di daftar gabungan (semantik legacy lbAll).</p>`;
     } else {
       notes = '<p class="note">Peringkat server belum dimuat — menampilkan peringkat lokal (NPC + kamu).</p>';
     }

@@ -613,9 +613,13 @@ export async function buildApp(cfg, { pool, mailer, logger } = {}) {
   });
 
   // ---------- Leaderboard ----------
-  // Spec §Cloud persistence: "Server-verify competitive leaderboard" —
-  // nilai kekayaan dihitung SERVER dari save VER 3 yang sudah diunggah
-  // (tabel saves, slot 'main'), bukan klaim klien. Rumus = salinan worth()
+  // PERINGKAT SEMENTARA (provisional) — spec §Cloud persistence: "Server-verify
+  // competitive leaderboard OR disable/label provisional". Kekayaan dihitung
+  // SERVER dari save VER 3 yang diunggah (tabel saves, slot 'main'), tetapi
+  // isi save itu dikirim klien: pemain bisa mengunggah save hasil edit.
+  // Jadi ini BUKAN verifikasi server; respons membawa provisional: true dan
+  // UI wajib melabelinya sementara. Verifikasi sungguhan butuh ekonomi
+  // server-authoritative (lihat KNOWN-ISSUES). Rumus = salinan worth()
   // legacy (game.js 96-98 == src/ts/missions.ts): kas + bisnis (inv×0,7)
   // + aset (inv×0,75) + armada (harga×0,7×kondisi/100) + persediaan − utang.
   // Save non-VER3 / kolom inti bukan angka TIDAK diranking (jujur, tidak
@@ -665,6 +669,7 @@ export async function buildApp(cfg, { pool, mailer, logger } = {}) {
     });
     const myIdx = scored.findIndex((e) => e.userId === String(req.userId));
     return {
+      provisional: true,
       total: scored.length,
       entries: scored.slice(0, 20).map((e, i) => toEntry(e, i)),
       me: myIdx >= 0 ? toEntry(scored[myIdx], myIdx) : null,

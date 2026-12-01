@@ -5,8 +5,8 @@
 // legacy: rank = indexOf(me)+1 atas daftar gabungan).
 // Nilai pemain = hitungan SERVER atas save VER 3 yang diunggah
 // (GET /api/leaderboard, kontrak docs/BACKEND.md — spec §Cloud
-// persistence "Server-verify competitive leaderboard"), BUKAN klaim
-// klien. Tanpa data server (tamu / belum termuat / galat) baris KAMU
+// persistence). SEMENTARA/provisional: isi save dikirim klien, jadi
+// belum anti-curang dan wajib dilabel begitu di UI. Tanpa data server (tamu / belum termuat / galat) baris KAMU
 // jatuh ke kekayaan lokal dan dilabel 'lokal' secara jujur.
 // Modul ini TIDAK masuk ts-bundle legacy (dijaga tests/leaderboard.test.js).
 import type { LeaderboardData, LeaderboardEntry } from './backend';

@@ -568,7 +568,8 @@ async function main(): Promise<void> {
 
   /* ---------- fase 6 subsistem 4 — leaderboard (GET /api/leaderboard) ----------
    * Peringkat pemain = hitungan SERVER atas save VER 3 yang diunggah
-   * (bukan klaim klien — spec §Cloud persistence). Diambil SAAT seksi
+   * — SEMENTARA, belum anti-curang karena isi save dikirim klien
+   * (spec §Cloud persistence: label provisional). Diambil SAAT seksi
    * Peringkat dibuka / tombol "Muat ulang" (tanpa polling); tamu =
    * tampilan lokal jujur TANPA jaringan. Gagal jaringan/kontrak →
    * pesan jujur; data terakhir yang berhasil tetap tampil (dilabel).

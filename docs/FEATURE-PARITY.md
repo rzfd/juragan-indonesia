@@ -54,7 +54,7 @@ Baseline audit fase 0. Fungsi eksisting adalah otoritatif dan wajib dipertahanka
 - [x] Misi utama + harian + pencapaian (gems).
 - [x] Event & berita ekonomi (efek harga/permintaan), info ekonomi.
 - [x] Franchise: pratinjau terkunci (Lv 30, riset ops 3 + fr 1, royalti 5% omzet) — ~~gameplay mitra belum aktif~~ → **v3 fase 7 penutup (`db6fe82`): gameplay mitra AKTIF** — `sellFranchise` = sellfr 703 (fr.push base 8e6×beli/3 + inc 50 jt 'Biaya Franchise' KE BUKU + berita) + blok seksi Keuangan padanan vFranchise 545-549 (TERKUNCI 3 syarat/KPI pratinjau → TERBUKA baris mitra + "Jual lisensi" per kota terbuka, slot 5/level riset); royalti 5% tetap endDay; **misi m9 'Jual franchise pertama' terbuka + terklaim end-to-end (W114n/o/p)**.
-- [x] Leaderboard: rival NPC seeded + papan pemain (artifact DB di claude.ai; label provisional, belum divalidasi server). → v3 fase 6 subsistem 4 menggantikan papan provisional: seksi rail "Peringkat" di atas `GET /api/leaderboard` (backend sendiri) — worth dihitung SERVER dari save VER 3 terunggah (bukan klaim klien), NPC rival tetap lokal (aturan legacy `lbAll`), tamu/galat = label jujur.
+- [x] Leaderboard: rival NPC seeded + papan pemain (artifact DB di claude.ai; label provisional, belum divalidasi server). → v3 fase 6 subsistem 4 menggantikan papan provisional: seksi rail "Peringkat" di atas `GET /api/leaderboard` (backend sendiri) — worth dihitung SERVER dari save VER 3 terunggah; tetap **SEMENTARA/belum anti-curang** karena isi save dikirim klien (KNOWN-ISSUES #49), NPC rival tetap lokal (aturan legacy `lbAll`), tamu/galat = label jujur.
 - [x] Laporan lengkap: overview, per bisnis, per wilayah, komposisi beban.
 
 ## Idle, offline, persistensi

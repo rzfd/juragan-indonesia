@@ -48,9 +48,11 @@ Semua body JSON. Error selalu `{ "error": "<kode>", "message": "<teks Indonesia>
 | `PUT /api/saves/:slot` | Bearer | `{data, baseVersion, gameVersion?}` | `{slot, version, updatedAt}` | 409 `conflict` + `current` (salinan server atau null), 413 |
 | `GET /api/saves/:slot/history` | Bearer | – | `{history:[{version, gameVersion, sizeBytes, savedAt}]}` | |
 | `GET /api/saves/:slot/history/:version` | Bearer | – | `{version, gameVersion, data, savedAt}` | 404 |
-| `GET /api/leaderboard` | Bearer | – | `{total, entries:[{rank, name, username, level, worth, updatedAt, mine}], me}` | |
+| `GET /api/leaderboard` | Bearer | – | `{provisional: true, total, entries:[{rank, name, username, level, worth, updatedAt, mine}], me}` | |
 
 `entries` = 20 teratas; `me` = baris pemanggil (tetap dibawa walau di luar 20 teratas; `null` bila save akun belum pernah diunggah). `worth` **dihitung server** dari data save VER 3 slot `main` yang diunggah (rumus kekayaan bersih legacy: kas + bisnis inv×0,7 + aset inv×0,75 + armada harga×0,7×kondisi/100 + persediaan − utang) — bukan klaim klien (spec §Cloud persistence "Server-verify competitive leaderboard"). Save non-VER3 / kolom inti bukan angka tidak diranking (jujur, tanpa fabrikasi); urut worth menurun, seri → username naik. Hanya username + nama perusahaan (dari save) + level + worth yang dibocorkan — tanpa email.
+
+**Batas kejujuran:** server menghitung kekayaan dari isi save, tetapi isi save itu dikirim oleh klien lewat `PUT /api/saves/main`. Pemain yang mengedit save bisa menaikkan peringkatnya. Karena itu respons selalu `provisional: true` dan peringkat ini **tidak boleh disebut terverifikasi server**. Verifikasi sungguhan butuh ekonomi server-authoritative (server yang menjalankan simulasi), lihat KNOWN-ISSUES #49.
 
 `user` = `{id, username, email, displayName, emailVerified, createdAt}`. `session` = `{accessToken, refreshToken, expiresIn, tokenType}`.
 `username`: 3–24 karakter `A-Z a-z 0-9 _`. Password: 8–128 karakter, bukan password umum, tidak sama dengan username/email. `slot`: `^[a-z0-9_-]{1,32}$`.
@@ -79,7 +81,7 @@ const api = createBackend({ baseUrl: import.meta.env.VITE_API_URL ?? '' }); // '
 4. **Migrasi tamu:** setelah login pertama, kalau `getSave()` = `null` dan ada save tamu lokal → tawarkan "Pindahkan progres tamu ke akun ini?" → `putSave(guestState, 0)`.
 5. **Konflik:** `putSave` mengembalikan `{ok:false, conflict:true, current}` → modal pilihan cloud/lokal.
 6. **Logout:** `api.logout()` lalu kembali ke gerbang. **Lupa password:** `forgotPassword(email)` → selalu tampilkan "Jika email terdaftar, tautan sudah dikirim".
-7. **Leaderboard:** `api.leaderboard()` → `{total, entries, me}`. Nilai dihitung server dari save yang diunggah (bukan klaim klien); baris Kamu memakai nilai server bila save akunmu sudah terunggah, selain itu klien jujur menampilkan kekayaan lokal dengan label "lokal". NPC rival tetap data lokal (pesaing simulasi, aturan legacy `lbAll`). Tanpa server/otomatis-tamu: tampilkan jujur sebagai peringkat lokal — jangan pernah mengklaim terverifikasi server.
+7. **Leaderboard:** `api.leaderboard()` → `{total, entries, me}`. Nilai dihitung server dari save yang diunggah, tetapi isi save dikirim klien sehingga peringkat ini **SEMENTARA, belum anti-curang** (UI wajib melabelinya begitu); baris Kamu memakai nilai server bila save akunmu sudah terunggah, selain itu klien jujur menampilkan kekayaan lokal dengan label "lokal". NPC rival tetap data lokal (pesaing simulasi, aturan legacy `lbAll`). Tanpa server/otomatis-tamu: tampilkan jujur sebagai peringkat lokal — jangan pernah mengklaim terverifikasi server.
 
 ## Menjalankan
 
@@ -110,3 +112,4 @@ Node ≥22.12 disarankan (`test/client.test.js` mengimpor `src/ts/backend.ts` la
 - ⚠️ Pengiriman email SMTP belum diuji dengan server SMTP sungguhan (butuh kredensial pemilik). Tanpa SMTP, `MAIL_MODE=console` hanya mencetak tautan di log server.
 - ✅ UI game terhubung: gerbang login/daftar/tamu + pemulihan sesi (`5ef74ea`), migrasi tamu + modal konflik 409 + status sinkron (`13f0229`), profil & pengaturan akun — ganti nama perusahaan, ganti nama tampilan `PATCH /api/me`, ganti sandi `POST /api/me/password` dengan revokasi sesi (`9c5dd38`) — teruji node+browser **melawan mock yang mengimplementasikan kontrak tabel di atas** (`tests/auth.test.js` + `tests/cloud.test.js` + `tests/profile.test.js` + browser W85–W105); jalur melawan server hidup tetap `tests/server/` + blok G — SKIP jujur tanpa `TEST_DATABASE_URL` di lingkungan pengembangan (blocker #2 status).
 - ✅ Leaderboard: endpoint `GET /api/leaderboard` terverifikasi melawan **PostgreSQL 16 sungguhan** (docker lokal) — `server/test/leaderboard.test.js` 5 cek (worth dihitung server, skip non-VER3/rusak, top-20 + me di luar top, tie-break deterministik, akun tanpa save → me=null) + klien node 16 cek (`tests/leaderboard.test.js`) + browser W106–W108 (mock aturan salinan EKSAK). Catatan jujur: `server/test/client.test.js` (3 cek E2E klien TS) butuh Node ≥22 (type stripping) — di lingkungan pengembangan Node 20 sisanya 37/40 cek DB nyata hijau dengan `NODE_OPTIONS=--experimental-require-module` (Node ≥22.12 tidak butuh flag). Jalur produksi VPS pemilik tetap tidak diklaim teruji (blocker #2).
+- ⚠️ Leaderboard **belum anti-curang**: nilai dihitung server dari save unggahan klien (lihat "Batas kejujuran" di atas).
