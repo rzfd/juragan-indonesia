@@ -110,6 +110,16 @@
 // overflow, lalu ORIENTASI/matriks spec: lanskap 844×390 (kolom
 // gulir layar pendek), tablet 768×1024 (mengambang + pointer:coarse),
 // ponsel 360×800 & 430×932.
+// FASE 8 SUBSISTEM 3 (W121–W125): PWA + IndexedDB — sw.js vanilla
+// (navigasi network-first + aset stale-while-revalidate + /api/* selalu
+// jaringan) + manifest + ikon sprite asli (tools/build_pwa.py) di
+// dist-v3 via plugin vite pwa-static; SW terdaftar main.ts hanya build
+// produksi + http(s) (suite ini melayani hasil build → diuji SUNGGUHAN);
+// IndexedDB = cermin pemulihan (src/ts/idb.ts murni — uji node
+// tests/idb.test.js atas mock evented): rollover menulis cermin, key
+// dihapus → boot memulihkan + tulis-balik byte-identik; OFFLINE
+// (emulasi Playwright — perangkat fisik tidak diklaim): reload dilayani
+// SW cache → dunia boot + ekonomi maju offline.
 // KEJUJURAN LINGKUNGAN (diukur saat pengembangan, lihat KNOWN-ISSUES
 // #48): event loop headless tersendat 400–1000 ms per macro-task —
 // dblclick NYATA Playwright menghasilkan jarak dua event 'clicked'
@@ -157,7 +167,7 @@ function buildParsalJson() {
   st.lastTs = Date.now();
   return JSON.stringify(st);
 }
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 /** Bundel in-memory src/ts/economy.ts (pola tests/manage.test.js) —
  *  reproduksi node untuk paritas browser≡node di blok W51. */
@@ -1634,6 +1644,16 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
 
   // W64 demo fixture tanpa tawaran: hapus save pemain → boot demo → modal
   // offline tidak pernah terbuka (kebijakan jujur).
+  // FASE 8 SUBSISTEM 3: "perangkat tanpa save" kini bermakna tanpa save DI
+  // MANA PUN — cermin IndexedDB ikut dihapus supaya jalur fixture-demo yang
+  // DIUJI tetap "tidak ada save sama sekali" (pemulihan cermin memang harus
+  // menghidupkan save bila cermin masih ada — itu janji never-delete-progress).
+  await page.evaluate(() => new Promise(res => {
+    try {
+      const rq = indexedDB.deleteDatabase('juragan-indonesia-v3');
+      rq.onsuccess = rq.onerror = rq.onblocked = () => res(true);
+    } catch { res(false); }
+  }));
   await page.evaluate(() => localStorage.removeItem('juragan-indonesia-v3'));
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => {
@@ -4597,7 +4617,213 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     await mob.close();
   }
 
-  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF + INPUT KAMERA & MOBILE fase 6–8)',
+  /* ---------- FASE 8 SUBSISTEM 3 (W121–W125): PWA + IndexedDB ----------
+   * Spec §Product "Desktop/mobile/tablet/PWA" + §Architecture "IndexedDB
+   * + cloud untuk persistensi". Dibangun di dist-v3: sw.js (vanilla,
+   * navigasi network-first + aset stale-while-revalidate, /api/* SELALU
+   * jaringan) + manifest.webmanifest + ikon dari sprite ASLI game
+   * (tools/build_pwa.py, penskalaan pixel-art — bukan klaim HD).
+   * SW didaftarkan main.ts HANYA pada build produksi + http(s) — suite
+   * ini memang melayani dist-v3 HASIL BUILD, jadi wiring diuji SUNGGUHAN.
+   * IndexedDB = cermin pemulihan (src/ts/idb.ts murni): localStorage
+   * tetap kanonis; pemulihan HANYA saat key benar-benar kosong; cermin
+   * asing tidak dipulihkan (paritas node R1–R6).
+   * KEJUJURAN LINGKUNGAN: offline = emulasi Playwright (context.setOffline
+   * + SW cache), BUKAN perangkat fisik terputus; prompt-pasang PWA butuh
+   * HTTPS nyata + engagement — tidak diklaim, yang diuji: app shell
+   * terpasang + game boot + loop ekonomi jalan dari cache. */
+  {
+    // Blok deterministik sendiri: storage bersih → tamu + save pemain
+    // fixture-segar (lastTs segar → tanpa tawaran offline), lalu reload.
+    // (mock API blok cloud tetap aktif lintas reload — jatuh ke /api/*;
+    // fetch non-API lewat mock ke fetch ASLI → tetap melewati SW.)
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.evaluate(st => {
+      localStorage.setItem('juragan-indonesia-v3:prefs', JSON.stringify({ guest: true }));
+      localStorage.setItem('juragan-indonesia-v3', st);
+    }, freshJson());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
+
+    // W121 — manifest + ikon + meta (byte PNG dibaca dari IHDR, bukan
+    // klaim: dimensi file nyata harus cocok dengan sizes manifest).
+    const man = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="manifest"]');
+      const href = link ? link.getAttribute('href') : null;
+      let mf = null;
+      if (href) { try { mf = await (await fetch(href)).json(); } catch { mf = null; } }
+      const dims = {};
+      if (mf) {
+        for (const ic of mf.icons) {
+          try {
+            const r = await fetch(ic.src);
+            const b = new Uint8Array(await r.arrayBuffer());
+            const dv = new DataView(b.buffer);
+            dims[ic.src] = (b[0] === 0x89 && b[1] === 0x50) ? dv.getUint32(16) + 'x' + dv.getUint32(20) : null;
+          } catch { dims[ic.src] = null; }
+        }
+      }
+      const favicon = document.querySelector('link[rel="icon"]');
+      const apple = document.querySelector('link[rel="apple-touch-icon"]');
+      return {
+        href,
+        theme: (document.querySelector('meta[name="theme-color"]') || { content: null }).content,
+        favicon: favicon ? favicon.getAttribute('href') : null,
+        apple: apple ? apple.getAttribute('href') : null,
+        name: mf && mf.name, short: mf && mf.short_name, display: mf && mf.display,
+        lang: mf && mf.lang, start: mf && mf.start_url, bg: mf && mf.background_color,
+        icons: mf ? mf.icons.map(i => ({ src: i.src, sizes: i.sizes, purpose: i.purpose, dims: dims[i.src] })) : [],
+      };
+    });
+    check('W121 manifest PWA ter-link + ter-saji: href ./manifest.webmanifest · nama/pendek Juragan · display fullscreen · lang id · start ./ · latar+theme cream #F7F4EE · favicon+apple-touch · 3 ikon (any 192/512 + maskable 512) dengan DIMENSI FILE PNG nyata (IHDR) cocok sizes',
+      man.href === './manifest.webmanifest' && man.name === 'Juragan Indonesia' && man.short === 'Juragan'
+      && man.display === 'fullscreen' && man.lang === 'id' && man.start === './'
+      && man.bg === '#F7F4EE' && man.theme === '#F7F4EE'
+      && man.favicon === './icons/icon-32.png' && man.apple === './icons/icon-180.png'
+      && man.icons.length === 3
+      && man.icons.every(i => i.dims === i.sizes)
+      && man.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512'),
+      man.icons.map(i => i.src.replace('icons/', '') + '=' + i.dims).join(' · '));
+
+    // W122 — service worker: halaman TERKENDALI + precache app shell.
+    // SW terdaftar sejak boot pertama suite; bila aktivasi belum
+    // mengklaim klien ini, reload sekali (navigasi berikut pasti
+    // terkendali) — poll-until, bukan asumsi.
+    let controlled = false;
+    try {
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 12000 });
+      controlled = true;
+    } catch (e) { controlled = false; }
+    if (!controlled) {
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
+      try {
+        await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 12000 });
+        controlled = true;
+      } catch (e) { controlled = false; }
+    }
+    const sws = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const keys = await caches.keys();
+      const shell = keys.includes('ji-v3-shell-1') ? await caches.open('ji-v3-shell-1') : null;
+      const has = u => (shell ? shell.match(u).then(r => !!r) : Promise.resolve(false));
+      return {
+        script: reg && reg.active ? reg.active.scriptURL : null,
+        controlled: !!navigator.serviceWorker.controller,
+        keys,
+        index: await has('./index.html'),
+        nav: await has('./'),
+        atlasJson: await has('atlas.json'),
+        atlasPng: await has('atlas.png'),
+        manifest: await has('./manifest.webmanifest'),
+      };
+    });
+    check('W122 service worker app shell: terpasang dari ./sw.js · halaman TERKENDALI (clients.claim) · cache ji-v3-shell-1 memuat precache (./ + ./index.html + atlas.json/png + manifest)',
+      controlled && sws.controlled && !!sws.script && sws.script.endsWith('/sw.js')
+      && sws.keys.includes('ji-v3-shell-1')
+      && sws.index && sws.nav && sws.atlasJson && sws.atlasPng && sws.manifest,
+      sws.script);
+
+    // W123 — cermin IndexedDB SUNGGUHAN (browser Chromium asli): majukan
+    // ekonomi melewati rollover → persister.save → cermin ditulis;
+    // salinan IDB harus byte-sama dengan localStorage (kanonis).
+    const roll = await page.evaluate(() => window.__W3.debug.simHours(26));
+    await page.waitForFunction(() => {
+      const m = window.__W3.idb().mirror;
+      return m.writes >= 1 && !m.busy && !m.pending;
+    }, null, { timeout: 10000 });
+    const idb = await page.evaluate(async () => {
+      const lsRaw = localStorage.getItem('juragan-indonesia-v3');
+      const readIdb = key => new Promise(res => {
+        try {
+          const rq = indexedDB.open('juragan-indonesia-v3');
+          rq.onsuccess = () => {
+            try {
+              const db = rq.result;
+              const g = db.transaction('saves', 'readonly').objectStore('saves').get(key);
+              g.onsuccess = () => { res(g.result !== undefined ? g.result : null); db.close(); };
+              g.onerror = () => { res(null); db.close(); };
+            } catch { res(null); try { rq.result.close(); } catch { } }
+          };
+          rq.onerror = () => res(null);
+        } catch { res(null); }
+      });
+      const raw = await readIdb('juragan-indonesia-v3');
+      return {
+        day: window.__W3.snap().day,
+        recovered: window.__W3.idb().recovered,
+        lsDay: JSON.parse(lsRaw).day, lsV: JSON.parse(lsRaw).v,
+        idbHas: raw !== null,
+        idbDay: raw ? JSON.parse(raw).day : null, idbV: raw ? JSON.parse(raw).v : null,
+        idbEqLs: raw !== null && raw === lsRaw,
+      };
+    });
+    check('W123 cermin IndexedDB nyata: rollover ' + roll.rollovers + ' menulis cermin · salinan IDB byte-sama dengan localStorage (hari ' + idb.lsDay + ' · VER ' + idb.lsV + ') · boot ini TANPA pemulihan (localStorage kanonis ada)',
+      roll.rollovers >= 1 && idb.idbHas && idb.idbEqLs && idb.idbDay === idb.lsDay && idb.idbV === 3
+      && idb.recovered === null && idb.day === idb.lsDay);
+
+    // W124 — PEMULIHAN: key dasar DIHAPUS (localStorage dikosongkan) →
+    // boot memulihkan dari cermin + tulis-balik byte-identik.
+    const pre = await page.evaluate(() => ({
+      day: window.__W3.snap().day,
+      raw: localStorage.getItem('juragan-indonesia-v3'),
+    }));
+    await page.evaluate(() => localStorage.removeItem('juragan-indonesia-v3'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
+    const rec = await page.evaluate(() => ({
+      recovered: window.__W3.idb().recovered,
+      writeBack: window.__W3.idb().writeBack,
+      day: window.__W3.snap().day,
+      raw: localStorage.getItem('juragan-indonesia-v3'),
+    }));
+    check('W124 pemulihan IndexedDB: key dasar dihapus → boot memulihkan cermin (recovered key dasar · writeBack) · hari sama ' + pre.day + ' · localStorage tulis-balik byte-IDENTIK',
+      rec.recovered === 'juragan-indonesia-v3' && rec.writeBack === true
+      && rec.day === pre.day && rec.raw === pre.raw);
+
+    // W125 — OFFLINE (emulasi Playwright, jujur bukan perangkat fisik):
+    // navigasi dilayani SW dari cache → dunia boot penuh (atlas ikut)
+    // + loop ekonomi MAJU offline + interaksi panel tetap hidup.
+    const errsPreOffline = errors.length;
+    await page.context().setOffline(true);
+    let offBoot = false;
+    try {
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
+      offBoot = true;
+    } catch (e) { offBoot = false; }
+    const off = offBoot ? await page.evaluate(() => {
+      const m = window.__W3.debug.simHours(1);
+      return {
+        online: navigator.onLine,
+        controlled: !!navigator.serviceWorker.controller,
+        canvas: !!document.querySelector('#stage canvas'),
+        entities: window.__W3.sceneCheck().live,
+        day: window.__W3.snap().day,
+        hour: window.__W3.clock().hour,
+        simHours: m.hours,
+        bangun: !!document.querySelector('#bbar [data-bb="build"]'),
+      };
+    }).catch(() => null) : null;
+    await page.context().setOffline(false);
+    check('W125 OFFLINE (emulasi): reload dilayani SW cache → dunia boot (kanvas + ' + (off ? off.entities : '?') + ' entitas) · terkendali SW · ekonomi MAJU offline (simHours 1 → hari ' + (off ? off.day : '?') + ' jam ' + (off ? off.hour : '?') + ') · bar bawah tetap hidup · navigator.onLine=' + (off ? off.online : '?'),
+      !!off && off.controlled && off.canvas && off.entities > 0
+      && off.simHours === 1 && off.bangun,
+      offBoot ? 'boot-ok' : 'BOOT GAGAL');
+    // Klasifikasi jujur derau offline (bukan galat aplikasi): pesan sumber
+    // jaringan dari emulasi dibuang SETELAH dipastikan kelasnya — galat
+    // nyata lainnya tetap dihitung di sapuan W111.
+    const added = errors.splice(errsPreOffline);
+    const offNoise = added.filter(m => /net::|ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(m));
+    for (const m of added) if (!offNoise.includes(m)) errors.push(m);
+    if (offNoise.length) console.log('  (offline: ' + offNoise.length + ' pesan derau jaringan emulasi dibuang secara terklasifikasi)');
+
+    // kembali online + reload bersih untuk sapuan akhir.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
+  }
+
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF + INPUT KAMERA & MOBILE + PWA/INDEXEDDB fase 6–8)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

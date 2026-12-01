@@ -123,7 +123,8 @@ import { createBuildLayer, type BuildLayer } from './world/buildLayer';
 import { createBuildMode, type BuildMode } from './buildMode';
 import { createMoveMode, type CityTool, type MoveMode, type PickedInfo } from './moveMode';
 import { createSheet } from './sheet';
-import { loadSave, makePersister, migrateBackupKey, newGameBackupKey, readRawSave, writeRawSave } from './persist';
+import { loadSave, makePersister, migrateBackupKey, newGameBackupKey, readRawSave, recoverSaveFromIdb, writeRawSave } from './persist';
+import { createIdbMirror } from '../ts/idb';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
 import { createPanel, type CtxPanel, type SectionId } from './shell/panels';
@@ -150,6 +151,27 @@ const savePrefs = (p: { guest?: boolean }): void => {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* hilang tak masalah */ }
 };
 
+/**
+ * FASE 8 SUBSISTEM 3 — PWA: daftarkan service worker app shell (sw.js
+ * diakar dist — scope '/'). Dipanggil main() SEKARANG non-blocking.
+ * JUJUR: build produksi saja (dev tanpa SW — cache basi tidak pernah
+ * mengganggu pengembangan); http(s) saja (file:// tanpa SW); navigator
+ * tanpa serviceWorker → no-op; setiap kegagalan = console.info, TIDAK
+ * PERNAH error halaman — PWA adalah lapisan tambahan, bukan prasyarat.
+ */
+function registerServiceWorker(): void {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env;
+    const prod = !!env && env.PROD === true;
+    const httpish = location.protocol === 'http:' || location.protocol === 'https:';
+    if (!prod || !httpish || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('./sw.js').then(
+      reg => console.info('Service worker v3 terpasang (scope ' + reg.scope + ') — app shell siap dipakai offline.'),
+      err => console.info('Service worker tidak terpasang (game tetap jalan normal): ' + err),
+    );
+  } catch { /* fail-soft: PWA tidak pernah mematikan boot */ }
+}
+
 async function main(): Promise<void> {
   const errs = validateCatalog();
   if (errs.length) console.error('validateCatalog', errs);
@@ -158,6 +180,18 @@ async function main(): Promise<void> {
   const atlasJson: AtlasJson = await fetch('atlas.json').then(r => r.json());
   const atlasIndex: AtlasIndex = Object.fromEntries(
     Object.entries(atlasJson.frames).map(([k, f]) => [k, f.frame]));
+
+  /* ---------- fase 8 subsistem 3 — PWA: service worker app shell ----------
+   * Register SEKARANG (non-blocking — tidak menunggu gerbang dunia)
+   * supaya precache (index/atlas/manifest) mulai mengisi sejak boot.
+   * HANYA build produksi (import.meta.env.PROD — dev tetap TANPA SW
+   * agar cache basi tidak pernah mengganggu pengembangan), protokol
+   * http(s) (file:// jujur tanpa SW), navigator yang mendukung. Gagal
+   * mendaftar = console.info jujur; game tetap jalan normal (PWA
+   * tidak pernah mematikan jalur boot). sw.js tidak pernah menyentuh
+   * /api/* (auth/cloud/leaderboard SELALU jaringan) — uji browser W121–
+   * W125. */
+  void registerServiceWorker();
 
   /* ---------- fase 6 — gerbang akun (backend sendiri, docs/BACKEND.md) ----------
    * Urutan boot spec §Application flow: restore session → login/register/
@@ -223,8 +257,20 @@ async function main(): Promise<void> {
   // di start(); salinan asli ke key cadangan — never delete progress),
   // jika tidak fixture demo — hari 62 jam 0 (malam, tint aktif). Demo
   // fixture TIDAK menimpa save pemain (kebijakan src/app/persist.ts).
+  //
+  // FASE 8 SUBSISTEM 3 — cermin IndexedDB dipulihkan LEBIH DULU (hanya
+  // bila key aktif BENAR-BENAR kosong; save yang ada TIDAK PERNAH
+  // ditimpa) supaya loadSave berjalan persis jalur normal di atas
+  // progres yang sama. Cermin ditulis ulang oleh persister setiap save
+  // (fire-and-forget; bahkan saat localStorage menolak kuota).
+  const idbMirror = createIdbMirror();
+  const idbRecovery = await recoverSaveFromIdb(saveKey);
+  if (idbRecovery.restored) {
+    console.info('Save localStorage di ' + saveKey + ' kosong — dipulihkan dari cermin IndexedDB.'
+      + (idbRecovery.writeBack ? ' Salinan ditulis balik ke localStorage.' : ' GAGAL menulis balik ke localStorage (kuota?) — salinan IndexedDB tetap utuh.'));
+  }
   const { state, origin, migrated } = loadSave(saveKey);
-  const persister = makePersister(origin, () => saveKey);
+  const persister = makePersister(origin, () => saveKey, idbMirror);
 
   /* ---------- fase 7 subsistem 2 — mesin audio (salinan EKSAK legacy) ----------
    * src/ts/audio.ts = AU/auInit/auApply/tone/auMusic/sfx v2.js 34–44
@@ -1341,6 +1387,15 @@ async function main(): Promise<void> {
       migrate: () => ({
         fields: migrated,
         backup: migrated ? readRawSave(migrateBackupKey(saveKey)) : null,
+      }),
+      /** Hook uji fase 8 subsistem 3 — cermin IndexedDB: key yang
+       *  dipulihkan boot ini (null bila tanpa pemulihan), berhasilkah
+       *  tulis-balik, dan keadaan penulis cermin (antrean/busy/
+       *  penulisan/galat — cermin fail-soft, galat hanya dihitung). */
+      idb: () => ({
+        recovered: idbRecovery.restored ? idbRecovery.key : null,
+        writeBack: idbRecovery.writeBack,
+        mirror: idbMirror.state(),
       }),
       /** Hook uji fase 7 — state tutorial: langkah aktif, skip, total
        *  langkah (6 legacy + 3 perluasan spec), permata, label kartu

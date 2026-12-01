@@ -20,10 +20,18 @@
 // - Rumus penulisan menyalin save() legacy (game.js baris 241) minus
 //   cloudSave(): stempel saved + localAt/lastTs, lalu JSON utuh ke
 //   localStorage di key aktif.
+// FASE 8 SUBSISTEM 3 — CERMIN IndexedDB (src/ts/idb.ts): setiap save
+// sukses juga MENAWARKAN salinan JSON yang sama ke cermin IndexedDB
+// (parameter opsional mirror — fire-and-forget, ditawarkan juga saat
+// localStorage gagal kuota), dan boot memulihkan salinan itu HANYA
+// bila key aktif benar-benar kosong (recoverSaveFromIdb — save yang
+// ada TIDAK PERNAH ditimpa; paritas aturan never-overwrite fase 6).
 import type { SaveState } from '../ts/types';
 import { SAVE_KEY_BASE, SAVE_VERSION } from '../ts/types';
 import { migrateSave } from '../ts/migrate';
 import type { MigrateReport } from '../ts/migrate';
+import { idbReadSave } from '../ts/idb';
+import type { IdbFactoryLike } from '../ts/idb';
 import fixture from '../../tests/fixtures/save-v3.json';
 
 export type SaveOrigin = 'local' | 'fixture';
@@ -109,12 +117,54 @@ export interface SaveStats {
   lastWrite: number;
 }
 
+/** Antarmuka cermin IndexedDB (dipenuhi createIdbMirror src/ts/idb.ts;
+ *  dipakai makePersister sebagai parameter OPSIONAL supaya pemanggil
+ *  lama — termasuk test — tetap kompatibel). */
+export interface SaveMirror {
+  offer(key: string, raw: string): void;
+}
+
+export interface IdbRecovery {
+  /** Key yang diperiksa. */
+  key: string;
+  /** Salinan IndexedDB benar-benar dipulihkan ke key aktif? */
+  restored: boolean;
+  /** Tulis-balik ke localStorage berhasil? (false bila restored false
+   *  atau kuota menolak — salinan IndexedDB tetap utuh). */
+  writeBack: boolean;
+}
+
+/**
+ * FASE 8 SUBSISTEM 3 — pemulihan save dari cermin IndexedDB, dipanggil
+ * di boot SEBELUM loadSave: bila localStorage di key aktib BENAR-BENAR
+ * kosong (dikosongkan browser/kuota/limpahan), salinan cermin VER 3
+ * ditulis balik ke localStorage sehingga loadSave berjalan persis
+ * jalur normal. JUJUR: key yang TIDAK kosong (sehat MAUPUN versi
+ * asing) TIDAK PERNAH ditimpa dari IndexedDB (aturan never-overwrite
+ * fase 6 tetap); salinan cermin yang asing/rusak tidak dipulihkan.
+ */
+export async function recoverSaveFromIdb(
+  key: string = SAVE_KEY_BASE,
+  ctor?: () => IdbFactoryLike | null,
+): Promise<IdbRecovery> {
+  if (readRawSave(key) !== null) return { key, restored: false, writeBack: false };
+  const raw = await idbReadSave(key, ctor);
+  if (!raw || !validSaveJson(raw)) return { key, restored: false, writeBack: false };
+  return { key, restored: true, writeBack: writeRawSave(key, raw) };
+}
+
 /**
  * Simpan state (padanan save() game.js baris 241 tanpa cloud) ke key aktif
  * (keyOf — fase 6: key dasar tamu / key akun; default key dasar). Return
  * false bila demo fixture (tidak menimpa save pemain) atau tulis gagal.
+ * FASE 8 SUBSISTEM 3: mirror (opsional) menerima salinan JSON yang sama
+ * SETELAH percobaan localStorage — ditawarkan BAHKAN saat localStorage
+ * gagal (kuota): cermin IndexedDB berkuota jauh lebih besar sehingga
+ * progres tetap awet dan bisa dipulihkan di boot berikutnya. Demo
+ * fixture TIDAK PERNAH dicerminkan (origin 'local' saja — kebijakan
+ * fixture-tidak-menimpa berlaku juga ke cermin).
  */
-export function makePersister(origin: SaveOrigin, keyOf: () => string = () => SAVE_KEY_BASE): {
+export function makePersister(origin: SaveOrigin, keyOf: () => string = () => SAVE_KEY_BASE, mirror?: SaveMirror): {
   save(state: SaveState): boolean;
   stats(): SaveStats;
 } {
@@ -122,14 +172,17 @@ export function makePersister(origin: SaveOrigin, keyOf: () => string = () => SA
   return {
     save(state) {
       if (origin !== 'local') return false;
+      state.saved = { d: state.day, h: state.hour };
+      state.localAt = Date.now();
+      state.lastTs = Date.now();
+      const raw = JSON.stringify(state);
+      let ok = true;
       try {
-        state.saved = { d: state.day, h: state.hour };
-        state.localAt = Date.now();
-        state.lastTs = Date.now();
-        localStorage.setItem(keyOf(), JSON.stringify(state));
+        localStorage.setItem(keyOf(), raw);
         writes++; lastWrite = Date.now();
-        return true;
-      } catch { return false; }
+      } catch { ok = false; }
+      if (mirror) mirror.offer(keyOf(), raw);
+      return ok;
     },
     stats() { return { origin, writes, lastWrite }; },
   };
