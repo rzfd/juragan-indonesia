@@ -57,7 +57,7 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
     return b;
   };
   const VEHICLE = new Set(['motor', 'kurir', 'angkot', 'truck']);
-  const walk = new Map<number, { x: number; y: number; d: number; still: number }>();
+  const walk = new Map<number, { x: number; y: number; d: number; still: number; ax: number; ay: number; up: boolean }>();
 
   const obtain = (): Sprite => {
     const sp = pool.pop();
@@ -77,20 +77,22 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
       const seen = new Set<number>();
       for (const v of views) {
         // aktor dunia memakai model 3D bila ada (potret UI tetap ilustrasi asli)
-        let tex = sheet.textures[v.key + '3d'] ?? sheet.textures[v.key];
-        if (!tex) continue;
-        // animasi langkah: pejalan 3D berganti bingkai kaki sesuai JARAK tempuh (diam = berdiri)
-        const fa = sheet.textures[v.key + '3d_a'], fb = sheet.textures[v.key + '3d_b'];
-        if (fa && fb) {
-          const w = walk.get(v.id);
-          if (!w) walk.set(v.id, { x: v.x, y: v.y, d: 0, still: 1 });
-          else {
-            const step = Math.hypot(v.x - w.x, v.y - w.y);
-            w.x = v.x; w.y = v.y;
-            if (step > 0.02 && step < 20) { w.d += step; w.still = 0; } else w.still += dt;
-            if (w.still < 0.25) tex = Math.floor(w.d / 3.2) % 2 ? fb : fa;
-          }
-        } // frame atlas hilang → jangan crash dunia
+        const base = sheet.textures[v.key + '3d'] ? v.key + '3d' : v.key;
+        let tex = sheet.textures[base];
+        if (!tex) continue; // frame atlas hilang → jangan crash dunia
+        // jejak gerak: jarak tempuh (bingkai langkah) + arah layar (tampak belakang saat menjauh)
+        let w = walk.get(v.id);
+        if (!w) { w = { x: v.x, y: v.y, d: 0, still: 1, ax: v.x, ay: v.y, up: false }; walk.set(v.id, w); }
+        else {
+          const step = Math.hypot(v.x - w.x, v.y - w.y);
+          w.x = v.x; w.y = v.y;
+          if (step > 0.02 && step < 20) { w.d += step; w.still = 0; } else w.still += dt;
+          if (step >= 20) { w.ax = v.x; w.ay = v.y; }                 // teleport/lintasan baru: mulai lagi
+          else if (Math.hypot(v.x - w.ax, v.y - w.ay) > 5) { w.up = v.y < w.ay - 1.2; w.ax = v.x; w.ay = v.y; }
+        }
+        const frame = sheet.textures[base + '_a'] && w.still < 0.25 ? (Math.floor(w.d / 3.2) % 2 ? '_b' : '_a') : '';
+        const up = w.up && !!sheet.textures[base + frame + '_n'];
+        tex = sheet.textures[base + frame + (up ? '_n' : '')] ?? tex;
         seen.add(v.id);
         let sp = active.get(v.id);
         if (!sp) {
@@ -104,7 +106,7 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
         sp.position.set(v.x, v.y);
         sp.width = v.w;
         sp.height = v.w * (tex.height / tex.width);
-        const want = v.flip ? -1 : 1;
+        const want = v.flip !== up ? -1 : 1;   // tampak belakang dicerminkan terbalik dari tampak depan
         let f = facing.get(v.id);
         if (f === undefined || dt <= 0) f = want;                 // aktor baru / tanpa dt: langsung
         else f += Math.max(-FLIP_RATE * dt, Math.min(FLIP_RATE * dt, want - f));

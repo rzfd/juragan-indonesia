@@ -1093,13 +1093,18 @@ def _car_body(L, Wd, h1, h2, col, roofc, cab0, cab1, slant=0.05):
     gl = M('4a9cc8', rough=0.05)
     e = 0.003
     solid([(b + e, -w0 + 0.02, z0 + 0.012), (b + e, w0 - 0.02, z0 + 0.012), (b - slant + e, w1 - 0.012, z1 - 0.014), (b - slant + e, -w1 + 0.012, z1 - 0.014)], [(0, 1, 2, 3)], gl)
+    r0, r1 = a - e, a + slant * 0.5 - e                                          # kaca belakang + lampu rem
+    solid([(r0, -w0 + 0.03, z0 + 0.02), (r0, w0 - 0.03, z0 + 0.02), (r1, w1 - 0.02, z1 - 0.02), (r1, -w1 + 0.02, z1 - 0.02)], [(0, 1, 2, 3)], gl)
+    for sg in (-1, 1):
+        box(-L / 2 - 0.002, sg * (Wd / 2 - 0.035), 0.1, 0.006, 0.03, 0.03, M('d93a2e', emit=1.2), 0.0)
     return z0, z1, w0, w1, gl
 
 def _side_glass(x0, x1, z0, z1, w0, w1, gl, n):
     dw = (x1 - x0) / n
     for k in range(n):
         a, b = x0 + k * dw + 0.008, x0 + (k + 1) * dw - 0.008
-        solid([(a, -w0 - 0.003, z0 + 0.014), (b, -w0 - 0.003, z0 + 0.014), (b, -w1 - 0.003, z1 - 0.016), (a, -w1 - 0.003, z1 - 0.016)], [(0, 1, 2, 3)], gl)
+        for sg in (-1, 1):                                                      # kedua sisi (sisi +y terlihat di tampak belakang)
+            solid([(a, sg * (w0 + 0.003), z0 + 0.014), (b, sg * (w0 + 0.003), z0 + 0.014), (b, sg * (w1 + 0.003), z1 - 0.016), (a, sg * (w1 + 0.003), z1 - 0.016)], [(0, 1, 2, 3)], gl)
 
 def _lights(x, w, z):
     for sgn in (-1, 1):
@@ -1132,6 +1137,12 @@ def v_truck():
     box(-0.1, 0, 0.095, 0.43, 0.24, 0.26, M('f7f4ec', kind='bandsx', hx2='e2ddd0', scale=60, rough=0.5), 0.014)
     box(-0.1, -0.122, 0.2, 0.34, 0.004, 0.06, M('2f9d6f'), 0.0)
     box(-0.1, -0.122, 0.17, 0.34, 0.004, 0.018, M('f29b32'), 0.0)
+    box(-0.1, 0.122, 0.2, 0.34, 0.004, 0.06, M('2f9d6f'), 0.0)
+    box(-0.1, 0.122, 0.17, 0.34, 0.004, 0.018, M('f29b32'), 0.0)
+    box(-0.317, 0, 0.11, 0.004, 0.2, 0.22, M('e4dfd2'), 0.0)                      # pintu boks belakang
+    box(-0.32, 0, 0.11, 0.004, 0.008, 0.22, M('8b979d'), 0.0)
+    for sg in (-1, 1):
+        box(-0.312, sg * 0.1, 0.07, 0.006, 0.03, 0.02, M('d93a2e', emit=1.2), 0.0)
     _lights(0.322, 0.085, 0.11)
     box(0.33, 0, 0.06, 0.02, 0.22, 0.03, M('c9d1d6', rough=0.4), 0.006)
     for sgn in (-1, 1):
@@ -1273,6 +1284,10 @@ MODELS = {
     'payung3d_a': (lambda: c_payung(1), None), 'payung3d_b': (lambda: c_payung(-1), None),
 }
 
+# tampak belakang (akhiran _n): model yang sama diputar 180 derajat, dipakai saat aktor bergerak menjauhi kamera
+for _k in ('angkot', 'truck', 'motor', 'kurir', 'staf3d', 'staf3d_a', 'staf3d_b', 'bos3d', 'bos3d_a', 'bos3d_b', 'payung3d', 'payung3d_a', 'payung3d_b'):
+    MODELS[_k + '_n'] = MODELS[_k]
+
 PAD_ASPECT = {'lampu': 2.6, 'pohon2': 1.4, 'kelapa': 1.0}
 FIXED_BOX = {'staf3d': (40, 64), 'bos3d': (40, 64), 'payung3d': (70, 84)}   # (lebar, tinggi) kanvas tetap, jangkar bawah-tengah
 
@@ -1337,6 +1352,12 @@ def render(key, icon=False):
     _flat.clear()
     s, cam = setup()
     fn()
+    if key.endswith('_n'):
+        bpy.context.view_layer.update()
+        rot = Matrix.Rotation(math.pi, 4, 'Z')
+        for o in list(s.collection.objects):
+            if o.type in ('MESH', 'FONT'):
+                o.matrix_world = rot @ o.matrix_world
     if disp:                       # skala bangunan: alas sedikit melebihi petak (konvensi sprite lama, lebar 122)
         bpy.context.view_layer.update()
         sc = Matrix.Scale(scale, 4)
