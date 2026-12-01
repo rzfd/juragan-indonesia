@@ -89,7 +89,7 @@ Dunia dirombak agar terasa nyata (medan bertekstur menyatu, jalan aspal, sungai/
 
 ## 5c. Pembaruan 2026-12-02 (lanjutan): seluruh sprite dunia jadi model 3D
 
-Atas permintaan pemilik, semua bangunan (14), pohon, lampu, kendaraan, perahu, dan pejalan kaki di dunia dimodelkan 3D secara prosedural dan dirender dengan Blender (`tools/blender/render_sprites.py`); pegunungan latar juga render 3D (`tools/blender/render_backdrop.py`). Atlas v3 memakai `assets/sprites3d/`; jalur legacy tidak berubah. Menyusul: rumah warga, jembatan, awan, ikon aplikasi, dan bingkai langkah pejalan kaki. Keterbatasan jujur: model low-poly sederhana, tanah/jalan/air masih gambar kode 2D, potret UI masih ilustrasi lama (KNOWN-ISSUES #55). Hasil test: lihat CHANGELOG entri yang sama. Screenshot: `docs/design/qa/2026-12-02-3d/`.
+Atas permintaan pemilik, semua bangunan (14), pohon, lampu, kendaraan, perahu, dan pejalan kaki di dunia dimodelkan 3D secara prosedural dan dirender dengan Blender (`tools/blender/render_sprites.py`); pegunungan latar juga render 3D (`tools/blender/render_backdrop.py`). Atlas v3 memakai `assets/sprites3d/`; jalur legacy tidak berubah. Menyusul: rumah warga, jembatan, awan, ikon aplikasi, dan bingkai langkah pejalan kaki. Keterbatasan jujur: model low-poly sederhana, tanah/jalan/air masih gambar kode 2D, potret UI masih ilustrasi lama (KNOWN-ISSUES #55). Hasil test build akhir: `npm test` 500/500, suite browser 269/269, legacy byte-identik. Screenshot: `docs/design/qa/2026-12-02-3d/`.
 
 ## 6. Keterbatasan (jujur)
 

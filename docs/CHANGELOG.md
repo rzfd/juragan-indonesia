@@ -17,7 +17,7 @@ Permintaan pemilik: "buat jadi 3D desainnya semua". Plugin `blender-skills` tida
 - Papan nama memakai nama jenis usaha generik dari katalog (WARUNG, KOPI, RESTO, MINI MARKET, GAME CENTER, HOTEL, GUDANG, PABRIK) — tidak ada merek nyata.
 - Juga: kilas berita game, kunang-kunang malam di sekitar air/sawah, mode foto (tombol **H**).
 - Screenshot: `docs/design/qa/2026-12-02-3d/`.
-- Test: `npm test` 500/500 · suite browser 269/269 (build dengan bangunan, gunung, perahu, rumah warga, animasi langkah) · legacy byte-identik `e91c2394…`.
+- Test (build akhir, termasuk jembatan, awan, ikon, tampak belakang): `npm test` 500/500 · suite browser 269/269 · legacy byte-identik `e91c2394…` · profil headless tanpa error konsol (lihat PERFORMANCE-REPORT).
 
 ## 2026-12-02 — Putaran poles ketiga: aktor menapak tanah, malam hidup, umpan balik sentuhan
 
