@@ -5027,6 +5027,36 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
       await page.click('#bbar [data-speed="1"]');
     }
 
+    // W132 — ARAHAN BERMAIN (data nyata): kartu "Tujuan berikutnya", lencana
+    // level penanda, pintasan Spasi = jeda, tooltip bangunan saat hover.
+    {
+      const g0 = await page.evaluate(() => ({
+        goal: (() => { const c = document.getElementById('goalcard'); return c && !c.hidden ? { name: document.getElementById('goalname').textContent, w: document.getElementById('goalbar').style.width, rew: document.getElementById('goalrew').textContent } : null; })(),
+        spark: !!document.querySelector('#sumspark svg polyline'),
+        paused0: window.__W3.clock().paused,
+      }));
+      await page.evaluate(() => document.activeElement && document.activeElement.blur());
+      await page.keyboard.press(' ');
+      await page.waitForTimeout(150);
+      const p1 = await page.evaluate(() => window.__W3.clock().paused);
+      await page.keyboard.press(' ');
+      await page.waitForTimeout(150);
+      const p2 = await page.evaluate(() => window.__W3.clock().paused);
+      check('W132a kartu "Tujuan berikutnya" dari misi utama nyata (' + (g0.goal ? g0.goal.name + ' · ' + g0.goal.w + ' · ' + g0.goal.rew : 'tidak ada') + ') · tren laba 7 hari tampil=' + g0.spark,
+        !!g0.goal && g0.goal.name.length > 3 && /%$/.test(g0.goal.w) && g0.goal.rew.length > 1 && g0.spark);
+      check('W132b pintasan Spasi = jeda/lanjut (paused ' + g0.paused0 + '→' + p1 + '→' + p2 + ')', p1 === !g0.paused0 && p2 === g0.paused0);
+      // tooltip: arahkan pointer ke petak resto (3,4) → nama + level + pendapatan hari ini
+      await page.click('#reset');
+      await page.waitForTimeout(900);
+      const pt = await page.evaluate(() => { const r = document.querySelector('#stage canvas').getBoundingClientRect(); const p = window.__W3.toScreen(400, 325); return { x: r.left + p.x, y: r.top + p.y }; });
+      await page.mouse.move(pt.x - 6, pt.y - 4);
+      await page.mouse.move(pt.x, pt.y, { steps: 3 });
+      await page.waitForTimeout(250);
+      const tip = await page.evaluate(() => { const t = document.getElementById('wtip'); return t && !t.hidden ? t.textContent : ''; });
+      check('W132c tooltip bangunan saat hover: "' + tip + '"', /Lv \d+/.test(tip) && /Hari ini/.test(tip));
+      await page.mouse.move(5, 300);
+    }
+
     // W130e — P0-4: tanpa ?debug=1 kontrol paritas/kamera dev & fps TIDAK terlihat pemain.
     {
       const pg = await browser.newPage({ viewport: { width: 1280, height: 720 } });

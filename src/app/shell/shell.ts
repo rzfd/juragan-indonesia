@@ -167,6 +167,8 @@ export interface Shell {
   toast(msg: string, kind?: 'good' | 'bad' | 'or'): void;
   /** Game feel — spanduk perayaan singkat (naik level); klik tembus ke dunia. */
   celebrate(title: string, sub?: string): void;
+  /** Rekap tutup buku harian (angka buku nyata) — pil kecil 4 dtk di bawah jam. */
+  dayRecap(day: number, netText: string, good: boolean): void;
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
@@ -254,6 +256,7 @@ export function createShell(d: ShellDeps): Shell {
       <div><i class="ki up" aria-hidden="true">▲</i><span><small>Pendapatan</small><b class="gn" id="suminc">—</b></span></div>
       <div><i class="ki dn" aria-hidden="true">▼</i><span><small>Pengeluaran</small><b class="rd" id="sumexp">—</b></span></div>
     </div>
+    <div id="sumspark"></div>
     <div id="sumbody" hidden></div>`;
 
   /* ---------- popover notifikasi & pengaturan ---------- */
@@ -282,7 +285,8 @@ export function createShell(d: ShellDeps): Shell {
     <div class="prow"><span class="grow">Musik</span><input type="range" id="vol_mus" data-vol="mus" min="0" max="100" value="30" style="max-width:180px"></div>
     <div class="prow"><span class="grow">Efek suara</span><input type="range" id="vol_sfx" data-vol="sfx" min="0" max="100" value="60" style="max-width:180px"></div>
     <div class="prow"><span class="mut small">Semua suara dibuat langsung oleh game (tanpa file musik dari luar).</span></div>
-    <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>`;
+    <div class="prow click" id="g-reset"><span class="grow">Kamera reset</span><span aria-hidden="true">↺</span></div>
+    <div class="prow"><span class="mut small">Pintasan: <b>Spasi</b> jeda · <b>1 / 2 / 4</b> kecepatan · <b>B</b> bangun · <b>WASD</b>/panah geser kamera · klik ganda fokus.</span></div>`;
 
   /* ---------- kartu tutorial (fase 7 — padanan tutCard v2.js 32) ----------
    * Ikon buku = salinan SVG legacy; pointer-events NONE pada kartu supaya
@@ -307,8 +311,12 @@ export function createShell(d: ShellDeps): Shell {
   cheer.id = 'cheer';
   cheer.hidden = true;
   cheer.setAttribute('role', 'status');
-  let cheerTimer = 0, lastCash: number | null = null;
-  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar, cheer);
+  let cheerTimer = 0, lastCash: number | null = null, recapTimer = 0;
+  const recap = document.createElement('div');
+  recap.id = 'dayrecap';
+  recap.hidden = true;
+  recap.setAttribute('role', 'status');
+  document.body.append(hud, rail, sum, notes, gear, tutcardEl, toastsEl, bbar, devbar, cheer, recap);
   // QA visual P0-4 — kontrol paritas/kamera & penghitung fps hanya untuk
   // pengembang (?debug=1); "Kamera reset" pemain ada di popover pengaturan.
   document.body.classList.toggle('debug', DEBUG);
@@ -573,6 +581,19 @@ export function createShell(d: ShellDeps): Shell {
     },
     setTutorial(v) { paintTutorial(v); },
     toast(msg, kind) { pushToast(msg, kind || 'good'); },
+    dayRecap(day, netText, good) {
+      recap.innerHTML = '<span></span><b></b>';
+      (recap.querySelector('span') as HTMLElement).textContent = `Hari ${day} ditutup · laba`;
+      const b = recap.querySelector('b') as HTMLElement;
+      b.textContent = netText;
+      b.className = good ? 'gn' : 'rd';
+      recap.hidden = false;
+      recap.classList.remove('show');
+      void recap.offsetWidth;
+      recap.classList.add('show');
+      window.clearTimeout(recapTimer);
+      recapTimer = window.setTimeout(() => { recap.hidden = true; }, 4000);
+    },
     celebrate(title, sub) {
       cheer.innerHTML = '<b></b><span></span>';
       (cheer.querySelector('b') as HTMLElement).textContent = title;

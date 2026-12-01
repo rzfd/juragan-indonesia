@@ -2,6 +2,15 @@
 
 Format: satu entri per milestone; ambil dari `git log --oneline`. Fase rinci di `docs/ROADMAP.md`, status di `docs/IMPLEMENTATION-STATUS.md`.
 
+## 2026-12-02 — Putaran poles kedua: lanskap, arahan bermain, gerak UI
+
+- **Lanskap**: sawah berpetak (pematang, larik padi, sebagian tergenang) di empat lokasi; bintang dan bulan sabit di belakang pegunungan saat malam; bayangan awan berarak di atas kota; kota kecil beratap genteng di kejauhan; cipratan hujan di tanah saat hujan.
+- **Arahan bermain**: kartu **"Tujuan berikutnya"** (misi utama pertama yang belum diklaim, progres & hadiah dari data misi nyata; "Klaim!" saat selesai); **tooltip bangunan** saat pointer di atasnya (nama, level, pendapatan hari ini dari buku, status dijeda/bahan kurang); **rekap tutup buku** harian (pil 4 detik berisi laba hari yang baru ditutup dari riwayat).
+- **Pintasan papan ketik**: Spasi = jeda, 1/2/4 = kecepatan, B = bangun (tidak aktif saat mengetik, saat modal/gerbang terbuka).
+- **Gerak UI**: panel kontekstual, popover, toast, dan kartu tutorial masuk dengan transisi halus; cincin seleksi berdenyut; batang progres beranimasi.
+- **Kesan pertama**: layar pembuka berlogo saat memuat; gerbang akun berlatar pegunungan.
+- **Performa**: monitor kualitas adaptif kini melepas bayangan awan + kilau air (level 1) dan bayangan sprite (level 0) di perangkat lemah.
+
 ## 2026-12-02 — Dunia terasa nyata + game feel (skill juragan-creative)
 
 - **Medan menyatu** menggantikan petak berlian berwarna rata: hamparan rumput bertekstur (kanvas, ubin mulus), jalan aspal menyambung dengan trotoar, kerb, marka dan zebra cross, sungai lebar di tepi kota dengan tanggul batu dan pantai pasir, danau dan kolam bertepi organik, jembatan batu berpilar (`createTerrain` di `src/app/world/cityStage.ts`). Halaman kota tetap terbaca lewat rumput lebih terang + garis kavling sangat tipis.

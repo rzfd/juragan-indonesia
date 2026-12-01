@@ -5,12 +5,12 @@
 // (bisnis dijeda / kekurangan bahan — flag legacy `paused` / `short`).
 // Klik gelembung = pilih bangunan. Digambar vektor (tanpa aset baru),
 // dibangun ulang hanya bila tanda tangan posisi+status berubah.
-import { Container, Graphics, type Spritesheet } from 'pixi.js';
+import { Container, Graphics, Text, type Spritesheet } from 'pixi.js';
 import type { SceneSprite } from '../../ts/world';
 
 export type MarkerCat = 'Kuliner' | 'Retail' | 'Produksi' | 'Hiburan' | 'Properti' | 'Lahan' | 'Lain';
 
-export interface MarkerInfo { cat: MarkerCat; alert: boolean }
+export interface MarkerInfo { cat: MarkerCat; alert: boolean; /** level bangunan (lencana kecil) */ level?: number }
 
 export interface Markers {
   layer: Container;
@@ -105,6 +105,16 @@ export function createMarkers(sheet: Spritesheet): Markers {
       a.rect(10.2, -14.5, 1.6, 4.2).fill(0xffffff).rect(10.2, -9, 1.6, 1.6).fill(0xffffff);
       m.addChild(a);
     }
+    if (info.level && info.level > 0) {
+      // lencana level (data nyata) di kanan-bawah gelembung
+      const b = new Graphics();
+      b.roundRect(5, 6, 20, 13, 6.5).fill(0x5f7e5c).stroke({ width: 1.5, color: 0xffffff });
+      m.addChild(b);
+      const t = new Text({ text: String(info.level), style: { fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif', fontSize: 10, fontWeight: '800', fill: 0xffffff } });
+      t.anchor.set(0.5);
+      t.position.set(15, 12.5);
+      m.addChild(t);
+    }
     m.eventMode = 'static';
     m.cursor = 'pointer';
     m.on('pointertap', () => {
@@ -118,7 +128,7 @@ export function createMarkers(sheet: Spritesheet): Markers {
     layer,
     sync(entities, info) {
       const infos = entities.map(e => info(e));
-      const next = entities.map((e, k) => `${e.id}@${Math.round(e.x)},${Math.round(e.y)}:${e.key}:${infos[k].cat}:${infos[k].alert ? 1 : 0}`).join('|');
+      const next = entities.map((e, k) => `${e.id}@${Math.round(e.x)},${Math.round(e.y)}:${e.key}:${infos[k].cat}:${infos[k].alert ? 1 : 0}:${infos[k].level ?? 0}`).join('|');
       if (next === sig) return;
       sig = next;
       for (const ch of layer.removeChildren()) ch.destroy({ children: true });

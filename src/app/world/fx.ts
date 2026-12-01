@@ -18,7 +18,8 @@ export interface WorldFx {
   /** Titik cerobong yang sedang berasap (diganti utuh tiap panggilan). */
   setSmokers(points: { x: number; y: number }[]): void;
   /** dt = detik nyata (efek aksi), simDt = detik game (asap ikut jeda/kecepatan). */
-  update(dt: number, simDt: number): void;
+  /** rain = area dunia yang terlihat saat hujan (cipratan di tanah), null bila cerah. */
+  update(dt: number, simDt: number, rain?: { x: number; y: number; w: number; h: number } | null): void;
   /** Hook uji: jumlah objek aktif + total yang pernah dipicu. */
   stats(): { floats: number; parts: number; floated: number; bursts: number; smokers: number };
 }
@@ -36,15 +37,16 @@ export function createWorldFx(opts: { reducedMotion?: boolean } = {}): WorldFx {
   const floats: Float[] = [], floatPool: Text[] = [];
   const parts: Part[] = [], partPool: Graphics[] = [];
   let smokers: { x: number; y: number }[] = [];
-  let smokeAcc = 0, floated = 0, bursts = 0, seed = 7;
+  let smokeAcc = 0, rainAcc = 0, floated = 0, bursts = 0, seed = 7;
   // acak ter-seed (LCG kecil) — efek tetap bisa direproduksi di test
   const rnd = (): number => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-  function spawnPart(x: number, y: number, color: number, size: number, vx: number, vy: number, life: number, grav: number, grow: number, alpha: number, square: boolean): void {
+  function spawnPart(x: number, y: number, color: number, size: number, vx: number, vy: number, life: number, grav: number, grow: number, alpha: number, square: boolean, ring = false): void {
     if (parts.length >= MAX_PARTS) return;
     const g = partPool.pop() ?? new Graphics();
     g.clear();
-    if (square) g.rect(-size, -size * 0.6, size * 2, size * 1.2).fill(color);
+    if (ring) g.ellipse(0, 0, size, size * 0.5).stroke({ width: 1.2, color });
+    else if (square) g.rect(-size, -size * 0.6, size * 2, size * 1.2).fill(color);
     else g.circle(0, 0, size).fill(color);
     g.position.set(x, y);
     g.scale.set(1);
@@ -99,7 +101,15 @@ export function createWorldFx(opts: { reducedMotion?: boolean } = {}): WorldFx {
       }
     },
     setSmokers(points) { smokers = points; },
-    update(dt, simDt) {
+    update(dt, simDt, rain) {
+      // cipratan hujan: cincin kecil melebar di tanah dalam area pandang
+      if (rain && !opts.reducedMotion) {
+        rainAcc += dt;
+        while (rainAcc >= 0.035) {
+          rainAcc -= 0.035;
+          spawnPart(rain.x + rnd() * rain.w, rain.y + rnd() * rain.h, 0xeaf6ff, 2.2, 0, 0, 0.42, 0, 2.6, 0.75, false, true);
+        }
+      }
       // angka melayang: masuk membesar, naik melambat, memudar di akhir
       for (let k = floats.length - 1; k >= 0; k--) {
         const f = floats[k];

@@ -84,7 +84,7 @@ import type { Asset, Biz, BizId, CityId, SaveState } from '../ts/types';
 import { buildCityScene, cityLight, entitySprite, freeTile, pickAt, PLACEABLE, raining, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
 import { actorEnv, actorView, bizOps, cargoOps, createActorSys, deliveryOps, spawnDelivery, stepActorSys } from '../ts/actors';
 import { A as ASSET_A, alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rankOf, rp, rps, tempAt, wxLabel } from '../ts/hud';
-import { claimableOf, worth } from '../ts/missions';
+import { claimableOf, MAIN as MAIN_MISSIONS, missionProgress, worth } from '../ts/missions';
 import { lbView, type LbState, type LeaderboardData } from '../ts/leaderboard';
 import {
   assignStaff, buyMenu, buyPorsi, promoBiz, resetHours, setHours, setPrice,
@@ -174,7 +174,16 @@ function registerServiceWorker(): void {
   } catch { /* fail-soft: PWA tidak pernah mematikan boot */ }
 }
 
+/** Layar pembuka: memudar begitu modul game mulai jalan (gerbang/dunia menyusul di bawahnya). */
+function dropSplash(): void {
+  const el = document.getElementById('splash');
+  if (!el) return;
+  el.classList.add('gone');
+  window.setTimeout(() => el.remove(), 600);
+}
+
 async function main(): Promise<void> {
+  dropSplash();
   const errs = validateCatalog();
   if (errs.length) console.error('validateCatalog', errs);
 
@@ -1059,6 +1068,11 @@ async function main(): Promise<void> {
       <span class="grow"><small>Event berjalan</small><b id="evname">—</b><span class="mut small" id="evleft"></span></span>
       <span aria-hidden="true">›</span>
     </button>
+    <button class="card goalcard" id="goalcard" data-go="misi" hidden>
+      <span class="grow"><small>Tujuan berikutnya</small><b id="goalname">—</b>
+        <span class="bar"><i id="goalbar"></i></span></span>
+      <span class="goalrew" id="goalrew"></span>
+    </button>
     <div class="evlinks">
       <button class="evlink" data-go="peringkat"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${railIcon('peringkat')}</svg><span>Peringkat</span></button>
       <button class="evlink" data-go="misi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${railIcon('misi')}</svg><span>Misi</span><span class="badge2" id="evmisi" hidden></span></button>
@@ -1076,6 +1090,18 @@ async function main(): Promise<void> {
     if (fx) {
       (document.getElementById('evname') as HTMLElement).textContent = fx.n + (state.fx.length > 1 ? ` (+${state.fx.length - 1})` : '');
       (document.getElementById('evleft') as HTMLElement).textContent = `sisa ${fx.left} hari`;
+    }
+    // tujuan berikutnya = misi utama pertama yang belum diklaim (data misi NYATA)
+    const goal = MAIN_MISSIONS.find(m => !state.claimed[m.id]);
+    const gc = document.getElementById('goalcard') as HTMLElement;
+    gc.hidden = !goal;
+    if (goal) {
+      const p = missionProgress(state, goal);
+      (document.getElementById('goalname') as HTMLElement).textContent = goal.n;
+      (document.getElementById('goalbar') as HTMLElement).style.width = Math.max(3, Math.min(100, p.cur / Math.max(1, p.tot) * 100)).toFixed(0) + '%';
+      const rw = document.getElementById('goalrew') as HTMLElement;
+      rw.textContent = p.done ? 'Klaim!' : '+' + goal.g + ' 💎';
+      gc.classList.toggle('ready', p.done);
     }
     const n = claimableOf(state);
     const b = document.getElementById('evmisi') as HTMLElement;
@@ -1170,11 +1196,11 @@ async function main(): Promise<void> {
   function markerInfo(e: SceneSprite): MarkerInfo {
     if (e.kind === 'aset') {
       const cat = ASSET_A[e.type ?? '']?.cat;
-      return { cat: (cat === 'Properti' || cat === 'Lahan' ? cat : 'Lain') as MarkerCat, alert: false };
+      return { cat: (cat === 'Properti' || cat === 'Lahan' ? cat : 'Lain') as MarkerCat, alert: false, level: state.assets.find(x => x.id === e.id)?.lvl };
     }
     const b = state.biz.find(x => x.id === e.id);
     const cat = (BIZ_T[(e.type ?? '') as keyof typeof BIZ_T]?.cat ?? 'Lain') as MarkerCat;
-    return { cat, alert: !!b && (b.paused || b.short) };
+    return { cat, alert: !!b && (b.paused || b.short), level: b?.lvl };
   }
   function syncMarkers(): void {
     markers?.sync(scene.entities, markerInfo);
@@ -1229,6 +1255,22 @@ async function main(): Promise<void> {
     const incEl = document.getElementById('suminc'), expEl = document.getElementById('sumexp');
     if (incEl) incEl.textContent = rps(state.today ? state.today.inc : 0);
     if (expEl) expEl.textContent = rps(state.today ? state.today.exp : 0);
+    // tren laba 7 hari terakhir (riwayat tutup buku NYATA) — garis kecil; disembunyikan bila < 2 hari
+    const sp = document.getElementById('sumspark');
+    if (sp) {
+      const hs = state.hist.slice(-7).map(h => h.inc - h.exp);
+      const key = hs.join(',');
+      if (sp.dataset.k !== key) {
+        sp.dataset.k = key;
+        if (hs.length < 2) sp.innerHTML = '';
+        else {
+          const lo = Math.min(...hs, 0), hi = Math.max(...hs, 1), W = 276, H = 30;
+          const pts = hs.map((v, k) => `${(k / (hs.length - 1) * W).toFixed(1)},${(H - 3 - (v - lo) / (hi - lo || 1) * (H - 6)).toFixed(1)}`).join(' ');
+          const zy = (H - 3 - (0 - lo) / (hi - lo || 1) * (H - 6)).toFixed(1);
+          sp.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" y1="${zy}" x2="${W}" y2="${zy}" stroke="#d6cebd" stroke-dasharray="3 3"/><polyline points="${pts}" fill="none" stroke="${hs[hs.length - 1] >= 0 ? '#45a35a' : '#d0675c'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>Laba ${hs.length} hari terakhir</small>`;
+        }
+      }
+    }
   }
 
   /* ---------- paritas SVG (dev, fase 2) ---------- */
@@ -1386,6 +1428,7 @@ async function main(): Promise<void> {
     const applyQuality = (lvl: number): void => {
       qApplied = lvl;
       world.q = Q_DENSITY[lvl];
+      stg.setQuality(lvl);                    // perangkat lemah: lepas lapisan hias mahal (bayangan, kilau, awan)
     };
 
     const act = createActorLayer(sheet);
@@ -1414,7 +1457,50 @@ async function main(): Promise<void> {
       bm?.hoverTile(tile);
       mm?.hoverTile(tile);
       // game feel: sorot bangunan di bawah pointer (mode bangun/pindah punya sorotan sendiri)
-      stg.hover(tile && !bm?.active && !mm?.active && pickAt(scene, tile.i, tile.j) ? tile : null);
+      const ent = tile && !bm?.active && !mm?.active ? pickAt(scene, tile.i, tile.j) : null;
+      stg.hover(ent ? tile : null);
+      showTip(ent);
+    });
+    // tooltip bangunan (nama · level · pendapatan hari ini dari buku nyata), menempel di atas bangunan
+    const tip = document.createElement('div');
+    tip.id = 'wtip';
+    tip.hidden = true;
+    document.body.append(tip);
+    let tipId = '';
+    function showTip(e: SceneSprite | null): void {
+      const fine = window.matchMedia('(hover: hover)').matches;
+      if (!e || !e.id || !fine) { tip.hidden = true; tipId = ''; return; }
+      const top = stg.topOf(e.id);
+      if (!top) { tip.hidden = true; return; }
+      if (tipId !== e.id) {
+        tipId = e.id;
+        const b = state.biz.find(x => x.id === e.id);
+        const a = b ? null : state.assets.find(x => x.id === e.id);
+        const name = b ? BIZ_T[b.type].n : ASSET_A[e.type ?? '']?.n ?? '';
+        const lv = (b || a)?.lvl;
+        const rev = b && state.today && state.today.biz[b.id] ? state.today.biz[b.id].rev : 0;
+        tip.innerHTML = '<b></b><span></span>';
+        (tip.querySelector('b') as HTMLElement).textContent = name + (lv ? ' · Lv ' + lv : '');
+        (tip.querySelector('span') as HTMLElement).textContent = b ? 'Hari ini ' + rps(rev) + (b.paused ? ' · dijeda' : b.short ? ' · bahan kurang' : '') : 'Aset';
+      }
+      const p = cam.viewport.toScreen(top.x, top.y);
+      tip.style.left = Math.round(p.x) + 'px';
+      tip.style.top = Math.round(p.y - 46) + 'px';
+      tip.hidden = false;
+    }
+    cam.viewport.on('moved', () => { tip.hidden = true; tipId = ''; });
+    // pintasan papan ketik: Spasi = jeda, 1/2/4 = kecepatan, B = bangun
+    document.addEventListener('keydown', ev => {
+      const t = ev.target as HTMLElement | null;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || gateOpen) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'BUTTON' || t.isContentEditable)) return;
+      if (document.querySelector('.ov:not([hidden])')) return;   // modal terbuka
+      const sel = ev.key === ' ' ? '#bbar [data-speed="0"]'
+        : ev.key === '1' || ev.key === '2' || ev.key === '4' ? `#bbar [data-speed="${ev.key}"]`
+        : ev.key.toLowerCase() === 'b' ? '#bbar [data-bb="build"]' : '';
+      if (!sel) return;
+      ev.preventDefault();
+      (document.querySelector(sel) as HTMLElement | null)?.click();
     });
     $('stage').addEventListener('pointerleave', () => { bm?.hoverTile(null); mm?.hoverTile(null); });
 
@@ -1785,7 +1871,13 @@ async function main(): Promise<void> {
       act.sync(actorView(world), dt);
       amb.update(dt, env.rain, stg.trees);
       stg.stepSpawn(dt);
-      wfx.update(dt, simDt);
+      let rainArea: { x: number; y: number; w: number; h: number } | null = null;
+      if (env.rain) {
+        const vb = cam.viewport.getVisibleBounds();
+        const top = Math.max(vb.y, 100);                 // hanya daratan (di bawah cakrawala)
+        rainArea = { x: vb.x, y: top, w: vb.width, h: Math.max(0, vb.y + vb.height - top) };
+      }
+      wfx.update(dt, simDt, rainArea);
       mk.bob(t.lastTime / 1000);
       flushRevenueFloats(t.lastTime);
       drainShipPending();                       // kurir tertunda menyusul begitu slot legang
@@ -1801,6 +1893,10 @@ async function main(): Promise<void> {
             const dlt = rev1[id] - (rev0[id] || 0);
             if (dlt > 0) revPending[id] = (revPending[id] || 0) + dlt;
           }
+        }
+        if (state.day !== day0) {               // tutup buku: rekap dari riwayat NYATA (hist terakhir)
+          const y = state.hist[state.hist.length - 1];
+          if (y) shell.dayRecap(y.day, rps(y.inc - y.exp), y.inc - y.exp >= 0);
         }
         if (state.lvl > lvl0) {                 // naik level sungguhan dari XP pendapatan
           const c = cam.viewport.center;
