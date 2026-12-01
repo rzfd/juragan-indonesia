@@ -1443,7 +1443,7 @@ async function main(): Promise<void> {
     actors = act;
     stg.spriteLayer.addChild(act.container);
     stg.root.addChild(act.shadows, act.lights);   // bayangan kaki aktor + lampu kendaraan malam
-    const amb = createAmbience();
+    const amb = createAmbience(sheet);
     ambience = amb;
     stg.overlay.addChild(amb.overlay);
 

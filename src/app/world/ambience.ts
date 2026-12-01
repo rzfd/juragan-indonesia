@@ -2,7 +2,7 @@
 // main.ts): hujan bergerak (menggantikan placeholder statis fase 2 —
 // KNOWN-ISSUES #16), awan berarak pelan, pohon berayun halus. Semua
 // layer non-hitable supaya kamera tetap menerima seluruh input.
-import { Container, Graphics, type Container as PContainer } from 'pixi.js';
+import { Container, Graphics, Sprite, type Container as PContainer, type Spritesheet } from 'pixi.js';
 import { SCENE_BOUNDS, type TreeRef } from './cityStage';
 
 export interface Ambience {
@@ -21,9 +21,9 @@ export interface Ambience {
 const RAIN_SPEED = 130;
 const RAIN_TILE = 24;
 
-interface Cloud { c: Graphics; vx: number }
+interface Cloud { c: Container; vx: number }
 
-export function createAmbience(): Ambience {
+export function createAmbience(sheet?: Spritesheet): Ambience {
   const overlay = new Container();
   overlay.eventMode = 'none';
 
@@ -52,6 +52,19 @@ export function createAmbience(): Ambience {
     [980, -190, 80, 20, .8],
   ];
   for (const [x, y, rx, ry, a] of cloudDefs) {
+    // awan gumpal 3D (render Blender) bila ada di atlas; kalau tidak, elips vektor lama
+    const tex = sheet?.textures['awan' + (1 + clouds.length % 3)];
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.width = rx * 2.3;
+      sp.height = sp.width * (tex.height / tex.width);
+      sp.alpha = Math.min(1, a + 0.1);
+      sp.position.set(x, y);
+      sp.eventMode = 'none';
+      clouds.push({ c: sp, vx: 4 + (x % 17) });
+      continue;
+    }
     const c = new Graphics();
     c.ellipse(0, 0, rx, ry).fill({ color: '#ffffff', alpha: a });
     c.ellipse(-rx * 0.35, -ry * 0.55, rx * 0.45, ry * 0.85).fill({ color: '#ffffff', alpha: a });

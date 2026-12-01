@@ -12,6 +12,10 @@ Model 3D **prosedural buatan repo ini** (tanpa aset pihak ketiga), dirender Blen
 | Alam & properti (potong bbox) | `pohon1` `pohon2` `pohon3` `kelapa` `lampu` `payung` | 42–156 px |
 | Kendaraan & perahu | `angkot` `truck` `motor` `kurir` `perahu` `perahu2` | 53–134 px |
 | Pejalan dunia | `staf3d` `bos3d` `payung3d` (potret UI `staf`/`bos`/… tetap ilustrasi `assets/sprites/`) | 24–66 px |
+| Lingkungan NPC (bingkai tetap) | `rumah1` `rumah2` `rumah3` `ruko` `taman` | 366 px lebar |
+| Bingkai langkah pejalan | `staf3d_a/_b` `bos3d_a/_b` `payung3d_a/_b` (kanvas tetap 40×64 / 70×84) | — |
+| Awan | `awan1` `awan2` `awan3` (dari `render_backdrop.py awan`) | 215–391 px |
+| Ikon PWA | `icon/warung.png` (656×542, `render_sprites.py --icon`) → `tools/build_pwa.py` | bukan atlas |
 | Latar | `backdrop/gunung.webp` (2560×547, alfa) | disalin ke publicDir, bukan atlas |
 
 `tools/build_atlas.py` menimpa frame berkunci sama di atlas **v3 saja** dan menambah kunci baru; `meta.s3d` mendaftar kunci 3D. Legacy tetap memakai `assets/sprites/`. Render ulang: `pip install bpy pillow` lalu `python tools/blender/render_sprites.py [kunci…]` (±1 menit semua) dan `python tools/blender/render_backdrop.py` (±2 menit).

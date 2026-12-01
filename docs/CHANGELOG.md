@@ -9,10 +9,13 @@ Permintaan pemilik: "buat jadi 3D desainnya semua". Plugin `blender-skills` tida
 - **14 bangunan dimodelkan 3D secara prosedural** (`tools/blender/render_sprites.py`): gerobak tahu, kios, warung nasi, warung kopi, restoran, minimarket, game center, hotel, gudang, pabrik, lahan kebun, peternakan ayam, peternakan sapi, bianglala — lengkap dengan pintu, jendela, tenda bergaris, papan nama, meja-kursi, tanaman, peti, ternak. Dirender kamera ortografik 2:1 yang sama dengan proyeksi petak game, bingkai tetap sehingga sudut depan petak selalu di titik jangkar sprite.
 - **Pohon (4 jenis), lampu jalan, payung meja, angkot, truk, motor, kurir, 2 perahu** juga model 3D; **pejalan kaki** di dunia memakai figur 3D (`staf3d`/`bos3d`/`payung3d`), sedangkan potret karyawan di panel tetap ilustrasi asli.
 - **Pegunungan latar = render 3D** (`tools/blender/render_backdrop.py`): medan ber-noise ter-seed dengan gunung api berkawah + asap, punggungan berhutan, puncak bersalju berkabut; dimuat sebagai `gunung.webp` (gunung vektor lama jadi cadangan bila berkas gagal dimuat).
+- **Lingkungan warga**: tetangga NPC kini rumah kampung, rumah dua lantai ber-carport, rumah joglo, deret ruko, dan taman air mancur (model 3D sendiri) — bukan lagi salinan bangunan bisnis pemain.
+- **Pejalan kaki melangkah**: dua bingkai langkah 3D berganti menurut jarak tempuh (diam = berdiri). **Awan** jadi gumpalan 3D. **Ikon aplikasi (PWA)** memakai render 3D warung 656×542 (sebelumnya sprite 220×186).
 - Atlas v3 (`tools/build_atlas.py`) memakai `assets/sprites3d/` bila ada; **jalur legacy tidak disentuh** (`assets/sprites/` utuh, `dist/index.html` tetap byte-identik).
 - Papan nama memakai nama jenis usaha generik dari katalog (WARUNG, KOPI, RESTO, MINI MARKET, GAME CENTER, HOTEL, GUDANG, PABRIK) — tidak ada merek nyata.
 - Juga: kilas berita game, kunang-kunang malam di sekitar air/sawah, mode foto (tombol **H**).
 - Screenshot: `docs/design/qa/2026-12-02-3d/`.
+- Test: `npm test` 500/500 · suite browser 269/269 (build dengan bangunan, gunung, perahu, rumah warga, animasi langkah) · legacy byte-identik `e91c2394…`.
 
 ## 2026-12-02 — Putaran poles ketiga: aktor menapak tanah, malam hidup, umpan balik sentuhan
 

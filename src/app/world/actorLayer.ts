@@ -49,6 +49,7 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
     return b;
   };
   const VEHICLE = new Set(['motor', 'kurir', 'angkot', 'truck']);
+  const walk = new Map<number, { x: number; y: number; d: number; still: number }>();
 
   const obtain = (): Sprite => {
     const sp = pool.pop();
@@ -68,8 +69,20 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
       const seen = new Set<number>();
       for (const v of views) {
         // aktor dunia memakai model 3D bila ada (potret UI tetap ilustrasi asli)
-        const tex = sheet.textures[v.key + '3d'] ?? sheet.textures[v.key];
-        if (!tex) continue; // frame atlas hilang → jangan crash dunia
+        let tex = sheet.textures[v.key + '3d'] ?? sheet.textures[v.key];
+        if (!tex) continue;
+        // animasi langkah: pejalan 3D berganti bingkai kaki sesuai JARAK tempuh (diam = berdiri)
+        const fa = sheet.textures[v.key + '3d_a'], fb = sheet.textures[v.key + '3d_b'];
+        if (fa && fb) {
+          const w = walk.get(v.id);
+          if (!w) walk.set(v.id, { x: v.x, y: v.y, d: 0, still: 1 });
+          else {
+            const step = Math.hypot(v.x - w.x, v.y - w.y);
+            w.x = v.x; w.y = v.y;
+            if (step > 0.02 && step < 20) { w.d += step; w.still = 0; } else w.still += dt;
+            if (w.still < 0.25) tex = Math.floor(w.d / 3.2) % 2 ? fb : fa;
+          }
+        } // frame atlas hilang → jangan crash dunia
         seen.add(v.id);
         let sp = active.get(v.id);
         if (!sp) {
@@ -122,6 +135,7 @@ export function createActorLayer(sheet: Spritesheet): ActorLayer {
         pool.push(sp);
         active.delete(id);
         facing.delete(id);
+        walk.delete(id);
         for (const m of [shadowOf, lightOf]) {
           const b = m.get(id);
           if (b) { b.parent?.removeChild(b); blobPool.push(b); m.delete(id); }

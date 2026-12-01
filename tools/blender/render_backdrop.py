@@ -5,7 +5,8 @@ per-verteks menurut ketinggian/kemiringan (hutan -> batu -> salju) dan dikabutka
 menurut jarak, lalu dirender Cycles dari depan (kamera ortografik) dengan langit
 transparan. Hasil: assets/sprites3d/backdrop/gunung.webp, disalin
 tools/build_atlas.py ke publicDir v3 dan dipasang createBackdrop (cityStage.ts)
-menggantikan gunung vektor. Jalankan: python tools/blender/render_backdrop.py
+menggantikan gunung vektor. Juga awan gumpal 3D (awan1..3 -> atlas).
+Jalankan: python tools/blender/render_backdrop.py [gunung] [awan]
 """
 import bpy, math, os
 from mathutils import Vector, noise
@@ -198,5 +199,76 @@ def render():
     print('gunung', im.size, 'bbox', bb)
 
 
+
+
+def render_clouds():
+    """Awan gumpal 3D (bola-bola halus) dilihat dari depan -> assets/sprites3d/awan1..3.png (masuk atlas)."""
+    import bmesh
+    defs = {
+        'awan1': [(0, 0, 0.5), (0.55, 0.05, 0.42), (-0.6, -0.02, 0.4), (0.2, 0.3, 0.42), (-0.25, 0.22, 0.36), (1.0, -0.05, 0.28), (-1.05, -0.08, 0.26)],
+        'awan2': [(0, 0, 0.42), (0.5, 0.1, 0.5), (1.05, 0.0, 0.36), (-0.5, -0.02, 0.32), (0.75, 0.32, 0.3), (1.5, -0.06, 0.24)],
+        'awan3': [(0, 0, 0.36), (0.42, 0.06, 0.3), (-0.42, 0.0, 0.28), (0.1, 0.2, 0.26)],
+    }
+    for key, balls in defs.items():
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        s = bpy.context.scene
+        m = bpy.data.materials.new('cloud')
+        m.use_nodes = True
+        b = m.node_tree.nodes['Principled BSDF']
+        b.inputs['Base Color'].default_value = (0.97, 0.97, 0.98, 1)
+        b.inputs['Roughness'].default_value = 1.0
+        b.inputs['Subsurface Weight'].default_value = 0.6
+        b.inputs['Emission Color'].default_value = (1, 1, 1, 1)
+        b.inputs['Emission Strength'].default_value = 0.0
+        for (x, z, r) in balls:
+            bm = bmesh.new()
+            bmesh.ops.create_icosphere(bm, subdivisions=4, radius=r)
+            bmesh.ops.scale(bm, vec=(1.0, 0.8, 0.82), verts=bm.verts)
+            me = bpy.data.meshes.new('b')
+            bm.to_mesh(me); bm.free()
+            for p in me.polygons:
+                p.use_smooth = True
+            me.materials.append(m)
+            o = bpy.data.objects.new('b', me)
+            o.location = (x, (hash((x, z)) % 7) * 0.03, z)
+            s.collection.objects.link(o)
+        # dasar awan rata: potong di bawah z = -0.12 dengan kotak pemotong tak perlu; cukup kamera + bbox
+        s.render.engine = 'CYCLES'
+        s.cycles.device = 'CPU'
+        s.cycles.samples = 64
+        s.cycles.use_denoising = True
+        s.render.film_transparent = True
+        s.view_settings.view_transform = 'Standard'
+        w = bpy.data.worlds.new('w')
+        w.use_nodes = True
+        w.node_tree.nodes['Background'].inputs[0].default_value = (0.8, 0.9, 1.0, 1)
+        w.node_tree.nodes['Background'].inputs[1].default_value = 0.75
+        s.world = w
+        sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+        sun.data.energy = 1.5
+        sun.data.angle = math.radians(20)
+        sun.rotation_euler = Vector((-0.5, -0.35, 1.0)).normalized().to_track_quat('Z', 'Y').to_euler()
+        s.collection.objects.link(sun)
+        cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+        cam.data.type = 'ORTHO'
+        cam.data.ortho_scale = 4.4
+        cam.rotation_euler = (math.pi / 2, 0, 0)
+        cam.location = (0.2, -20, 0.15)
+        s.collection.objects.link(cam)
+        s.camera = cam
+        s.render.resolution_x, s.render.resolution_y = 660, 300
+        tmp = os.path.join(TMP, key + '.png')
+        s.render.filepath = tmp
+        bpy.ops.render.render(write_still=True)
+        im = Image.open(tmp).convert('RGBA')
+        im = im.crop(im.getbbox())
+        im.save(os.path.join(ROOT, 'assets', 'sprites3d', key + '.png'), optimize=True)
+        print(key, im.size)
+
+
 if __name__ == '__main__':
-    render()
+    import sys
+    if 'awan' in sys.argv or len(sys.argv) < 2:
+        render_clouds()
+    if 'gunung' in sys.argv or len(sys.argv) < 2:
+        render()

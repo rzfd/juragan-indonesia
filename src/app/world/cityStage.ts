@@ -814,6 +814,9 @@ function createTerrain(): Container {
  *  menyambung keluar papan. Tidak bisa diklik, tanpa penanda, sedikit lebih
  *  kecil & pudar supaya tak tertukar dengan bisnis pemain. */
 const NPC_KEYS = ['kos', 'kios', 'warung', 'kopi', 'mini', 'gerobak', 'resto'];
+/** Rumah warga 3D (render Blender): dipakai tetangga NPC bila ada di atlas,
+ *  supaya lingkungan tidak tampak seperti salinan bisnis pemain. */
+const NPC_HOMES = ['rumah1', 'ruko', 'rumah2', 'taman', 'rumah3', 'rumah2', 'rumah1'];
 function npcAt(i: number, j: number): boolean {
   if (RIVER_J.some(r => Math.abs(j - r) <= 1)) return false;
   const besideH = (i < 0 || i >= GRID) && Math.abs(j - 3) === 1;
@@ -821,15 +824,16 @@ function npcAt(i: number, j: number): boolean {
   return (besideH || besideV) && hsh(i * 13 + 5, j * 29 + 3) % 100 < 46;
 }
 
-function outerDecor(): SceneSprite[] {
+function outerDecor(homes = false): SceneSprite[] {
   const out: SceneSprite[] = [];
   for (const t of outerTiles()) {
     if (inField(t.i, t.j)) continue;               // sawah: tanpa pohon/bangunan
     if (t.k === 'grass' && npcAt(t.i, t.j)) {
-      const key = NPC_KEYS[(((t.i * 2 + t.j * 3) % NPC_KEYS.length) + NPC_KEYS.length) % NPC_KEYS.length];   // tetangga berurutan selalu beda
+      const pool = homes ? NPC_HOMES : NPC_KEYS;
+      const key = pool[(((t.i * 2 + t.j * 3) % pool.length) + pool.length) % pool.length];   // tetangga berurutan selalu beda
       // menghadap jalan: sisi barat/utara jalan dibalik
       const flip = Math.abs(t.j - 3) === 1 ? t.j < 3 : t.i < 4;
-      out.push({ kind: 'aset', key, x: t.x, y: t.y + TH / 2 + 4, w: 96, z: t.i + t.j + .5, flip, npc: true } as SceneSprite);
+      out.push({ kind: 'aset', key, x: t.x, y: t.y + TH / 2 + 4, w: homes ? 108 : 96, z: t.i + t.j + .5, flip, npc: true } as SceneSprite);
       continue;
     }
     if (t.k === 'grass') {
@@ -1047,7 +1051,7 @@ function createSpriteLayer(scene: CitySceneModel, sheet: Spritesheet): SpriteLay
   }
   // fase 9 QA visual P0-1 — dekorasi pemandangan di luar papan (bukan
   // bagian model scene/save; tak bisa diklik, tak memengaruhi paritas).
-  for (const d of outerDecor()) {
+  for (const d of outerDecor(!!sheet.textures['rumah1'])) {
     const sp = makeSprite(d, sheet);
     sp.eventMode = 'none';
     sp.cursor = 'default';

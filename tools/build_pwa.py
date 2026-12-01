@@ -17,7 +17,11 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, 'assets', 'sprites', 'warung.png')
+# Sejak 2026-12-02: ikon memakai render 3D warung (model yang sama dengan dunia v3,
+# dirender besar oleh tools/blender/render_sprites.py --icon) bila berkasnya ada;
+# kalau tidak, kembali ke sprite lama. Aturan skala jujur di bawah tetap berlaku.
+SRC3D = os.path.join(ROOT, 'assets', 'sprites3d', 'icon', 'warung.png')
+SRC = SRC3D if os.path.exists(SRC3D) else os.path.join(ROOT, 'assets', 'sprites', 'warung.png')
 OUT = os.path.join(ROOT, 'build', 'pwa-icons')
 
 CREAM = (247, 244, 238, 255)   # #F7F4EE — spec

@@ -845,6 +845,128 @@ def b_sapi():
     box(0.36, -0.36, 0.06, 0.1, 0.035, 0.008, M('7fc4e8', rough=0.05), 0.0)
     bush(-0.44, -0.4); tree(-0.44, 0.45, s=0.7)
 
+# ------------------------------------------------- lingkungan (rumah warga, NPC)
+def _car(x, y, c, rz=0.0):
+    box(x, y, 0.05, 0.2, 0.1, 0.05, M(c, rough=0.3), 0.02, rz)
+    box(x - 0.01 * math.cos(rz), y - 0.01 * math.sin(rz), 0.095, 0.11, 0.09, 0.04, M('5fb6dc', rough=0.08), 0.014, rz)
+    d, n = Vector((math.cos(rz), math.sin(rz), 0)), Vector((-math.sin(rz), math.cos(rz), 0))
+    for a in (-0.06, 0.06):
+        for b in (-0.05, 0.05):
+            q = Vector((x, y, 0)) + d * a + n * b
+            o = cyl(q.x, q.y, 0.052, 0.022, 0.014, M('2a2a2a'), axis='y', seg=10)
+            o.rotation_euler = (math.pi / 2, 0, rz)
+
+def h_rumah1():
+    """Rumah kampung satu lantai, atap pelana genteng, teras kecil."""
+    yard(M('d9d0b8', kind='brick', hx2='c9bfa4', scale=22, rough=0.9), size=0.92)
+    cx, cy, sx, sy, h = -0.08, 0.1, 0.5, 0.46, 0.28
+    _house(cx, cy, sx, sy, h, 'fdf3dc', 'c9523a', 'a84030', rh=0.2)
+    fy, fx = cy - sy / 2, cx + sx / 2
+    door('-y', fy, cx - 0.1, 0.03, 0.09, 0.2, m=M('6b8f5a'))
+    window('-y', fy, cx + 0.1, 0.12, 0.13, 0.12)
+    window('+x', fx, cy - 0.1, 0.12, 0.11, 0.12); window('+x', fx, cy + 0.1, 0.12, 0.11, 0.12)
+    box(cx, fy - 0.07, 0.03, sx, 0.14, 0.02, M('c9b79a'), 0.004)                 # teras
+    for sgn in (-1, 1):
+        cyl(cx + sgn * 0.22, fy - 0.12, 0.05, 0.012, 0.22, M('fbf7ee'), seg=8)
+    slab([(cx - 0.27, fy, 0.3), (cx + 0.27, fy, 0.3), (cx + 0.27, fy - 0.15, 0.26), (cx - 0.27, fy - 0.15, 0.26)], 0.018, M('c9523a', kind='bandsx', hx2='a84030', scale=55), 0.0)
+    fence(-0.42, -0.42, 0.1, -0.42, h=0.06); fence(0.3, -0.42, 0.42, -0.42, h=0.06, n=1); fence(0.42, -0.42, 0.42, 0.42, h=0.06)
+    planter(0.2, -0.3, w=0.14); tree(0.3, 0.3, s=0.9); bush(-0.36, -0.3, r=0.05)
+    for k, c in enumerate(('fbf7ee', '3d8bd4', 'e5533d')):                        # jemuran
+        box(0.3, -0.05 + k * 0.06, 0.12, 0.008, 0.045, 0.07, M(c, rough=0.9), 0.0)
+    cyl(0.3, -0.1, 0.03, 0.008, 0.17, M('8b979d'), seg=6); cyl(0.3, 0.12, 0.03, 0.008, 0.17, M('8b979d'), seg=6)
+
+def h_rumah2():
+    """Rumah dua lantai modern, atap limas biru, carport + mobil."""
+    yard(M('ddd6c6', kind='brick', hx2='cdc5b3', scale=22, rough=0.9), size=0.92)
+    cx, cy, sx, sy = -0.1, 0.1, 0.46, 0.46
+    box(cx, cy, 0.03, sx, sy, 0.28, M('f4f1ea'), 0.012)
+    box(cx - 0.03, cy + 0.03, 0.31, sx - 0.06, sy - 0.06, 0.24, M('e6edf2'), 0.012)
+    fy, fx = cy - sy / 2, cx + sx / 2
+    door('-y', fy, cx - 0.12, 0.03, 0.09, 0.2, m=M('34507a'))
+    window('-y', fy, cx + 0.08, 0.1, 0.16, 0.14)
+    window('+x', fx, cy, 0.1, 0.2, 0.14)
+    f2y, f2x = cy + 0.03 - (sy - 0.06) / 2, cx - 0.03 + (sx - 0.06) / 2
+    window('-y', f2y, cx - 0.03, 0.38, 0.2, 0.12); window('+x', f2x, cy + 0.03, 0.38, 0.18, 0.12)
+    box(cx + 0.02, cy - 0.02, 0.3, sx + 0.06, sy + 0.06, 0.02, M('34507a'), 0.004)   # balkon/lis
+    hip(cx - 0.03, cy + 0.03, 0.57, sx - 0.06, sy - 0.06, 0.16, M('3d6f9d', kind='bands', hx2='345f88', scale=55), over=0.07, ridge=0.25)
+    box(0.3, 0.12, 0.26, 0.24, 0.34, 0.02, M('34507a'), 0.006)                    # carport
+    for q in (-0.03, 0.27):
+        cyl(0.4, q, 0.03, 0.01, 0.23, M('8b979d'), seg=8)
+    _car(0.3, 0.12, 'e5533d', rz=math.pi / 2)
+    fence(-0.42, -0.42, 0.42, -0.42, h=0.06, c='34507a'); planter(-0.3, -0.33, w=0.14, c='f7d046')
+    bush(0.2, -0.32); tree(-0.38, 0.38, s=0.8)
+
+def h_rumah3():
+    """Rumah joglo: atap limas bertingkat, pendopo bertiang."""
+    yard(M('d9d0b8', kind='brick', hx2='c9bfa4', scale=22, rough=0.9), size=0.92)
+    cx, cy, sx, sy, h = -0.06, 0.08, 0.5, 0.5, 0.22
+    box(cx, cy + 0.06, 0.03, sx, sy - 0.14, h, M('e9d2a8'), 0.01)
+    box(cx, cy, 0.03, sx + 0.1, sy + 0.1, 0.03, M('b8a888'), 0.006)               # batur
+    fy = cy + 0.06 - (sy - 0.14) / 2
+    door('-y', fy, cx, 0.06, 0.1, 0.17, m=M('6b4a2e'))
+    window('-y', fy, cx - 0.16, 0.12, 0.08, 0.1, frame=M('6b4a2e')); window('-y', fy, cx + 0.16, 0.12, 0.08, 0.1, frame=M('6b4a2e'))
+    window('+x', cx + sx / 2, cy + 0.06, 0.12, 0.14, 0.1, frame=M('6b4a2e'))
+    for sgn in (-1, 1):                                                         # tiang pendopo
+        for q in (-0.26, -0.12):
+            cyl(cx + sgn * 0.22, cy + q, 0.06, 0.014, 0.2, M('6b4a2e'), seg=8)
+    rm = M('a8553a', kind='bands', hx2='8f4530', scale=60)
+    hip(cx, cy, 0.28, sx + 0.08, sy + 0.08, 0.1, rm, over=0.06, ridge=0.5)        # atap bawah landai
+    hip(cx, cy, 0.37, sx * 0.5, sy * 0.5, 0.2, rm, over=0.02, ridge=0.25)         # atap atas curam
+    for k in range(3):                                                          # pot bunga
+        cyl(-0.32 + k * 0.1, -0.36, 0.03, 0.025, 0.04, M('b8734a'), seg=10)
+        ball(-0.32 + k * 0.1, -0.36, 0.09, 0.03, M('4faa45'), sub=2)
+    tree(0.36, -0.3, s=0.85, c='5cb84f'); tree(0.38, 0.36, s=0.8); bush(-0.4, 0.36)
+    cyl(0.2, -0.36, 0.03, 0.03, 0.05, M('8b979d'), seg=12)                       # sumur
+    cyl(0.2, -0.36, 0.08, 0.026, 0.004, M('7fc4e8', rough=0.05), seg=12)
+
+def h_ruko():
+    """Deret ruko dua lantai (tiga unit, warna berbeda)."""
+    yard(size=0.92)
+    cols = ('f6d8b0', 'cfe3d6', 'f3c9c0')
+    aw = (('e8833a', 'fbf7ee'), ('2f9d6f', 'fbf7ee'), ('3d8bd4', 'fbf7ee'))
+    cy, sy = 0.1, 0.42
+    fy = cy - sy / 2
+    for k in range(3):
+        cx = -0.3 + k * 0.24
+        box(cx, cy, 0.03, 0.235, sy, 0.5, M(cols[k]), 0.01)
+        on('-y', fy, cx, 0.03, 0.17, 0.19, M('8b979d', kind='bands', hx2='727d83', scale=90, rough=0.5), d=0.016) if k == 1 else on('-y', fy, cx, 0.03, 0.17, 0.19, GLASS(), d=0.016)
+        awning('-y', fy, cx, 0.27, 0.22, 0.1, 0.04, aw[k][0], aw[k][1], n=4)
+        window('-y', fy, cx - 0.05, 0.34, 0.07, 0.1, sill=False); window('-y', fy, cx + 0.05, 0.34, 0.07, 0.1, sill=False)
+        box(cx, cy, 0.53, 0.24, sy + 0.02, 0.03, M('f4ead6'), 0.006)
+        ac_unit(cx, cy + 0.05, 0.56) if k != 1 else cyl(cx, cy + 0.06, 0.56, 0.05, 0.08, M('f29b32', rough=0.4), seg=14)
+    for k in range(2):
+        window('+x', 0.058, cy - 0.1 + k * 0.2, 0.34, 0.1, 0.1, sill=False)
+    on('+x', 0.058, cy, 0.08, 0.3, 0.14, M('e9a44a'), d=0.012)                   # mural/poster sisi
+    for k in range(3):
+        box(-0.36 + k * 0.1, -0.3, 0.05, 0.03, 0.11, 0.05, M(('e5533d', '3d8bd4', '2a2a2a')[k], rough=0.4), 0.01)
+        for sgn in (-1, 1):
+            cyl(-0.36 + k * 0.1, -0.3 + sgn * 0.05, 0.053, 0.023, 0.012, M('2a2a2a'), axis='x', seg=10)
+    planter(0.22, -0.3, w=0.14); crate(0.36, -0.1); bush(0.38, 0.36); tree(0.36, 0.1, s=0.75)
+
+def h_taman():
+    """Taman kecil: air mancur, bangku, jalan setapak, lampu taman."""
+    plate(0.96, M('86c95c', rough=0.95), h=0.025, r=0.1)
+    box(0, 0, 0.022, 0.9, 0.12, 0.012, PAVE(), 0.0); box(0, 0, 0.022, 0.12, 0.9, 0.012, PAVE(), 0.0)
+    cyl(0, 0, 0.025, 0.2, 0.012, PAVE(), seg=28)
+    cyl(0, 0, 0.03, 0.15, 0.05, M('d9d2c2'), seg=28)
+    cyl(0, 0, 0.076, 0.135, 0.006, M('7fc4e8', rough=0.05), seg=28)
+    cyl(0, 0, 0.07, 0.025, 0.1, M('d9d2c2'), seg=12)
+    cyl(0, 0, 0.17, 0.06, 0.015, M('d9d2c2'), seg=18)
+    for k in range(6):
+        a = k * math.tau / 6
+        ball(math.cos(a) * 0.045, math.sin(a) * 0.045, 0.2 - 0.0, 0.014, M('d6f0fb', rough=0.05), sq=(1, 1, 2.2), sub=1)
+    ball(0, 0, 0.23, 0.018, M('d6f0fb', rough=0.05), sq=(1, 1, 2.5), sub=1)
+    for (x, y, rz) in ((0.28, -0.12, 0), (-0.28, 0.12, 0), (0.12, 0.28, math.pi / 2), (-0.12, -0.28, math.pi / 2)):   # bangku
+        box(x, y, 0.06, 0.14, 0.04, 0.012, M('b8773f'), 0.004, rz)
+        d = Vector((math.cos(rz), math.sin(rz), 0))
+        for sgn in (-1, 1):
+            box(x + d.x * sgn * 0.055, y + d.y * sgn * 0.055, 0.025, 0.014, 0.03, 0.04, M('4a4a4a'), 0.0, rz)
+    tree(0.33, 0.33, s=1.1); tree(-0.33, -0.33, s=1.0, c='5cb84f'); tree(-0.34, 0.33, s=0.9, c='67c257')
+    flowers(0.3, -0.33); flowers(0.38, -0.25, c='ff7ab0'); flowers(0.22, -0.38, c='f7d046'); bush(-0.2, 0.38)
+    for (x, y) in ((0.14, -0.14), (-0.14, 0.14)):                               # lampu taman
+        cyl(x, y, 0.03, 0.008, 0.18, M('3a4a44'), seg=8)
+        ball(x, y, 0.225, 0.022, M('fff0b0', emit=2.5), sub=2)
+
 # ------------------------------------------------------- alam & properti
 def p_pohon1():
     cyl(0, 0, 0, 0.05, 0.32, M('7a5230', rough=0.9), r2=0.035, seg=12)
@@ -982,14 +1104,15 @@ def v_kurir():
     box(-0.125, -0.046, 0.14, 0.06, 0.003, 0.04, M('fbf7ee'), 0.0)
     box(-0.125, 0, 0.205, 0.094, 0.094, 0.01, M('f2b632'), 0.004)
 
-def _person(shirt, pants, hair, skin='f1c9a0', extra=None):
+def _person(shirt, pants, hair, skin='f1c9a0', extra=None, step=0):
+    st = step * 0.032                                                            # langkah: kaki & lengan berayun berlawanan
     for sgn in (-1, 1):                                                         # kaki + sepatu
-        box(0.0, sgn * 0.018, 0.012, 0.028, 0.026, 0.085, M(pants, rough=0.85), 0.01)
-        box(0.006, sgn * 0.018, 0.0, 0.04, 0.028, 0.016, M('3a3a3a'), 0.006)
+        box(sgn * st, sgn * 0.018, 0.012 + abs(st) * (0.25 if sgn < 0 else 0), 0.028, 0.026, 0.085, M(pants, rough=0.85), 0.01)
+        box(0.006 + sgn * st * 1.3, sgn * 0.018, abs(st) * (0.25 if sgn < 0 else 0), 0.04, 0.028, 0.016, M('3a3a3a'), 0.006)
     box(0, 0, 0.095, 0.05, 0.075, 0.095, M(shirt, rough=0.85), 0.02)            # badan
     for sgn in (-1, 1):                                                         # lengan
-        box(0.004, sgn * 0.047, 0.1, 0.024, 0.022, 0.08, M(shirt, rough=0.85), 0.009)
-        ball(0.004, sgn * 0.047, 0.095, 0.013, M(skin, rough=0.7), sub=2)
+        box(0.004 - sgn * st * 0.8, sgn * 0.047, 0.1, 0.024, 0.022, 0.08, M(shirt, rough=0.85), 0.009)
+        ball(0.004 - sgn * st * 1.2, sgn * 0.047, 0.095, 0.013, M(skin, rough=0.7), sub=2)
     cyl(0, 0, 0.185, 0.014, 0.014, M(skin, rough=0.7), seg=10)
     ball(0, 0, 0.235, 0.043, M(skin, rough=0.7), sub=3)                         # kepala
     ball(-0.006, 0, 0.247, 0.044, M(hair, rough=0.6), sq=(1, 1.02, 0.9), sub=3)  # rambut
@@ -998,18 +1121,18 @@ def _person(shirt, pants, hair, skin='f1c9a0', extra=None):
     if extra:
         extra()
 
-def c_staf():
+def c_staf(step=0):
     def bag():
         box(0.02, 0.052, 0.07, 0.04, 0.02, 0.05, M('f2b632'), 0.008)
-    _person('e5533d', '34507a', '3a2a20', extra=bag)
+    _person('e5533d', '34507a', '3a2a20', extra=bag, step=step)
 
-def c_bos():
+def c_bos(step=0):
     def tie():
         box(0.026, 0, 0.12, 0.004, 0.014, 0.06, M('d94a3c'), 0.0)
         box(0.026, 0, 0.165, 0.004, 0.03, 0.02, M('fbf7ee'), 0.0)
-    _person('34507a', '2a2f3a', '2a2a2a', extra=tie)
+    _person('34507a', '2a2f3a', '2a2a2a', extra=tie, step=step)
 
-def c_payung():
+def c_payung(step=0):
     def umb():
         cyl(0.02, -0.04, 0.11, 0.005, 0.25, M('3a3a3a'), seg=8)
         for k in range(8):
@@ -1017,7 +1140,7 @@ def c_payung():
             r, zt, x, y = 0.15, 0.4, 0.02, -0.04
             solid([(x, y, zt), (x + math.cos(a0) * r, y + math.sin(a0) * r, zt - 0.06), (x + math.cos(a1) * r, y + math.sin(a1) * r, zt - 0.06)],
                   [(0, 1, 2)], M('3d8bd4' if k % 2 else 'f7f4ec', rough=0.8))
-    _person('45a35a', '34507a', '3a2a20', extra=umb)
+    _person('45a35a', '34507a', '3a2a20', extra=umb, step=step)
 
 def p_payung():
     table(0, 0, z=0, s=1.9, parasol=('e5533d', 'fbf7ee'))
@@ -1073,15 +1196,21 @@ MODELS = {
     'resto': (b_resto, 122), 'mini': (b_mini, 122), 'karaoke': (b_karaoke, 150), 'bianglala': (b_bianglala, 130),
     'kos': (b_kos, 122), 'gudang': (b_gudang, 130), 'pabrik': (b_pabrik, 122), 'lahan': (b_lahan, 150),
     'ternak': (b_ternak, 140), 'sapi': (b_sapi, 140),
+    'rumah1': (h_rumah1, 122), 'rumah2': (h_rumah2, 122), 'rumah3': (h_rumah3, 122), 'ruko': (h_ruko, 122), 'taman': (h_taman, 122),
     'pohon1': (p_pohon1, None), 'pohon2': (p_pohon2, None), 'pohon3': (p_pohon3, None), 'kelapa': (p_kelapa, None),
     'lampu': (p_lampu, None), 'payung': (p_payung, None),
     'angkot': (v_angkot, None), 'truck': (v_truck, None), 'motor': (v_motor, None), 'kurir': (v_kurir, None),
     # aktor dunia 3D (potret UI tetap memakai ilustrasi asli berkunci sama tanpa akhiran)
     'perahu': (w_perahu, None), 'perahu2': (w_perahu2, None),
     'staf3d': (c_staf, None), 'bos3d': (c_bos, None), 'payung3d': (c_payung, None),
+    # bingkai langkah (a = kaki kanan maju, b = kaki kiri maju); berdiri = tanpa akhiran
+    'staf3d_a': (lambda: c_staf(1), None), 'staf3d_b': (lambda: c_staf(-1), None),
+    'bos3d_a': (lambda: c_bos(1), None), 'bos3d_b': (lambda: c_bos(-1), None),
+    'payung3d_a': (lambda: c_payung(1), None), 'payung3d_b': (lambda: c_payung(-1), None),
 }
 
 PAD_ASPECT = {'lampu': 2.6, 'pohon2': 1.4, 'kelapa': 1.0}
+FIXED_BOX = {'staf3d': (40, 64), 'bos3d': (40, 64), 'payung3d': (70, 84)}   # (lebar, tinggi) kanvas tetap, jangkar bawah-tengah
 
 # ---------------------------------------------------------------- render
 def setup():
@@ -1135,7 +1264,8 @@ def setup():
 FWD = Vector((-math.cos(math.radians(30)) / math.sqrt(2), math.cos(math.radians(30)) / math.sqrt(2), -0.5))
 UPV = Vector((-0.5 / math.sqrt(2), 0.5 / math.sqrt(2), math.cos(math.radians(30))))
 
-def render(key):
+def render(key, icon=False):
+    """icon=True: render besar (512 px) model yang sama untuk ikon PWA -> assets/sprites3d/icon/."""
     fn, disp = MODELS[key]
     _mats.clear()
     s, cam = setup()
@@ -1153,6 +1283,9 @@ def render(key):
         W, H = 420, 520
         up_px = H / 2 - 150
     s.render.resolution_x, s.render.resolution_y = W, H
+    if icon:
+        s.render.resolution_percentage = 200
+        s.cycles.samples = SAMPLES * 2
     cam.data.ortho_scale = max(W, H) / PXU
     cam.location = UPV * (up_px / PXU) - FWD * 30
     os.makedirs(TMP, exist_ok=True)
@@ -1162,12 +1295,22 @@ def render(key):
     bpy.ops.render.render(write_still=True)
     im = Image.open(tmp).convert('RGBA')
     bb = im.getbbox()
+    if icon:
+        os.makedirs(os.path.join(OUT, 'icon'), exist_ok=True)
+        im.crop(bb).save(os.path.join(OUT, 'icon', key + '.png'), optimize=True)
+        print(f'ikon {key}: {im.crop(bb).size}')
+        return
     if disp:
         if bb[0] <= 0 or bb[2] >= W or bb[3] >= H:
             print(f'  PERINGATAN {key}: model menyentuh tepi bingkai {bb} dari {W}x{H}')
         im = im.crop((0, max(0, bb[1] - 4), W, H))      # potong atas saja: jangkar bawah-tengah tetap
     else:
         im = im.crop(bb)
+        fb = FIXED_BOX.get(key.split('_')[0])
+        if fb:                                 # kanvas tetap dari bingkai tak terpotong: titik asal model = bawah-tengah
+            full = Image.open(tmp).convert('RGBA')
+            ox, oy = W // 2, round(H / 2 + up_px)
+            im = full.crop((ox - fb[0] // 2, oy + 4 - fb[1], ox - fb[0] // 2 + fb[0], oy + 4))
         ratio = PAD_ASPECT.get(key)            # tinggi/lebar minimum; lebar ditambah ruang kosong simetris
         if ratio and im.height / im.width > ratio:
             nw = round(im.height / ratio)
@@ -1178,6 +1321,9 @@ def render(key):
     print(f'{key}: {im.size[0]}x{im.size[1]}')
 
 if __name__ == '__main__':
+    if '--icon' in sys.argv:
+        render('warung', icon=True)
+        sys.exit(0)
     keys = [a for a in sys.argv[1:] if a in MODELS] or list(MODELS)
     for k in keys:
         render(k)
