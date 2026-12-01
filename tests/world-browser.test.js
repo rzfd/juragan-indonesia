@@ -71,6 +71,18 @@
 // data-vol 738; stopgap prefs fase 4 / KNOWN-ISSUES #25 selesai), sfx
 // per tempat legacy: tap klik aksi (delegasi 729), ok/err toast (v2.js
 // 27), coin bangun sukses (kconfirm 716).
+// FASE 7 PENUTUP (W114): SAPU AKSI LEGACY TANPA TOMBOL v3 — KNOWN-ISSUES
+// #43 TUNTAS: toko permata gemshop 704-706 (chip energi HUD = padanan
+// chipc 369), savenow 708 + stempel vSet 568, beli aset buyasset 694
+// (katalog seksi Bisnis + mesin pabrik/ternak 429-430 + aset properti
+// tampil di dunia tanpa reload), jual lisensi franchise sellfr 703
+// (blok Keuangan vFranchise 545-549 + frmodal 702 — membuka misi m9
+// yang terbukti terblokir di sim progression), pasar manual bumbu/
+// daging + cadangan + pengalih 678-682 (blok Produksi), game baru
+// newgame 709 (skenario vSet 569 + confirmM + cadangan byte-asli
+// `…:backup:newgame` — never delete progress). Aksi lewat dispatcher
+// corpAction → modul murni company/market/newgame.ts (paritas node:
+// tests/company|market|newgame.test.js).
 // Karena ekonomi kini hidup, blok angka-eksak (W14–W49) berjalan di atas
 // jam dunia DIBEKUKAN + state fixture murni (hook loadState — padanan
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
@@ -3557,6 +3569,434 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
         && built.tut.step === 1 && built.tut.gems === before.gems + 20,
         'coin +' + ((built.c.coin || 0) - (before.c.coin || 0)) + ' ok +' + (built.c.ok - before.c.ok)
         + ' tap +' + (built.c.tap - before.c.tap));
+    }
+    /* ---------- fase 7 PENUTUP — SAPU AKSI LEGACY TANPA TOMBOL v3 (W114)
+     * KNOWN-ISSUES #43: toko permata gemshop 704-706 (dibuka dari chip
+     * ENERGI HUD — padanan chipc game.js 369), simpan manual savenow 708
+     * + stempel baris vSet 568, beli aset buyasset 694 (blok "Aset &
+     * properti" seksi Bisnis — padanan assetshop 693 tanpa kendaraan yang
+     * sudah nyata di Logistik — + tombol mesin kartu pabrik/ternak
+     * padanan 429-430), jual lisensi franchise sellfr 703 (blok Keuangan
+     * — padanan vFranchise 545-549 + frmodal 702; membuka misi m9 'Jual
+     * franchise pertama' yang terbukti terblokir di sim progression),
+     * pasar manual bumbu/daging + cadangan + pengalih 678-682 (blok
+     * "Pasar & gudang" seksi Produksi), game baru newgame 709 (modal
+     * skenario vSet 569 + konfirmasi confirmM; save lama dicadangkan
+     * BYTE-ASLI ke `…:backup:newgame` — never delete progress, legacy
+     * menimpa langsung). Semua aksi lewat dispatcher corpAction → modul
+     * murni company/market/newgame.ts (paritas node:
+     * tests/company|market|newgame.test.js, banding JSON penuh saat
+     * gagal); ekonomi tetap DIBEKUKAN supaya angka eksak. */
+    const FXB = JSON.parse(FIXTURE_JSON);
+    const CASH0 = FXB.cash;                                // 658.351.012,92
+    const BUMBU50 = 50 * Math.round(FXB.econ.bumbu * (1 - .08 * FXB.res.rantai));   // Rp 1.139.050 (harga pasar hari 62)
+    const DAGING100 = 100 * FXB.econ.daging;               // Rp 2.742.088,81
+    const JUAL100 = 100 * FXB.econ.daging * .85;           // Rp 2.330.775,49
+    {
+      // W114a — permata 50 < 60/100 → tombol toko permata nonaktif jujur
+      // (padanan ${S.gems<60?'disabled':''} gemshop 704); Escape tutup.
+      await page.evaluate(j => window.__W3.debug.loadState(j),
+        JSON.stringify({ ...FXB, gems: 50, energy: 40 }));
+      await page.click('#gemshopbtn');
+      await page.waitForTimeout(250);
+      const gs = await page.evaluate(() => ({
+        open: !document.getElementById('gemov').hidden,
+        kpis: [...document.querySelectorAll('#gemov .kpi b')].map(b => b.textContent.trim()),
+        refill: (document.querySelector('[data-gem="refill"]') || {}).disabled,
+        gem2cash: (document.querySelector('[data-gem="gem2cash"]') || {}).disabled,
+      }));
+      check('W114a toko permata dari chip ENERGI HUD (padanan chipc gemshop game.js 369): KPI Permata/Energi · permata 50 < 60/100 → KEDUA tombol nonaktif jujur (tanpa sukses palsu)',
+        gs.open === true && gs.kpis.length === 2
+        && gs.kpis[0] === '50' && gs.kpis[1] === '40 / 120'
+        && gs.refill === true && gs.gem2cash === true,
+        'KPI ' + gs.kpis.join(' | '));
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      check('W114a2 Escape menutup toko permata tanpa aksi',
+        (await page.evaluate(() => document.getElementById('gemov').hidden)) === true);
+    }
+    {
+      // W114b/c — refill 705 + gem2cash 706 NYATA atas permata fixture
+      // 3.625 + energi 40 (non-penuh supaya isi terlihat).
+      await page.evaluate(j => window.__W3.debug.loadState(j),
+        JSON.stringify({ ...FXB, energy: 40 }));
+      await page.click('#gemshopbtn');
+      await page.waitForTimeout(250);
+      await page.click('[data-gem="refill"]');
+      await page.waitForTimeout(300);
+      const rf = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        hud: document.getElementById('hudenergy').textContent,
+        msg: (document.querySelector('#gemov .note') || {}).textContent || '',
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+      }));
+      check('W114b refill NYATA (gemshop 705): permata 3.625→3.565 (−60) · energi 40→120 penuh · HUD "120 / 120" · TERSIMPAN · buku harian tak tersentuh (today.inc 0)',
+        rf.snap.gems === 3565 && rf.snap.energy === 120 && rf.hud === '120 / 120'
+        && rf.ls.gems === 3565 && rf.ls.energy === 120 && rf.ls.today.inc === 0
+        && /Energi terisi penuh/.test(rf.msg),
+        'gems=' + rf.snap.gems + ' · energi=' + rf.snap.energy);
+      await page.click('[data-gem="gem2cash"]');
+      await page.waitForTimeout(300);
+      const gc = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+      }));
+      check('W114c gem2cash NYATA (gemshop 706): permata −100 → 3.465 · kas +Rp 10 jt LANGSUNG tanpa inc() — today.inc tetap 0 (buku tak tersentuh, persis legacy) · TERSIMPAN',
+        gc.snap.gems === 3465
+        && Math.abs(gc.snap.cash - (CASH0 + 10e6)) < 1e-6
+        && gc.snap.todayInc === 0
+        && gc.ls.gems === 3465 && Math.abs(gc.ls.cash - (CASH0 + 10e6)) < 1e-6,
+        'kas=' + gc.snap.cash.toFixed(2));
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    }
+    {
+      // W114d/e — savenow 708: stempel padanan vSet 568 + save + toast.
+      await page.click('#gear');
+      await page.waitForTimeout(250);
+      const sv = await page.evaluate(() => ({
+        sub: document.getElementById('g-save-sub').textContent,
+        writes: window.__W3.save().writes,
+      }));
+      check('W114d baris "Simpan sekarang" (savenow 708): stempel padanan vSet 568 — "Terakhir: hari 62, 00:00"',
+        sv.sub === 'Terakhir: hari 62, 00:00',
+        'sub="' + sv.sub + '"');
+      await page.click('#g-savenow');
+      await page.waitForTimeout(300);
+      const sv2 = await page.evaluate(() => ({
+        writes: window.__W3.save().writes,
+        toast: (document.querySelector('#toasts .toast .tt span') || {}).textContent || '',
+        sub: document.getElementById('g-save-sub').textContent,
+      }));
+      check('W114e klik Simpan sekarang → save NYATA + toast "Progres tersimpan" + SATU tulisan (stempel tetap hari 62)',
+        sv2.toast === 'Progres tersimpan' && sv2.writes === sv.writes + 1
+        && sv2.sub === 'Terakhir: hari 62, 00:00',
+        'writes +' + (sv2.writes - sv.writes));
+      await page.click('#gear');                     // tutup popover untuk blok aset
+    }
+    {
+      // W114f — katalog aset seksi Bisnis (padanan assetshop 693).
+      await page.click('#rail [data-rail="bisnis"]');
+      await page.waitForTimeout(250);
+      const cat = await page.evaluate(() => ({
+        btns: [...document.querySelectorAll('#ctxbody [data-corp="buyasset"]')].map(b =>
+          ({ arg: b.dataset.arg, dis: b.disabled, t: b.textContent.trim() })),
+        owned: [...document.querySelectorAll('#ctxbody .row')]
+          .filter(r => /investasi/.test(r.textContent || '')).length,
+      }));
+      check('W114f katalog aset (assetshop 693): 6 tombol harga legacy (Hotel Rp 90,0 jt · Gudang Rp 100 jt · Lahan Rp 60,0 jt · Mesin Rp 45,0 jt · Inkubator Rp 40,0 jt · Freezer Rp 30,0 jt) · 3 aset dimiliki terdaftar',
+        cat.btns.length === 6
+        && cat.btns.map(b => b.arg).join(',') === 'kos,gudang,lahan,goreng,inkubator,freezer'
+        && cat.btns.every(b => !b.dis) && cat.owned === 3,
+        cat.btns.map(b => b.arg + '=' + b.t).join(' | '));
+      // W114g — freezer: mesin non-one, TANPA petak (ensureTiles boot
+      // berikutnya — persis legacy buyasset).
+      await page.click('#ctxbody [data-corp="buyasset"][data-arg="freezer"]');
+      await page.waitForTimeout(300);
+      const fz = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        owned: [...document.querySelectorAll('#ctxbody .row')]
+          .filter(r => /investasi/.test(r.textContent || '')).length,
+        msg: (document.querySelector('#ctxbody .note.gn') || {}).textContent || '',
+      }));
+      check('W114g beli freezer NYATA (buyasset 694): kas −Rp 30 jt CAPEX · aset ke-4 {freezer, Sukamaju, lvl 0, inv 30 jt} TANPA petak (diisi ensureTiles boot berikutnya — persis legacy) · tombol tetap aktif (bukan one) · daftar aset bertambah',
+        Math.abs(fz.snap.cash - (CASH0 + 10e6 - 30e6)) < 1e-6
+        && fz.ls.assets.length === 4 && fz.ls.assets[3].type === 'freezer'
+        && fz.ls.assets[3].city === 'sukamaju' && fz.ls.assets[3].lvl === 0
+        && fz.ls.assets[3].inv === 30e6 && fz.ls.assets[3].tile === undefined
+        && fz.ls.today.capex === 30e6 && fz.ls.total.capex === 30e6
+        && fz.owned === 4 && /Freezer Industri dibeli/.test(fz.msg),
+        'kas=' + fz.snap.cash.toFixed(2) + ' · capex=' + fz.ls.today.capex);
+      // W114h — gudang: aset PROPERTI tampil di dunia TANPA reload
+      // (lapisan aplikasi menugaskan freeTile lebih dini — fungsi legacy
+      // yang sama dijalankan lebih awal, didokumentasikan).
+      const world0 = await page.evaluate(() => ({
+        e: window.__W3.scene.entities.length,
+        dots: document.querySelectorAll('#mmap .mdot').length,
+      }));
+      await page.click('#ctxbody [data-corp="buyasset"][data-arg="gudang"]');
+      await page.waitForTimeout(400);
+      const gd = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        e: window.__W3.scene.entities.length,
+        dots: document.querySelectorAll('#mmap .mdot').length,
+      }));
+      check('W114h beli GUDANG (aset properti): petak ditugaskan freeTile LEBIH DINI oleh lapisan aplikasi (legacy menunggu ensureTiles boot berikutnya) → TAMPIL DI DUNIA TANPA RELOAD: entitas ' + world0.e + '→' + gd.e + ' · titik minimap ' + world0.dots + '→' + gd.dots + ' · tile tersimpan',
+        Math.abs(gd.snap.cash - (CASH0 + 10e6 - 30e6 - 100e6)) < 1e-6
+        && gd.ls.assets.length === 5 && gd.ls.assets[4].type === 'gudang'
+        && gd.ls.assets[4].tile && gd.ls.assets[4].tile.i !== undefined
+        && gd.e === world0.e + 1 && gd.dots === world0.dots + 1,
+        'tile=' + JSON.stringify(gd.ls.assets[4].tile) + ' · entitas ' + world0.e + '→' + gd.e);
+      // W114i — mesin goreng (one-untuk-semua hasM 66).
+      await page.click('#ctxbody [data-corp="buyasset"][data-arg="goreng"]');
+      await page.waitForTimeout(300);
+      const gr = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        btn: (() => {
+          const b = [...document.querySelectorAll('#ctxbody [data-corp="buyasset"]')]
+            .find(x => x.dataset.arg === 'goreng');
+          return b ? { dis: b.disabled, t: b.textContent.trim() } : null;
+        })(),
+      }));
+      check('W114i beli mesin goreng (one-untuk-semua hasM 66): kas −Rp 45 jt · tombol katalog jadi "Dimiliki" NONAKTIF jujur (assetshop 693) · daftar aset 6',
+        Math.abs(gr.snap.cash - (CASH0 + 10e6 - 30e6 - 100e6 - 45e6)) < 1e-6
+        && gr.ls.assets.length === 6 && gr.ls.assets[5].type === 'goreng'
+        && gr.btn && gr.btn.dis === true && gr.btn.t === 'Dimiliki',
+        'cash=' + gr.snap.cash.toFixed(2));
+      // W114j/k — tombol mesin kartu pabrik/ternak (padanan legacy
+      // 429-430): goreng terpasang jujur nonaktif; beli inkubator DARI
+      // baris unit ternak tetap di seksi Produksi (stopPropagation).
+      await page.click('#rail [data-rail="produksi"]');
+      await page.waitForTimeout(250);
+      const mc = await page.evaluate(() => [...document.querySelectorAll('#ctxbody [data-corp="buyasset"]')].map(b =>
+        ({ arg: b.dataset.arg, dis: b.disabled, t: b.textContent.trim() })));
+      check('W114j tombol mesin kartu pabrik/ternak (padanan legacy 429-430): ternak → "Inkubator · Rp 40,0 jt" aktif · pabrik → "Mesin otomatis terpasang" NONAKTIF (sudah dibeli)',
+        mc.length === 2 && mc[0].arg === 'inkubator' && mc[0].dis === false
+        && /Inkubator · Rp 40,0 jt/.test(mc[0].t)
+        && mc[1].arg === 'goreng' && mc[1].dis === true
+        && mc[1].t === 'Mesin otomatis terpasang',
+        mc.map(x => x.arg + (x.dis ? '✓nonaktif' : '')).join(','));
+      await page.click('#ctxbody [data-corp="buyasset"][data-arg="inkubator"]');
+      await page.waitForTimeout(300);
+      const ink = await page.evaluate(() => ({
+        title: document.getElementById('ctxtitle').textContent,
+        snap: window.__W3.snap(),
+        btn: (() => {
+          const b = [...document.querySelectorAll('#ctxbody [data-corp="buyasset"]')]
+            .find(x => x.dataset.arg === 'inkubator');
+          return b ? { dis: b.disabled, t: b.textContent.trim() } : null;
+        })(),
+      }));
+      check('W114k beli inkubator DARI baris unit ternak: seksi TETAP Produksi (klik tombol tidak ikut memicu pilih-bangunan) · tombol jadi "Inkubator terpasang" nonaktif · kas −Rp 40 jt',
+        ink.title === 'Produksi' && ink.btn && ink.btn.dis === true
+        && ink.btn.t === 'Inkubator terpasang'
+        && Math.abs(ink.snap.cash - (CASH0 + 10e6 - 30e6 - 100e6 - 45e6 - 40e6)) < 1e-6
+        && ink.snap.assets === 7,
+        'title=' + ink.title + ' · kas=' + ink.snap.cash.toFixed(2));
+    }
+    {
+      // W114l — franchise TERKUNCI (fixture res.fr 0 — padanan vFranchise
+      // 545: 3 syarat + KPI pratinjau).
+      await page.click('#rail [data-rail="keuangan"]');
+      await page.waitForTimeout(250);
+      const lock = await page.evaluate(() => ({
+        h4: [...document.querySelectorAll('#ctxbody h4')].map(h => h.textContent.trim()),
+        pill: (document.querySelector('#ctxbody h4 .pill') || {}).textContent || '',
+        reqs: [...document.querySelectorAll('#ctxbody .row')]
+          .filter(r => /Capai Lv 30|Riset Manajemen|Riset Franchise Lv/.test(r.textContent || '')).length,
+        kpis: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+      }));
+      check('W114l blok franchise TERKUNCI (vFranchise 545 — teks/KPI eksak): pill "Terkunci" · 3 syarat (Lv 30 31/30 · Manajemen Operasional 2/3 · Franchise 0/1) · KPI biaya awal "Rp 50 jt" + slot "5 mitra"',
+        lock.h4.some(h => /Franchise Restoran Ayam/.test(h)) && lock.pill === 'Terkunci'
+        && lock.reqs === 3
+        && lock.kpis.some(t => t === 'Biaya awal dari mitraRp 50 jt')
+        && lock.kpis.some(t => t === 'Slot per level riset5 mitra'),
+        'syarat=' + lock.reqs);
+      // W114m — riset fr 1 → terbuka (slot 5); kota terbuka saja jujur.
+      await page.evaluate(j => window.__W3.debug.loadState(j),
+        JSON.stringify({ ...FXB, res: { ...FXB.res, fr: 1 } }));
+      await page.click('#rail [data-rail="keuangan"]');
+      await page.waitForTimeout(250);
+      const unlocked = await page.evaluate(() => ({
+        kpis: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+        sell: [...document.querySelectorAll('#ctxbody [data-corp="sellfr"]')].map(b => b.dataset.arg),
+        empty: (document.querySelector('#ctxbody .empty') || {}).textContent || '',
+      }));
+      check('W114m franchise TERBUKA (res.fr 1 → slot 5): KPI "Cabang franchise 0 / 5" · baris jual = 15 kota terbuka (Sumatera Lv 40 jujur tidak dijual) · belum ada mitra',
+        unlocked.kpis.some(t => t === 'Cabang franchise0 / 5')
+        && unlocked.sell.length === 15 && unlocked.sell.includes('bandung')
+        && !unlocked.sell.includes('medan')
+        && /Belum ada mitra/.test(unlocked.empty),
+        'jual=' + unlocked.sell.length + ' kota');
+      // W114n — jual lisensi Bandung NYATA (sellfr 703).
+      await page.click('#ctxbody [data-corp="sellfr"][data-arg="bandung"]');
+      await page.waitForTimeout(300);
+      const fr = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        kpis: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+        mitra: [...document.querySelectorAll('#ctxbody .row')].filter(r => /Mitra Kota Bandung/.test(r.textContent || '')).length,
+        sell: [...document.querySelectorAll('#ctxbody [data-corp="sellfr"]')].map(b => b.dataset.arg),
+      }));
+      check('W114n jual lisensi Bandung NYATA (sellfr 703): mitra {bandung, hari 62, omzet dasar Rp 13.333.333/hari} · kas +Rp 50 jt lewat inc() "Biaya Franchise" ke BUKU (beda claim yang langsung) · berita good di kepala · baris mitra muncul · Bandung hilang dari daftar jual (frmodal 702 hanya memunculkan kota tanpa mitra)',
+        fr.snap.fr === 1 && fr.ls.fr.length === 1 && fr.ls.fr[0].city === 'bandung'
+        && fr.ls.fr[0].day === 62 && Math.abs(fr.ls.fr[0].base - 8e6 * 5 / 3) < 1e-6
+        && Math.abs(fr.snap.cash - (CASH0 + 50e6)) < 1e-6 && fr.snap.todayInc === 50e6
+        && fr.snap.news0 === 'Franchise baru dibuka di Kota Bandung!'
+        && fr.mitra === 1 && !fr.sell.includes('bandung') && fr.sell.length === 14
+        && fr.kpis.some(t => t === 'Cabang franchise1 / 5'),
+        'base=' + fr.ls.fr[0].base.toFixed(2) + ' · kas=' + fr.snap.cash.toFixed(2));
+      // W114o/p — misi m9 (yang terblokir di sim progression) kini
+      // SIAP DIKLAIM end-to-end.
+      await page.click('#rail [data-rail="misi"]');
+      await page.waitForTimeout(250);
+      const ms = await page.evaluate(() => ({
+        kpis: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+        m9: (() => {
+          const r = [...document.querySelectorAll('#ctxbody .row')]
+            .find(x => /Jual franchise pertama/.test(x.textContent || ''));
+          if (!r) return null;
+          const btn = r.querySelector('[data-corp="claim"][data-arg="m9"]');
+          return { btn: !!btn, dis: btn ? btn.disabled : null };
+        })(),
+      }));
+      check('W114o misi m9 "Jual franchise pertama" kini SIAP DIKLAIM (misi terakhir yang terblokir di sim progression — sapuan #43 membukanya end-to-end): KPI "Siap diklaim 6" = m8/a1/a2 fixture + m9 dari sellfr + m5 "Laba bersih 15 jt" DAN d4 "Pendapatan 30 jt" ikut terbuka oleh inc 50 jt "Biaya Franchise" yang jujur masuk buku hari ini · tombol Klaim m9 aktif',
+        ms.kpis.some(t => t === 'Siap diklaim6') && ms.m9 && ms.m9.btn === true && ms.m9.dis === false,
+        'kpis=' + ms.kpis.filter(t => /^Siap diklaim/.test(t)).join('|'));
+      await page.click('#ctxbody [data-corp="claim"][data-arg="m9"]');
+      await page.waitForTimeout(300);
+      const mc9 = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        pill: (() => {
+          const r = [...document.querySelectorAll('#ctxbody .row')]
+            .find(x => /Jual franchise pertama/.test(x.textContent || ''));
+          return r ? r.textContent : '';
+        })(),
+        kpis: [...document.querySelectorAll('#ctxbody .kpi')].map(k => k.textContent.trim()),
+      }));
+      check('W114p klaim m9 NYATA: +300 permata (3.625→3.925) · claimed.m9 tersimpan · pill "Diklaim" · tanpa bonus kas (m9 c=0) · "Siap diklaim" kembali 5 (m5/d4 tetap siap — buku hari ini memang sudah terisi 50 jt)',
+        mc9.snap.gems === 3925 && mc9.ls.claimed.m9 === 1
+        && /Diklaim/.test(mc9.pill)
+        && mc9.kpis.some(t => t === 'Siap diklaim5'),
+        'gems=' + mc9.snap.gems);
+    }
+    {
+      // W114q–v — pasar manual (game.js 678-682) angka eksak atas
+      // fixture murni (harga pasar hari 62 ter-drift endDay).
+      await page.evaluate(j => window.__W3.debug.loadState(j), FIXTURE_JSON);
+      await page.click('#rail [data-rail="produksi"]');
+      await page.waitForTimeout(250);
+      const mk = await page.evaluate(() => ({
+        bumbu: [...document.querySelectorAll('#ctxbody [data-corp="bumbu"]')].map(b => b.textContent.trim()),
+        daging: [...document.querySelectorAll('#ctxbody [data-corp="buydaging"], #ctxbody [data-corp="selldaging"]')].map(b => b.textContent.trim()),
+        reserve: [...document.querySelectorAll('#ctxbody [data-corp="reserve"]')].map(b => b.textContent.trim()),
+      }));
+      check('W114q blok "Pasar & gudang" seksi Produksi (padanan legacy 435-439): label harga pasar hari 62 eksak — bumbu 50 kg Rp 1,1 jt / 150 kg Rp 3,4 jt · beli daging Rp 2,7 jt · cadangan ±50 kg',
+        mk.bumbu.length === 2 && /Beli bumbu 50 kg · Rp 1,1 jt/.test(mk.bumbu[0])
+        && /Beli bumbu 150 kg · Rp 3,4 jt/.test(mk.bumbu[1])
+        && mk.daging.some(t => /Beli daging 100 kg · Rp 2,7 jt/.test(t))
+        && mk.daging.some(t => t === 'Jual daging 100 kg')
+        && mk.reserve.length === 2,
+        'bumbu=' + mk.bumbu.join(' | '));
+      const s0 = await page.evaluate(() => window.__W3.snap());
+      await page.click('#ctxbody [data-corp="bumbu"][data-arg="50"]');
+      await page.waitForTimeout(250);
+      const b1 = await page.evaluate(() => window.__W3.snap());
+      check('W114r beli bumbu 50 kg manual (bumbu 678 → buyBumbu 199 jalur manual): kas −Rp 1.139.050 (harga pasar × diskon rantai 8%) · bumbu 68,44→118,44 kg · exp "Bahan Baku" di buku',
+        Math.abs(s0.cash - b1.cash - BUMBU50) < 1e-6
+        && Math.abs(b1.bumbu - (FXB.inv.bumbu + 50)) < 1e-9
+        && Math.abs(b1.todayExp - BUMBU50) < 1e-6,
+        'bumbu=' + b1.bumbu.toFixed(2) + ' kg');
+      await page.click('#ctxbody [data-corp="selldaging"]');
+      await page.waitForTimeout(250);
+      const d1 = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+      }));
+      check('W114s jual daging 100 kg (selldaging 679): daging 250→150 · inc "Penjualan Pasar" Rp 2.330.775,49 (85% harga pasar) · dicatat juga ke slot bisnis TERNAK',
+        d1.snap.daging === 150 && Math.abs(d1.snap.todayInc - JUAL100) < 1e-6
+        && Math.abs(d1.ls.today.biz.x4.rev - JUAL100) < 1e-6,
+        'todayInc=' + d1.snap.todayInc.toFixed(2));
+      await page.click('#ctxbody [data-corp="buydaging"]');
+      await page.waitForTimeout(250);
+      const d2 = await page.evaluate(() => window.__W3.snap());
+      check('W114t beli daging 100 kg (buydaging 680): daging 150→250 · exp "Bahan Baku" BUKAN capex (capex buku tetap 0)',
+        d2.daging === 250 && Math.abs(d2.todayExp - (BUMBU50 + DAGING100)) < 1e-6,
+        'todayExp=' + d2.todayExp.toFixed(2));
+      await page.click('#ctxbody [data-corp="reserve"][data-arg="50"]');
+      await page.waitForTimeout(250);
+      const rv = await page.evaluate(() => window.__W3.snap());
+      check('W114u cadangan +50 kg (reserve 681): 250→300 (clamp 0..5000) · gratis', rv.reserve === 300);
+      await page.click('#ctxbody [data-corp="set"][data-arg="autoBumbu"]');
+      await page.waitForTimeout(250);
+      const tg = await page.evaluate(() => ({
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+      }));
+      check('W114v pengalih autoBumbu (set 682): true→false TERSIMPAN (pengalih toast jujur TIDAK diberi tombol v3 — kelas #32/#36, tanpa tombol palsu)',
+        tg.snap.autoBumbu === false && tg.ls.set.autoBumbu === false);
+      await page.click('#ctxbody [data-corp="set"][data-arg="autoBumbu"]');
+      await page.waitForTimeout(250);
+      check('W114w balik: autoBumbu false→true',
+        (await page.evaluate(() => window.__W3.snap().autoBumbu)) === true);
+    }
+    {
+      // W114x–z — game baru (newgame 709): modal skenario vSet 569 +
+      // konfirmasi confirmM EKSAK; batal gratis; save lama dicadangkan
+      // byte-asli (never delete progress — legacy menimpa langsung).
+      const rawBefore = await page.evaluate(() => localStorage.getItem('juragan-indonesia-v3'));
+      await page.click('#gear');
+      await page.waitForTimeout(250);
+      await page.click('#g-newgame');
+      await page.waitForTimeout(250);
+      const ngp = await page.evaluate(() => ({
+        open: !document.getElementById('ngov').hidden,
+        h2: (document.querySelector('#ngov h2') || {}).textContent || '',
+        btns: [...document.querySelectorAll('#ngov [data-ng]')].map(b => b.textContent.trim()),
+      }));
+      check('W114x modal game baru (vSet 569): label skenario EKSAK legacy — "Skenario Juragan Lv 24" / "Mulai dari nol"',
+        ngp.open === true && ngp.h2 === 'Game baru'
+        && ngp.btns.includes('Skenario Juragan Lv 24') && ngp.btns.includes('Mulai dari nol'));
+      await page.click('#ngov [data-ng="fresh"]');
+      await page.waitForTimeout(250);
+      const ngc = await page.evaluate(() => ({
+        h2: (document.querySelector('#ngov h2') || {}).textContent || '',
+        mut: (document.querySelector('#ngov .small.mut') || {}).textContent || '',
+        backup: (document.querySelector('#ngov .note.gn') || {}).textContent || '',
+        btns: [...document.querySelectorAll('#ngov [data-ng]')].map(b => b.textContent.trim()),
+      }));
+      check('W114y kartu konfirmasi (confirmM 709 EKSAK): "Mulai game baru?" · "Progres sekarang akan diganti." · Batal/Mulai + catatan cadangan jujur v3',
+        ngc.h2 === 'Mulai game baru?' && /Progres sekarang akan diganti/.test(ngc.mut)
+        && ngc.btns.includes('Batal') && ngc.btns.includes('Mulai')
+        && /backup:newgame/.test(ngc.backup));
+      await page.keyboard.press('Escape');         // batal gratis
+      await page.waitForTimeout(250);
+      check('W114z Escape = batal GRATIS: modal tutup · save aktif BYTE-PERSIS tak tersentuh',
+        (await page.evaluate(() => document.getElementById('ngov').hidden)) === true
+        && (await page.evaluate(() => localStorage.getItem('juragan-indonesia-v3'))) === rawBefore);
+      // jalankan sungguhan (fresh) — halaman me-reload sendiri. Baris
+      // "Game baru" hidup di popover pengaturan yang TERTUTUP sejak
+      // onNewgame (openGear(false)) — buka popover dulu (klik #gear).
+      await page.click('#gear');
+      await page.waitForTimeout(250);
+      await page.click('#g-newgame');
+      await page.waitForTimeout(250);
+      await page.click('#ngov [data-ng="fresh"]');
+      await page.waitForTimeout(250);
+      await page.click('#ngov [data-ng="go"]');
+      // game baru → kartu tutorial (1/9) hanya ada di dokumen BARU
+      // (state sekarnya step 1 = "(2/9)") — padanan pola waitForSelector
+      // pasca-reload W105.
+      await page.waitForSelector('#tutcard:has-text("Tutorial (1/9)")', { timeout: 25000 });
+      await page.waitForFunction(() => {
+        const c = document.querySelector('#stage canvas');
+        const f = (document.getElementById('fps') || {}).textContent || '';
+        return !!(c && c.width > 0 && window.__W3 && /^\d+ fps$/.test(f));
+      }, null, { timeout: 20000 });
+      const ng = await page.evaluate(() => ({
+        clock: window.__W3.clock(),
+        snap: window.__W3.snap(),
+        ls: JSON.parse(localStorage.getItem('juragan-indonesia-v3')),
+        backup: localStorage.getItem('juragan-indonesia-v3:backup:newgame'),
+        card: (document.querySelector('#tutcard b') || {}).textContent || '',
+        off: document.getElementById('offov').hidden,
+        audio: window.__W3.audio(),
+      }));
+      check('W114z2 game baru FRESH sungguhan: cadangan `…:backup:newgame` = byte ASLI save lama (never delete progress — legacy menimpa langsung, v3 selalu menyimpan salinan dulu) · key aktif = game BARU hari 1 Lv 1 kas 120 jt permata 200 · resto pertama stok 90 + Pak Bowo/Mbak Sari + pickup + gudang · kartu tutorial (1/9) · tanpa tawaran offline (lastTs segar) · save baru ter-mute (boot bersih audio)',
+        ng.backup === rawBefore
+        && ng.clock.day === 1 && ng.ls.day === 1 && ng.ls.lvl === 1
+        && ng.ls.cash === 120e6 && ng.ls.gems === 200 && ng.ls.tut.step === 0
+        && ng.ls.biz.length === 1 && ng.ls.biz[0].type === 'resto' && ng.ls.biz[0].stock === 90
+        && ng.ls.staff.length === 2 && ng.ls.staff[0].name === 'Pak Bowo' && ng.ls.staff[1].name === 'Mbak Sari'
+        && ng.ls.fleet.length === 1 && ng.ls.fleet[0].type === 'pickup'
+        && ng.ls.assets.length === 1 && ng.ls.assets[0].type === 'gudang'
+        && ng.snap.biz === 1 && ng.card === 'Tutorial (1/9)' && ng.off === true
+        && ng.audio.live === false && ng.audio.mute === true,
+        'backup ' + (ng.backup || '').length + ' B ≡ lama ' + rawBefore.length + ' B · Hari ' + ng.clock.day);
     }
   }
 

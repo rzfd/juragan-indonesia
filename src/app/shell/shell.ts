@@ -87,6 +87,18 @@ export interface ShellDeps {
    *  `sfx(k==='bad'?'err':'ok')` — dipetakan DI SINI supaya satu
    *  kebijakan untuk semua pemanggil toast). */
   onSfx?(k: string): void;
+  /** Fase 7 #43 — klik chip ENERGI HUD → buka toko permata (padanan
+   *  chipc data-a="gemshop" game.js 369; legacy juga memasangnya di chip
+   *  permata — HUD v3 tidak punya chip permata, chip energi yang membuka). */
+  onGemshop?(): void;
+  /** Fase 7 #43 — baris "Simpan sekarang" popover (savenow game.js 708). */
+  onSavenow?(): void;
+  /** Fase 7 #43 — baris "Game baru" popover (newgame game.js 709 — modal
+   *  pilihan skenario + konfirmasi di src/app/newgame.ts). */
+  onNewgame?(): void;
+  /** Fase 7 #43 — teks kecil baris Simpan sekarang (stempel saved state —
+   *  padanan vSet game.js 568; dipanggil tiap popover dibuka). */
+  saveInfo?(): string;
 }
 
 export interface ShellInfo {
@@ -151,7 +163,7 @@ export function createShell(d: ShellDeps): Shell {
       <div class="xpbar" aria-label="Progress level"><i id="hudxp"></i></div>
     </div>
     <div class="chip">${I_CASH}<div><small>Kas</small><b id="hudcash">—</b></div></div>
-    <div class="chip">${I_BOLT}<div><small>Energi</small><b id="hudenergy">—</b></div></div>
+    <div class="chip" id="gemshopbtn" title="Toko permata — isi energi / tukar permata" style="cursor:pointer">${I_BOLT}<div><small>Energi</small><b id="hudenergy">—</b></div></div>
     <div class="chip grow"><div><b id="hudclock">—</b><small id="hudwx">—</small></div></div>
     <small class="fps" id="fps">— fps</small>
     <button class="hbtn" id="bell" aria-label="Notifikasi">🔔<span class="badge" id="hudbadge" hidden></span></button>
@@ -211,6 +223,8 @@ export function createShell(d: ShellDeps): Shell {
     <div class="prow click" id="g-pull" hidden><span class="grow">Muat dari cloud<small class="mut">ganti progres lokal dengan simpanan akun</small></span><span aria-hidden="true">↓</span></div>
     <div class="prow click" id="g-corp"><span class="grow">Nama perusahaan<small class="mut" id="g-corp-sub"></small></span><span aria-hidden="true">✎</span></div>
     <div class="prow click" id="g-tutreset"><span class="grow">Ulangi tutorial<small class="mut">kartu bimbingan muncul lagi dari langkah pertama</small></span><span aria-hidden="true">↺</span></div>
+    <div class="prow click" id="g-savenow"><span class="grow">Simpan sekarang<small class="mut" id="g-save-sub">—</small></span><span aria-hidden="true">💾</span></div>
+    <div class="prow click" id="g-newgame"><span class="grow">Game baru<small class="mut">skenario Juragan Lv 24 atau mulai dari nol (progres lama dicadangkan)</small></span><span aria-hidden="true">⟳</span></div>
     <div class="prow click" id="g-audio"><span class="grow">Bisukan semua suara</span><span class="pill gr" id="g-audiostate">mati</span></div>
     <div class="prow"><span class="grow">Suasana kota</span><input type="range" id="vol_amb" data-vol="amb" min="0" max="100" value="40" style="max-width:180px"></div>
     <div class="prow"><span class="grow">Musik</span><input type="range" id="vol_mus" data-vol="mus" min="0" max="100" value="30" style="max-width:180px"></div>
@@ -283,6 +297,13 @@ export function createShell(d: ShellDeps): Shell {
     if ((ev.target as HTMLElement).id === 'tutskip') d.onTutSkip?.();
   });
   (gear.querySelector('#g-tutreset') as HTMLElement).addEventListener('click', () => d.onTutReset?.());
+  // Fase 7 #43 — savenow game.js 708 (baris vSet 568) + newgame 709
+  // (blok vSet 569 — modal skenario/konfirmasi di src/app/newgame.ts).
+  (gear.querySelector('#g-savenow') as HTMLElement).addEventListener('click', () => d.onSavenow?.());
+  (gear.querySelector('#g-newgame') as HTMLElement).addEventListener('click', () => d.onNewgame?.());
+  // Fase 7 #43 — chip energi HUD membuka toko permata (padanan chipc
+  // data-a="gemshop" game.js 369).
+  (hud.querySelector('#gemshopbtn') as HTMLElement).addEventListener('click', () => d.onGemshop?.());
   // Slider volume fase 7 (padanan blok Audio vSet game.js 571 + listener
   // input data-vol game.js 738 — label EKSAK legacy: Suasana kota / Musik /
   // Efek suara; nilai mentah 0..100, main.ts membagi 100).
@@ -446,6 +467,10 @@ export function createShell(d: ShellDeps): Shell {
       gear.hidden = !v;
       if (v) {
         notes.hidden = true;
+        // Baris "Simpan sekarang" mengikuti stempel save (padanan vSet
+        // game.js 568: 'Terakhir: hari X, HH:00' / 'Belum tersimpan').
+        const sub = gear.querySelector('#g-save-sub') as HTMLElement | null;
+        if (sub) sub.textContent = d.saveInfo ? d.saveInfo() : '—';
         // Slider volume mengikuti state SETIAP kali popover dibuka (padanan
         // vSet legacy yang me-render ulang tampilan pengaturan: `value=
         // Math.round(((S.set.vol||{})[k]||0)*100)` — game.js 571).

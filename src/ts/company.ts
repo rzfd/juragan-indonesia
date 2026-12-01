@@ -47,9 +47,35 @@
 // Kejujuran yang sama dengan fase 5 sebelumnya (KNOWN-ISSUES #39): legacy
 // memanggil tut('worker') pada hire (game.js 687) — v3 belum memanggilnya
 // karena mesin tutorial v3 menyusul fase 7; mutasi state tetap identik.
-// gemshop/newgame (game.js 704-709) TIDAK ada di jalur UI v3 (cangkang
-// shell v3 tanpa tombol permata/game-baru) — tidak dipalsukan di sini;
-// menyusul bersama toko permata fase 6/7 dan meta/progression fase 7.
+// Fase 7 (subsistem penutup — sapu aksi legacy tanpa tombol v3,
+// KNOWN-ISSUES #43): toko permata + beli aset + jual lisensi franchise
+// kini NYATA di jalur v3:
+// - refillEnergy   refill    game.js 705 (guard permata = padanan tombol
+//                     nonaktif gemshop 704; permata −60 → energi penuh)
+// - gemsToCash     gem2cash  game.js 706 (guard permata; permata −100 →
+//                     `S.cash += 10 jt` LANGSUNG tanpa inc() — buku
+//                     harian tak tersentuh, persis legacy)
+// - buyAsset       buyasset  game.js 694 (guard satu-untuk-semua `one`
+//                     (hasM 66) → dana; pay+capex ATOMIK; aset baru
+//                     {id:nid(), lvl kos/gudang=1 lainnya 0, city:
+//                     regOpen? kota:'sukamaju', inv:cost} + lahan ha=2
+//                     + kos occ=0; TANPA petak persis legacy — petak
+//                     diisi ensureTiles() MIGRATE SAAT BOOT BERIKUTNYA;
+//                     v3 menugaskan freeTile lebih awal di lapisan
+//                     aplikasi supaya dunia menampilkannya tanpa reload —
+//                     fungsi legacy yang sama, hanya lebih dini)
+// - sellFranchise   sellfr    game.js 703 (guard penuh/terkunci/sudah =
+//                     padanan baris frmodal 702 yang hanya memunculkan
+//                     kota terbuka & belum terfranchise-kan; MUTASI
+//                     EKSAK: fr.push {id:nid(), city, day, base:
+//                     8e6×beli/3} + inc 50 jt 'Biaya Franchise' (buku
+//                     harian IKUT dicatat — beda dengan claim!) + berita
+//                     'good' — membuka misi m9 'Jual franchise pertama')
+// - hasAsset        hasM      game.js 66 · franchiseSlots game.js 547
+//                     (5 slot per level riset Franchise)
+// newgame (game.js 709) TIDAK dipalsukan di sini — pembentukan save baru
+// adalah modul tersendiri src/ts/newgame.ts (butuh addBiz/simHour
+// genCands — bukan aksi perusahaan satu-guard).
 // rename (game.js 707) kini NYATA di fase 6 subsistem 3: renameCompany
 // di bawah (dipanggil dispatcher corpAction main.ts; UI-nya di popover
 // pengaturan src/app/profile.ts — padanan vSet game.js 567).
@@ -59,10 +85,11 @@
 // Modul ini TIDAK masuk ts-bundle legacy: entry src/ts/index.ts tidak
 // mengimpornya — dijaga tests/company.test.js (penjaga E1).
 
-import type { Biz, DayLog, DayStats, SaveState, Staff } from './types';
-import { REG } from './data';
-import { RES, emptyDay, fmt, maxE, need, rp, rps } from './hud';
+import type { Asset, Biz, CityId, DayLog, DayStats, SaveState, Staff } from './types';
+import { CITY, REG } from './data';
+import { A, RES, emptyDay, fmt, maxE, need, rp, rps } from './hud';
 import { ACH, DAILY, MAIN, assetValue, isDone } from './missions';
+import { nid } from './build';
 
 /** Biaya rekrut = 3× gaji pertama (c.sal*3 game.js 687). */
 export const HIRE_PAY_UPFRONT = 3;
@@ -86,9 +113,22 @@ export const RUSH_GEMS_PER_HOUR = 4;
 export const LOAN_STEPS: number[] = [10e6, 25e6, 50e6];
 /** Nominal cicil (opsi tombol vKeuangan game.js 480). */
 export const REPAY_STEPS: number[] = [10e6, 25e6];
+/** Permata untuk isi penuh energi (refill game.js 705). */
+export const REFILL_GEMS = 60;
+/** Permata untuk paket tukar (gem2cash game.js 706). */
+export const GEM2CASH_GEMS = 100;
+/** Kas yang diterima paket tukar permata (gem2cash game.js 706). */
+export const GEM2CASH_CASH = 10e6;
+/** Biaya awal mitra franchise (sellfr game.js 703 → inc 50 jt). */
+export const FR_UPFRONT = 50e6;
+/** Dasar omzet mitra per hari (base = 8e6 × daya beli kota / 3). */
+export const FR_BASE_PER_BELI = 8e6;
+/** Slot mitra per level riset Franchise (vFranchise game.js 547). */
+export const FR_SLOTS_PER_LEVEL = 5;
 
 export type CompanyReason = 'tidakada' | 'penuh' | 'dana' | 'energi' | 'maks' | 'aktif'
-  | 'terkunci' | 'sudah' | 'belum' | 'poin' | 'permata' | 'plafon' | 'kosong' | 'rata';
+  | 'terkunci' | 'sudah' | 'belum' | 'poin' | 'permata' | 'plafon' | 'kosong' | 'rata'
+  | 'tipe';
 
 export type CompanyResult = { ok: true; msg: string } | { ok: false; reason: CompanyReason; msg: string };
 
@@ -152,6 +192,20 @@ function exp(state: SaveState, a: number, cat: string, b?: Biz | null): void {
   D.ecat[cat] = (D.ecat[cat] || 0) + a;
   if (b) bs(state, b).cost += a;
   state.total.exp += a;
+}
+
+/** inc (identik game.js baris 101 — fase 7 #43): kas + buku harian +
+ *  total + XP (+ slot bisnis bila diberikan). Dipakai sellFranchise;
+ *  beda dengan claim/loan yang memang LANGSUNG tanpa inc() persis
+ *  legacy-nya masing-masing. */
+function inc(state: SaveState, a: number, cat: string, b?: Biz | null): void {
+  const D = ensureToday(state);
+  state.cash += a;
+  D.inc += a;
+  D.cat[cat] = (D.cat[cat] || 0) + a;
+  if (b) bs(state, b).rev += a;
+  state.total.inc += a;
+  addXp(state, a / 10000);
 }
 
 /** finishRes (identik game.js baris 200 tanpa toast). */
@@ -370,4 +424,99 @@ export function renameCompany(state: SaveState, raw: string): CompanyResult {
   if (!v) return fail('kosong', 'Nama tidak boleh kosong.');
   state.name = v;
   return { ok: true, msg: 'Nama disimpan.' };
+}
+
+/* ---------- toko permata (identik game.js 66, 704-706) ---------- */
+
+/** Punya aset tipe tertentu? (hasM game.js baris 66 — dipakai guard
+ *  buyasset `one` + tombol nonaktif pabrik/ternak 429-430.) */
+export const hasAsset = (state: Pick<SaveState, 'assets'>, type: string): boolean =>
+  state.assets.some(a => a.type === type);
+
+/** Slot mitra franchise (vFranchise game.js 547: 5 × level riset Franchise). */
+export const franchiseSlots = (state: Pick<SaveState, 'res'>): number =>
+  FR_SLOTS_PER_LEVEL * (state.res.fr || 0);
+
+/** Isi penuh energi dengan permata (refill game.js 705 tanpa
+ * renderModal/renderTop): guard permata = padanan tombol nonaktif gemshop
+ * (game.js 704, aksi legacy memang diam) → permata −60, energi penuh. */
+export function refillEnergy(state: SaveState): CompanyResult {
+  if (state.gems < REFILL_GEMS) return fail('permata', 'Permata kurang, butuh ' + REFILL_GEMS + '.');
+  state.gems -= REFILL_GEMS;
+  state.energy = maxE();
+  return { ok: true, msg: 'Energi terisi penuh.' };
+}
+
+/** Tukar 100 permata jadi Rp 10 jt (gem2cash game.js 706): guard permata
+ *  (padanan tombol nonaktif 704) → `S.cash += 10e6` LANGSUNG TANPA inc()
+ *  — buku harian tak tersentuh, persis legacy (kelas kejujuran angka
+ *  sama dengan claim/loan). */
+export function gemsToCash(state: SaveState): CompanyResult {
+  if (state.gems < GEM2CASH_GEMS) return fail('permata', 'Permata kurang, butuh ' + GEM2CASH_GEMS + '.');
+  state.gems -= GEM2CASH_GEMS;
+  state.cash += GEM2CASH_CASH;
+  return { ok: true, msg: 'Tukar ' + GEM2CASH_GEMS + ' permata jadi ' + rps(GEM2CASH_CASH) + '.' };
+}
+
+/* ---------- beli aset (identik game.js 693-694) ---------- */
+
+/**
+ * Beli aset baru dari katalog (padanan buyasset game.js 694 tanpa
+ * toast/render): guard katalog → satu-untuk-semua (`a.one` + hasM 66 —
+ * padanan tombol 'Dimiliki' nonaktif assetshop 693) → dana; lalu
+ * pay+capex ATOMIK dan aset masuk daftar PERSIS bentuk legacy: lvl
+ * kos/gudang = 1 lainnya 0, kota = kota terbuka yang diminta (fallback
+ * 'sukamaju' bila wilayahnya terkunci — game.js 694), inv = harga,
+ * lahan ha 2, kos occ 0. TANPA petak persis legacy (petak baru diisi
+ * ensureTiles() saat boot berikutnya) — lapisan aplikasi v3 menugaskan
+ * freeTile SESAAT pembelian supaya dunia menampilkannya langsung
+ * (fungsi legacy yang sama, dijalankan lebih dini; didokumentasikan).
+ */
+export function buyAsset(state: SaveState, type: string, city: CityId): CompanyResult {
+  const a = A[type];
+  if (!a) return fail('tipe', 'Aset tidak dikenal.');
+  if (a.one && hasAsset(state, type)) return fail('sudah', a.n + ' sudah dimiliki.');
+  if (state.cash < a.cost) return fail('dana', 'Kas tidak cukup, butuh ' + rps(a.cost) + '.');
+  const D = ensureToday(state);
+  state.cash -= a.cost;                                 // pay+capex game.js 103
+  D.capex += a.cost;
+  state.total.capex += a.cost;
+  const open = state.lvl >= REG[CITY[city].r].lv;       // regOpen game.js 71
+  const x: Asset = {
+    id: nid(state), type: type as Asset['type'],
+    lvl: type === 'kos' || type === 'gudang' ? 1 : 0,
+    city: (open ? city : 'sukamaju') as CityId,
+    inv: a.cost,
+  };
+  if (type === 'lahan') x.ha = 2;
+  if (type === 'kos') x.occ = 0;
+  state.assets.push(x);
+  return { ok: true, msg: a.n + ' dibeli' + (open ? '' : ' — wilayah ' + CITY[city].n + ' terkunci, aset ditempatkan di Kota Sukamaju') + '.' };
+}
+
+/* ---------- franchise (identik game.js 702-703) ---------- */
+
+/**
+ * Jual lisensi franchise ke kota (padanan sellfr game.js 703 tanpa
+ * closeModal): guard = padanan baris frmodal (702 hanya memunculkan kota
+ * TERBUKA + belum terfranchise-kan; tombol "+ Jual franchise" nonaktif
+ * saat slot penuh 548) → mutasi EKSAK legacy: fr.push {id:nid(), city,
+ * day, base 8e6×beli/3} + inc 50 jt 'Biaya Franchise' (PENDAPATAN buku
+ * harian — beda dengan claim yang langsung!) + berita 'good' teks
+ * legacy. Membuka misi m9 'Jual franchise pertama' (missions.ts) +
+ * royalti 5% omzet mitra tiap endDay.
+ */
+export function sellFranchise(state: SaveState, city: CityId): CompanyResult {
+  if (!(city in CITY)) return fail('tidakada', 'Kota tidak dikenal.');
+  if (state.lvl < REG[CITY[city].r].lv) return fail('terkunci', 'Wilayah ' + REG[CITY[city].r].n + ' belum terbuka.');
+  if (state.fr.some(f => f.city === city)) return fail('sudah', 'Kota ' + CITY[city].n + ' sudah punya mitra franchise.');
+  if (state.fr.length >= franchiseSlots(state))
+    return fail('penuh', 'Slot franchise penuh — riset Franchise menambah ' + FR_SLOTS_PER_LEVEL + ' slot per level.');
+  state.fr.push({
+    id: nid(state), city, day: state.day,
+    base: FR_BASE_PER_BELI * CITY[city].beli / 3,       // game.js 703
+  });
+  inc(state, FR_UPFRONT, 'Biaya Franchise', null);      // game.js 703: inc(50e6,'Biaya Franchise',null)
+  news(state, 'Franchise baru dibuka di ' + CITY[city].n + '!', 'good');
+  return { ok: true, msg: 'Lisensi ' + CITY[city].n + ' terjual — mitra membayar ' + rps(FR_UPFRONT) + '.' };
 }

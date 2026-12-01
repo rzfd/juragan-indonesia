@@ -28,7 +28,7 @@
 // vKeuangan ftab pinj (game.js 480) — semua aksi lewat mesin murni
 // src/ts/company.ts (salinan EKSA game.js 687-701).
 import type { Asset, Biz, CityId, SaveState, Staff } from '../../ts/types';
-import { CITY, CURVE, MENU, T } from '../../ts/data';
+import { CITY, CURVE, MENU, REG, T } from '../../ts/data';
 import {
   A, RES, V, bizName, fmt, gudangUsed, isOpen, openCost,
   opexPerDay, rp, rps, todayOf, upCost,
@@ -42,11 +42,11 @@ import {
   MAX_ASSET_LVL, PORSI_PER_BUY, PROMO_ENERGY, TARGET_MAX, TARGET_MIN,
   UPGRADE_ENERGY, assetUpCost, porsiPrice, promoCost,
 } from '../../ts/manage';
-import { dfac, homeCity, logCost, bumbuPrice, menuMult, priceF, supMod, type Shipment } from '../../ts/economy';
+import { dfac, homeCity, logCost, avgRep, bumbuPrice, menuMult, priceF, supMod, type Shipment } from '../../ts/economy';
 import { ROUTE_OPT_COST, ROUTE_OPT_ENERGY, serviceCost } from '../../ts/fleet';
 import {
   FIRE_SEVERANCE_DAYS, LOAN_STEPS, MAX_STAFF_LV, REPAY_STEPS, RESEARCH_ENERGY,
-  RUSH_GEMS_PER_HOUR, TRAIN_ENERGY, loanLimit, lvlUpAvgNeed, lvlUpCost,
+  RUSH_GEMS_PER_HOUR, TRAIN_ENERGY, franchiseSlots, hasAsset, loanLimit, lvlUpAvgNeed, lvlUpCost,
   maxStaff, resCost, resLocked, trainCost,
 } from '../../ts/company';
 import type { CityTool, MoveUIState, PickedInfo } from '../moveMode';
@@ -210,7 +210,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
   /* ---------- seksi rail ---------- */
 
   function sectionBisnis(): string {
-    return state.biz.map(b => {
+    const rows = state.biz.map(b => {
       const st = (todayOf(state).biz[b.id] || { rev: 0, cost: 0 }) as { rev: number; cost: number };
       return `<div class="row click" data-pick="${b.id}" tabindex="0">
         ${thumb(deps, spriteKeyOf(b.type), 40)}
@@ -218,19 +218,72 @@ export function createPanel(deps: PanelDeps): CtxPanel {
           <div class="small mut">Lv. ${b.lvl} · ${esc(CITY[b.city].n)} · ${T[b.type].cat}</div></div>
         ${bizStatus(b, deps.hour())}
         <b class="num nw ${st.rev - st.cost < 0 ? 'rd' : 'gn'}" data-biznet="${b.id}">${rps(st.rev - st.cost)}</b></div>`;
-    }).join('')
-      + '<p class="note">Klik baris untuk fokus kamera + panel bangunan. Kolom kanan laba hari ini — berjalan nyata per jam (ekonomi v3, rumus legacy simHour) dan mengikuti tokoh di panel tiap ½ detik.</p>';
+    }).join('');
+    return corpMsgHTML()
+      + rows
+      + '<p class="note">Klik baris untuk fokus kamera + panel bangunan. Kolom kanan laba hari ini — berjalan nyata per jam (ekonomi v3, rumus legacy simHour) dan mengikuti tokoh di panel tiap ½ detik.</p>'
+      + assetBlock();
+  }
+
+  /** Blok "Aset & properti" (padanan view Aset legacy game.js 492 +
+   *  modal assetshop 693 — label tombol salinan EKSAK: harga rps atau
+   *  'Dimiliki' nonaktif untuk aset satu-untuk-semua A.one). Kendaraan
+   *  TIDAK diduplikasi di sini — beli armada sudah NYATA di seksi
+   *  Logistik sejak fase 5.3(2). */
+  function assetBlock(): string {
+    const owned = state.assets.map(x => `<div class="row">
+      ${thumb(deps, spriteKeyOf(x.type), 34)}
+      <div class="grow"><b>${esc(A[x.type].n)}</b>
+        <div class="small mut">${A[x.type].cat} · Lv. ${x.lvl ?? 0} · ${esc(CITY[x.city].n)} · investasi ${rps(x.inv)}</div></div>
+      <span class="pill nw">${x.type === 'kos' ? (x.occ || 0) + ' hunian' : x.type === 'gudang' ? fmt(12000 * (x.lvl || 0)) + ' kg' : x.type === 'lahan' ? (x.ha || 2) + ' ha' : 'Mesin'}</span></div>`).join('');
+    const catalog = (Object.keys(A) as string[]).map(k => {
+      const a = A[k], own = a.one && hasAsset(state, k);
+      return `<div class="row">
+        <div class="grow"><b>${esc(a.n)}</b><div class="small mut">${a.cat} · ${esc(a.d)}</div></div>
+        <button class="btn sm ${own ? '' : 'pri'}" data-corp="buyasset" data-arg="${k}" ${own ? 'disabled' : ''}>${own ? 'Dimiliki' : rps(a.cost)}</button></div>`;
+    }).join('');
+    return `<h4>Aset & properti</h4>` + (owned || '<div class="empty">Belum punya aset.</div>')
+      + `<h4>Beli aset</h4>` + catalog
+      + `<p class="note">Harga aset = CAPEX (investasi, dihitung di kekayaan bersih; aset tidak bisa dijual — aturan legacy). Aset properti baru muncul di dunia tanpa reload; kota terkunci → ditempatkan di Kota Sukamaju (aturan legacy buyasset). Beli armada ada di seksi Logistik.</p>`;
   }
 
   function sectionProduksi(): string {
     const units = state.biz.filter(b => b.type === 'pabrik' || b.type === 'ternak');
-    return units.map(b => `<div class="row click" data-pick="${b.id}" tabindex="0">
+    // Mesin produksi (padanan tombol kartu pabrik/ternak legacy game.js
+    // 429-430): goreng = output pabrik +20%, inkubator = output ternak
+    // +20% — satu-untuk-semua (A.one), nonaktif "terpasang" jujur.
+    const unitRows = units.map(b => {
+      const machine = b.type === 'pabrik'
+        ? `<button class="btn sm ${hasAsset(state, 'goreng') ? '' : 'pri'}" data-corp="buyasset" data-arg="goreng" ${hasAsset(state, 'goreng') ? 'disabled' : ''}>${hasAsset(state, 'goreng') ? 'Mesin otomatis terpasang' : 'Upgrade mesin · ' + rps(A.goreng.cost)}</button>`
+        : `<button class="btn sm ${hasAsset(state, 'inkubator') ? '' : 'pri'}" data-corp="buyasset" data-arg="inkubator" ${hasAsset(state, 'inkubator') ? 'disabled' : ''}>${hasAsset(state, 'inkubator') ? 'Inkubator terpasang' : 'Inkubator · ' + rps(A.inkubator.cost)}</button>`;
+      return `<div class="row click" data-pick="${b.id}" tabindex="0">
         ${thumb(deps, spriteKeyOf(b.type), 40)}
         <div class="grow"><b>${esc(bizName(b))}</b>
           <div class="small mut">Lv. ${b.lvl} · ${b.type === 'pabrik' ? 'Resep: ' + RECIPE_N[b.recipe] : 'Panen daging'} · buka ${hourLabel(b)}</div></div>
-        ${bizStatus(b, deps.hour())}</div>`).join('')
+        ${bizStatus(b, deps.hour())}${machine}</div>`;
+    }).join('');
+    // Pasar & gudang (padanan blok produksi legacy game.js 435-439 +
+    // supplier 447): beli bumbu manual, jual/beli daging, cadangan &
+    // pengalih jual surplus — semua aksi game.js 678-682 via corpAction.
+    // (Stok daging/bumbu sudah tampil hidup di KPI atas — tidak diduplikasi.)
+    const market = `<h4>Pasar & gudang</h4>
+      <div class="acts2">
+        <button class="btn" data-corp="bumbu" data-arg="50">Beli bumbu 50 kg · ${rps(50 * bumbuPrice(state))}</button>
+        <button class="btn" data-corp="bumbu" data-arg="150">Beli bumbu 150 kg · ${rps(150 * bumbuPrice(state))}</button>
+        <button class="btn" data-corp="selldaging">Jual daging 100 kg</button>
+        <button class="btn" data-corp="buydaging">Beli daging 100 kg · ${rps(100 * state.econ.daging)}</button>
+      </div>
+      <div class="row click" data-corp="set" data-arg="autoBumbu" tabindex="0"><span class="grow">Beli bumbu otomatis saat sisa di bawah 20 kg</span><span class="pill ${state.set.autoBumbu ? '' : 'gr'}">${state.set.autoBumbu ? 'Aktif' : 'Mati'}</span></div>
+      <div class="row click" data-corp="set" data-arg="sellSurplus" tabindex="0"><span class="grow">Jual surplus daging jam 21:00, sisakan ${fmt(state.set.reserve)} kg</span><span class="pill ${state.set.sellSurplus ? '' : 'gr'}">${state.set.sellSurplus ? 'Aktif' : 'Mati'}</span></div>
+      <div class="acts2">
+        <button class="btn" data-corp="reserve" data-arg="-50">Cadangan -50 kg</button>
+        <button class="btn" data-corp="reserve" data-arg="50">Cadangan +50 kg</button>
+      </div>`;
+    return corpMsgHTML()
+      + unitRows
       + `<div class="kpin">${kpiLive('Daging di gudang', 'prod-daging', fmt(state.inv.daging) + ' kg')}${kpiLive('Bumbu di gudang', 'prod-bumbu', fmt(state.inv.bumbu) + ' kg')}${kpiLive('Ayam goreng siap kirim', 'prod-ag', fmt(state.inv.ag) + ' porsi')}</div>`
-      + '<p class="note">Panen & olahan berjalan nyata per jam (rumus legacy prodRate × efisiensi tim); angka gudang hidup mengikuti tiap jam dunia. Hasil produksi & panen terkirim ke gudang sebagai pengiriman NYATA — kurir dunia hidup bongkar muat di gudang, rute & muatan terlihat di panel Logistik.</p>';
+      + market
+      + '<p class="note">Panen & olahan berjalan nyata per jam (rumus legacy prodRate × efisiensi tim); angka gudang hidup mengikuti tiap jam dunia. Hasil produksi & panen terkirim ke gudang sebagai pengiriman NYATA — kurir dunia hidup bongkar muat di gudang, rute & muatan terlihat di panel Logistik. Pasar manual: jual daging 85% harga pasar, surplus jam 21 sisakan cadangan.</p>';
   }
 
   /** Status rute pengiriman satu restoran (tampilan jujur atas state):
@@ -357,6 +410,7 @@ export function createPanel(deps: PanelDeps): CtxPanel {
       + (y ? `<h4>Kemarin (hari ${y.day})</h4><div class="row"><span class="grow">Laba bersih</span><b class="nw ${y.inc - y.exp < 0 ? 'rd' : 'gn'}">${rps(y.inc - y.exp)}</b></div>` : '')
       + `<h4>7 hari terakhir</h4>${rows}`
       + loanBlock()
+      + franchiseBlock()
       + '<p class="note">Kolom hari: pendapatan · pengeluaran · laba. Angka hari ini BERJALAN nyata per jam dunia (ekonomi v3 fase 5, rumus legacy simHour) dan diisi ulang tiap ½ detik; tutup buku tengah malam (endDay) memindahkannya ke riwayat.</p>';
   }
 
@@ -376,6 +430,48 @@ export function createPanel(deps: PanelDeps): CtxPanel {
         `<button class="btn pri" data-corp="repay" data-arg="${v}" ${noDebt ? 'disabled' : ''}>Bayar ${rps(v)}</button>`).join('')}
         <button class="btn pri full" data-corp="repay" data-arg="all" ${noDebt ? 'disabled' : ''}>Lunasi semua</button></div>
       <p class="note">Bunga 0,08% per hari (sekitar 2,4% per bulan), ditagih tiap tengah malam. Plafon 50% dari nilai aset.</p>`;
+  }
+
+  /** Blok franchise (padanan vFranchise legacy game.js 545-549 + baris
+   *  frmodal 702 — teks/KPI salinan EKSAK): riset Franchise 0 → kartu
+   *  TERKUNCI dengan 3 syarat + pratinjau; sudah dibuka → KPI cabang/
+   *  omzet/royalti/kualitas merek + baris mitra + baris kota yang bisa
+   *  dijual lisensinya (kota terbuka & belum punya mitra; slot penuh =
+   *  tanpa baris jual, jujur). Royalti 5% omzet mitra tercatat tiap
+   *  tutup buku (endDay) sebagai pendapatan 'Royalti Franchise'. */
+  function franchiseBlock(): string {
+    const slots = franchiseSlots(state);
+    if (!state.res.fr) {
+      const rq: [string, number, number][] = [
+        ['Capai Lv 30', state.lvl, 30],
+        ['Riset Manajemen Operasional Lv 3', state.res.ops, 3],
+        ['Riset Franchise Lv 1', state.res.fr, 1],
+      ];
+      const rows = rq.map(([l, c, t]) => `<div class="row"><span class="grow small">${l}</span>
+        <div style="width:30%">${bar(c / t * 100)}</div><b class="small nw">${Math.min(c, t)}/${t}</b></div>`).join('');
+      const roy = 8e6 * 4 / 3 * .05 * (1 + .05 * state.res.mkt) * ((avgRep(state, 'resto') || 70) / 85);
+      return `<h4>Franchise Restoran Ayam <span class="pill rd">Terkunci</span></h4>
+        <p class="note">Jual lisensi merek restoranmu ke mitra di kota lain. Mitra membayar biaya awal Rp 50 jt dan royalti 5% omzet setiap hari, tanpa kamu mengelola operasionalnya.</p>
+        ${rows}
+        <div class="kpin">${kpi('Biaya awal dari mitra', 'Rp 50 jt')}${kpi('Royalti per mitra', rps(roy) + '/hari')}${kpi('Slot per level riset', '5 mitra')}</div>
+        <p class="note">Perkiraan untuk kota berdaya beli 4, mengikuti reputasi restoranmu saat ini. Naikkan riset Franchise di seksi Riset untuk membuka.</p>`;
+    }
+    const om = state.fr.reduce((a, f) => a + (f.last || f.base), 0);
+    const mitra = state.fr.map(f => `<div class="row">
+      <div class="grow"><b>Mitra ${esc(CITY[f.city].n)}</b><div class="small mut">Sejak hari ${f.day}</div></div>
+      <b class="num nw">${rps((f.last || f.base) * .05)}/hari</b></div>`).join('');
+    const full = state.fr.length >= slots;
+    const cities = full ? '' : (Object.keys(CITY) as CityId[])
+      .filter(k => state.lvl >= (REG[CITY[k].r] as { lv: number }).lv && !state.fr.some(f => f.city === k))
+      .map(k => `<div class="row">
+        <div class="grow"><b>${esc(CITY[k].n)}</b><div class="small mut">Perkiraan omzet ${rps(8e6 * CITY[k].beli / 3)}/hari</div></div>
+        <button class="btn sm pri" data-corp="sellfr" data-arg="${k}">Jual lisensi</button></div>`).join('');
+    return `<h4>Franchise Restoran Ayam</h4>
+      <div class="kpin">${kpi('Cabang franchise', state.fr.length + ' / ' + slots)}${kpi('Omzet mitra per hari', rps(om))}${kpi('Royalti per hari', rps(om * .05), 'gn')}${kpi('Kualitas merek', Math.round(avgRep(state, 'resto') || 0) + '%')}</div>`
+      + (mitra || '<div class="empty">Belum ada mitra franchise.</div>')
+      + (full ? '<p class="note">Slot franchise penuh — riset Franchise menambah 5 slot per level.</p>'
+        : `<h4>Jual lisensi baru</h4>` + (cities || '<div class="empty">Semua kota terbuka sudah punya mitra.</div>')
+          + '<p class="note">Mitra membayar Rp 50 jt di awal dan royalti 5% dari omzet harian. Royalti mengikuti reputasi rata-rata restoranmu sendiri — jaga kualitas restoran agar mitra laris.</p>');
   }
 
   function sectionRiset(): string {
@@ -863,7 +959,13 @@ export function createPanel(deps: PanelDeps): CtxPanel {
     // rushres/claim/loan/repay) — umpan balik + re-render seksi TERBUKA.
     // 'firestart' = kartu konfirmasi lokal (gratis batal, tanpa mutasi).
     body.querySelectorAll<HTMLElement>('[data-corp]').forEach(el =>
-      el.addEventListener('click', () => {
+      el.addEventListener('click', ev => {
+        // fase 7 #43: tombol aksi boleh berada DI DALAM baris klik-able
+        // (mis. mesin goreng/inkubator di baris unit produksi) — klik
+        // tombol tidak boleh ikut memicu aksi baris (pilih bangunan);
+        // semua elemen data-corp adalah kontrol aksi daun, jadi
+        // stopPropagation aman untuk seluruh kelas ini.
+        ev.stopPropagation();
         if (mode.kind !== 'section' || !mode.id) return;
         if (el.dataset.corp === 'firestart') {
           firePending = el.dataset.arg || null;

@@ -74,8 +74,8 @@
 // Jalur legacy dist/index.html tidak tersentuh oleh fase ini.
 import { Application, Assets, type Spritesheet } from 'pixi.js';
 import { CITY, validateCatalog } from '../ts/index';
-import type { Biz, BizId, SaveState } from '../ts/types';
-import { buildCityScene, cityLight, pickAt, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
+import type { Asset, Biz, BizId, CityId, SaveState } from '../ts/types';
+import { buildCityScene, cityLight, entitySprite, freeTile, pickAt, PLACEABLE, weatherOf, type CitySceneModel, type SceneSprite } from '../ts/world';
 import { actorEnv, actorView, bizOps, cargoOps, createActorSys, deliveryOps, spawnDelivery, stepActorSys } from '../ts/actors';
 import { alertsOf, clockStr, dailySummary, maxE, need, partOfDay, rp, rps, tempAt, wxLabel } from '../ts/hud';
 import { claimableOf, worth } from '../ts/missions';
@@ -88,13 +88,20 @@ import {
 import { simHour, type Shipment } from '../ts/economy';
 import { buyVeh, optimizeRoutes, serviceVeh } from '../ts/fleet';
 import {
-  claimMission, fireStaff, hireStaff, levelStaff, repayLoan,
-  renameCompany, rushResearch, startResearch, takeLoan, trainStaff, type CompanyResult,
+  buyAsset, claimMission, fireStaff, gemsToCash, hireStaff, levelStaff,
+  refillEnergy, repayLoan, renameCompany, rushResearch, sellFranchise,
+  startResearch, takeLoan, trainStaff, type CompanyResult,
 } from '../ts/company';
+import {
+  buyBumbuManual, buyDaging, sellDaging, shiftReserve, toggleSetting, type MarketResult,
+} from '../ts/market';
+import { newGameSave } from '../ts/newgame';
 import { offlinePending } from '../ts/offline';
 import { TUT, tutCard, tutEvent, tutReset, tutSkip, type TutAdvance } from '../ts/tutorial';
 import { createAudio, type AudioEngine } from '../ts/audio';
 import { createOffline, type OfflineUI } from './offline';
+import { createGemshop, type GemshopUI } from './gemshop';
+import { createNewgame, type NewgameUI } from './newgame';
 import { browserAuthStorage, createBackend, BackendError, type BackendUser } from '../ts/backend';
 import { createGate } from './auth';
 import { createCloud, cloudStatusText } from './cloud';
@@ -108,7 +115,7 @@ import { renderCitySceneSVG, type AtlasIndex } from './world/svgRef';
 import { createBuildLayer, type BuildLayer } from './world/buildLayer';
 import { createBuildMode, type BuildMode } from './buildMode';
 import { createMoveMode, type CityTool, type MoveMode, type PickedInfo } from './moveMode';
-import { loadSave, makePersister, migrateBackupKey, readRawSave, writeRawSave } from './persist';
+import { loadSave, makePersister, migrateBackupKey, newGameBackupKey, readRawSave, writeRawSave } from './persist';
 import { createClock, type WorldClock } from './clock';
 import { createShell, type Shell } from './shell/shell';
 import { createPanel, type CtxPanel, type SectionId } from './shell/panels';
@@ -344,6 +351,11 @@ async function main(): Promise<void> {
 
   /* ---------- aksi bangunan (fase 5 subsistem 2) ---------- */
 
+  /** Hook dunia untuk aset yang baru dibeli (dipasang setelah stage Pixi
+   *  hidup di bawah; null sebelum itu / tanpa WebGL — aset tetap
+   *  tersimpan di state, hanya tanpa sprite hidup saat itu). */
+  let placeAssetWorld: ((a: Asset) => void) | null = null;
+
   /**
    * Toast kemajuan tutorial (teks EKSAK v2.js 31: 'Tutorial x/y selesai,
    * +20 permata') — lapisan aplikasi atas laporan modul murni.
@@ -452,12 +464,47 @@ async function main(): Promise<void> {
       // fase 6 subsistem 3 — sapu aksi legacy rename (game.js 707):
       // nama perusahaan dari popover pengaturan (UI src/app/profile.ts).
       case 'rename': r = renameCompany(state, arg || ''); break;
+      // fase 7 #43 — sapu aksi legacy tanpa tombol v3 (KNOWN-ISSUES
+      // #43): buyasset 694 (kota = kota dunia aktif, padanan U.city
+      // legacy), sellfr 703, refill 705, gem2cash 706 (toko permata
+      // dibuka dari chip energi HUD — modal src/app/gemshop.ts).
+      case 'buyasset': r = buyAsset(state, arg || '', CITY_ID); break;
+      case 'sellfr': r = sellFranchise(state, (arg || '') as CityId); break;
+      case 'refill': r = refillEnergy(state); break;
+      case 'gem2cash': r = gemsToCash(state); break;
+      // aksi PASAR manual (src/ts/market.ts — game.js 678-682):
+      // hasil dinormalkan ke CompanyResult (dispatcher hanya memakai
+      // ok+msg; alasan tolakan tampil di pesannya masing-masing).
+      case 'bumbu': case 'buydaging': case 'selldaging': case 'reserve': case 'set': {
+        const m: MarketResult =
+          action === 'bumbu' ? buyBumbuManual(state, Number(arg || 0))
+          : action === 'buydaging' ? buyDaging(state)
+          : action === 'selldaging' ? sellDaging(state)
+          : action === 'reserve' ? shiftReserve(state, Number(arg || 0))
+          : toggleSetting(state, arg || '');
+        r = m.ok ? { ok: true, msg: m.msg } : { ok: false, reason: 'tidakada', msg: m.msg };
+        break;
+      }
       default: return { ok: false, msg: 'Aksi tidak dikenal.' };
     }
     if (r.ok) {
       // Tutorial kontekstual (fase 7): hire legacy memanggil tut('worker')
       // SETELAH sukses (game.js 687) — KNOWN-ISSUES #39 selesai.
       if (action === 'hire') tutToast(tutEvent(state, 'worker'));
+      // Aset properti baru (kos/gudang/lahan) tampil di dunia TANPA
+      // reload: buyasset legacy membiarkan petak kosong (baru diisi
+      // ensureTiles() MIGRATE saat boot berikutnya) — v3 menjalankan
+      // freeTile (fungsi legacy yang sama) SEKARANG, lalu menempatkan
+      // sprite lewat hook placeAssetWorld (dipasang setelah stage hidup;
+      // satu kota per scene #26 → hanya aset kota dunia aktif yang
+      // dirender, aset kota lain tetap tersimpan & terhitung).
+      if (action === 'buyasset') {
+        const a = state.assets[state.assets.length - 1];
+        if (a && PLACEABLE[a.type] && !a.tile) {
+          a.tile = freeTile(state, a.city);
+          if (a.tile && a.city === CITY_ID) placeAssetWorld?.(a);
+        }
+      }
       const wrote = persister.save(state);   // no-op demo fixture (tidak menimpa save pemain)
       if (origin === 'fixture' && !wrote) console.info('Aksi perusahaan tersimpan di memori sesi (demo fixture tidak menulis localStorage).');
       if (pixiApp) updateHud(pixiApp.ticker.FPS);
@@ -627,6 +674,15 @@ async function main(): Promise<void> {
   });
   document.body.append(profile.root);
 
+  /* ---------- fase 7 #43 — toko permata + game baru (sapu #43) ----------
+   * gemshop game.js 704 (dibuka chip energi HUD — padanan chipc 369) +
+   * newgame 709 (modal skenario/konfirmasi src/app/newgame.ts). Aksi
+   * lewat dispatcher corpAction yang sama (modul murni company.ts). */
+  const gemshop: GemshopUI = createGemshop({ state, onAction: a => corpAction(a) });
+  document.body.append(gemshop.root);
+  const ngUI: NewgameUI = createNewgame({ state, onConfirm: executeNewgame });
+  document.body.append(ngUI.root);
+
   let gateOpen = false;
   /** Gerbang DI ATAS dunia hidup (pemain tamu ingin masuk, dari popover
    *  pengaturan): dunia dijeda selama gerbang + keputusan cloud terbuka
@@ -668,6 +724,29 @@ async function main(): Promise<void> {
   async function logoutAccount(): Promise<void> {
     try { await api.logout(); } catch { /* klien sudah menghapus sesi lokal */ }
     savePrefs({ ...loadPrefs(), guest: false });
+    location.reload();
+  }
+
+  /** Fase 7 #43 — eksekusi game baru (modal src/app/newgame.ts →
+   *  newGameSave murni src/ts/newgame.ts, paritas byte vs legacy
+   *  dibuktikan tests/newgame.test.js): cadangkan save lama
+   *  byte-persis ke `…:backup:newgame` (never delete progress —
+   *  legacy menimpa langsung, v3 selalu menyimpan salinan dulu),
+   *  lalu tulis save baru ke KEY AKTIF dan reload (padanan
+   *  newGame+save game.js 709; dunia hidup v3 dibangun sekali per
+   *  boot — reload = padanan render penuh). Demo fixture: tidak ada
+   *  save lama → tanpa cadangan, save baru MENJADI save pemain
+   *  (aksi eksplisit pemain, bukan penimpaan diam-diam). Akun cloud:
+   *  push versi-atomik berikutnya membawa save baru (konflik
+   *  ditawarkan seperti biasa — tidak pernah menimpa diam-diam). */
+  function executeNewgame(mid: boolean): void {
+    const old = readRawSave(saveKey);
+    if (old) writeRawSave(newGameBackupKey(saveKey), old);
+    const fresh = newGameSave(mid);
+    fresh.saved = { d: fresh.day, h: fresh.hour };
+    fresh.localAt = Date.now();
+    fresh.lastTs = Date.now();
+    writeRawSave(saveKey, JSON.stringify(fresh));
     location.reload();
   }
 
@@ -787,6 +866,35 @@ async function main(): Promise<void> {
       shell.toast('Tutorial dimulai ulang', 'good');
       if (pixiApp) updateHud(pixiApp.ticker.FPS);
     },
+    // Fase 7 #43 — sapu aksi legacy tanpa tombol v3:
+    // - chip energi HUD → toko permata (padanan chipc gemshop 369);
+    // - savenow game.js 708: save + toast hasil jujur (teks legacy
+    //   'Progres tersimpan'; demo fixture jujur tanpa tulisan —
+    //   browser TIDAK sedang melarang penyimpanan, kebijakan demo-nya);
+    // - newgame game.js 709 → modal skenario (src/app/newgame.ts);
+    // - saveInfo = teks kecil baris Simpan sekarang (padanan vSet 568).
+    onGemshop() {
+      shell.openGear(false);
+      gemshop.open();
+    },
+    onSavenow() {
+      const wrote = persister.save(state);
+      shell.toast(wrote ? 'Progres tersimpan'
+        : origin === 'fixture' ? 'Demo fixture — aksi tersimpan di sesi ini saja (tidak menulis penyimpanan browser).'
+        : 'Browser ini tidak mengizinkan penyimpanan', 'good');
+      if (pixiApp) updateHud(pixiApp.ticker.FPS);
+      shell.openGear(true);                 // segarkan teks stempel baris
+    },
+    onNewgame() {
+      shell.openGear(false);
+      ngUI.open();
+    },
+    saveInfo() {
+      if (origin === 'fixture') return 'demo fixture — tidak menulis penyimpanan browser';
+      return state.saved
+        ? 'Terakhir: hari ' + state.saved.d + ', ' + String(state.saved.h).padStart(2, '0') + ':00'
+        : 'Belum tersimpan';
+    },
   });
   shellRef = shell;                                 // fase 6: onStatus cloud kini bisa mengecat
   shell.setAudio(state.set.mute);                   // fase 7: ikut save (set.mute ternormalisasi migrate)
@@ -891,6 +999,10 @@ async function main(): Promise<void> {
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
     if (offline && offline.isOpen()) { offline.close(); return; }
+    const gov = document.getElementById('gemov');
+    if (gov && !gov.hidden) { gemshop.close(); return; }  // toko permata: tutup tanpa aksi
+    const nov = document.getElementById('ngov');
+    if (nov && !nov.hidden) { ngUI.close(); return; }      // game baru: batal gratis
     const cov = document.getElementById('cloudov');
     if (cov && !cov.hidden) return;               // cloud.ts menangani sendiri (tanpa aksi)
     const pfv = document.getElementById('profov');
@@ -1023,6 +1135,23 @@ async function main(): Promise<void> {
       if (pixiApp) updateHud(pixiApp.ticker.FPS);
     };
     mm = createMoveMode({ state, city: CITY_ID, scene, stage: stg, build: bld, refreshPanel: refreshMovePanel, onMoved: movedCb, onRotated: rotatedCb, onSold: soldCb });
+
+    // Fase 7 #43 — aset properti baru (buyasset) tampil di dunia tanpa
+    // reload: buang dekorasi petak tujuan, sisip entitas, jaga urutan z,
+    // sprite + titik minimap + animasi tumbuh — padanan langkah yang
+    // dilakukan mode bangun (buildMode 142-147) untuk bentuk aset.
+    placeAssetWorld = a => {
+      const tile = a.tile!;
+      scene.sprites = scene.sprites.filter(s =>
+        !((s.kind === 'pohon' || s.kind === 'lampu') && s.tile && s.tile.i === tile.i && s.tile.j === tile.j));
+      const sp = entitySprite('aset', a.type, a.id, tile);
+      scene.sprites.push(sp);
+      scene.sprites.sort((x, y) => x.z - y.z);
+      scene.entities.push(sp);
+      stg.placeEntity(sp);
+      minimap.addOwned(sp);
+      syncCounts();
+    };
 
     // Dunia hidup fase 3 — sistem aktor di atas model scene yang sama.
     const world = createActorSys(state, CITY_ID, envHour);
@@ -1182,6 +1311,11 @@ async function main(): Promise<void> {
         ships: shipLog.length,
         staff: state.staff.length, cands: state.cands.length,
         gems: state.gems, rp: state.rp, debt: state.debt,
+        // fase 7 #43 — pasar/aset/franchise (sapu aksi yatim):
+        daging: state.inv.daging, bumbu: state.inv.bumbu, ag: state.inv.ag,
+        reserve: state.set.reserve, autoBumbu: state.set.autoBumbu, sellSurplus: state.set.sellSurplus,
+        assets: state.assets.length, assetIds: state.assets.map(a => a.type).join(','),
+        fr: state.fr.length, fr0: state.fr.length ? { city: state.fr[0].city, base: state.fr[0].base, day: state.fr[0].day } : null,
       }),
       debug: {
         setHour(h: number) {

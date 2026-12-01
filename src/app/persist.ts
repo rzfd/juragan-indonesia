@@ -51,6 +51,11 @@ export function validSaveJson(raw: string | null): Partial<SaveState> | null {
  *  progress). Terpisah dari key cadangan cloud `…:backup:<userId>`. */
 export const migrateBackupKey = (key: string): string => key + ':backup:migrate';
 
+/** Key cadangan salinan ASLI saat game baru dimulai (never delete
+ *  progress — dipakai aksi newgame fase 7 #43). Terpisah dari key
+ *  cadangan migrasi/cloud. */
+export const newGameBackupKey = (key: string): string => key + ':backup:newgame';
+
 const demoState = (): SaveState => JSON.parse(JSON.stringify(fixture)) as SaveState;
 
 export interface LoadedSave {

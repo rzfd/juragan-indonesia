@@ -43,6 +43,9 @@ function build(entry, globalName) {
 }
 
 const C = build('src/ts/company.ts', 'JCORP');
+// misi (untuk C18d): bundel kedua dari src/ts/missions.ts — sumber
+// definisi m9 yang sama dengan panel Misi.
+const MS = build('src/ts/missions.ts', 'JMIS');
 const save = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3.json'), 'utf8'));
 const clone = () => JSON.parse(JSON.stringify(save));
 const CASH0 = save.cash;             // 658.351.012,919632
@@ -429,11 +432,172 @@ check('C15b guard kosong (legacy diam bila trim kosong → v3 tolak jujur TANPA 
 check('C15c konstanta batas legacy: NAME_MAX = 28 (markup vSet game.js 567 maxlength + slice aksinya 707)',
   C.NAME_MAX === 28);
 
+/* ---------- C16. fase 7 #43 — toko permata (game.js 704-706) ---------- */
+
+check('C16 konstanta toko permata legacy: isi energi 60 permata · tukar 100 permata → Rp 10 jt (gemshop game.js 704)',
+  C.REFILL_GEMS === 60 && C.GEM2CASH_GEMS === 100 && C.GEM2CASH_CASH === 10e6);
+
+check('C16b refill: permata −60 · energi terisi penuh (120) · tanpa biaya lain; buku harian tak tersentuh',
+  (() => {
+    const s = clone(); s.energy = 40;
+    const r = C.refillEnergy(s);
+    return r.ok && s.gems === GEMS0 - 60 && s.energy === 120
+      && s.cash === CASH0 && s.today.inc === 0 && s.today.exp === 0;
+  })());
+
+check('C16c refill guard permata kurang → tolak TANPA mutasi (padanan tombol nonaktif gemshop 704)',
+  (() => {
+    const s = clone(); s.gems = 59;
+    const before = JSON.stringify(s);
+    const r = C.refillEnergy(s);
+    return !r.ok && r.reason === 'permata' && JSON.stringify(s) === before;
+  })());
+
+check('C16d gem2cash: permata −100 · `S.cash += 10 jt` LANGSUNG tanpa inc() — buku harian & XP tak tersentuh, persis legacy 706',
+  (() => {
+    const s = clone();
+    const r = C.gemsToCash(s);
+    return r.ok && s.gems === GEMS0 - 100
+      && Math.abs(s.cash - (CASH0 + 10e6)) < 1e-6
+      && s.today.inc === 0 && s.total.inc === save.total.inc && s.xp === XP0;
+  })());
+
+check('C16e gem2cash guard permata kurang → tolak tanpa mutasi',
+  (() => {
+    const s = clone(); s.gems = 99;
+    const before = JSON.stringify(s);
+    const r = C.gemsToCash(s);
+    return !r.ok && r.reason === 'permata' && JSON.stringify(s) === before;
+  })());
+
+/* ---------- C17. fase 7 #43 — beli aset (buyasset game.js 694) ---------- */
+
+check('C17 konstanta franchise legacy: biaya awal mitra 50 jt · base omzet 8 jt × daya beli / 3 · 5 slot per level riset (game.js 547/703)',
+  C.FR_UPFRONT === 50e6 && C.FR_BASE_PER_BELI === 8e6 && C.FR_SLOTS_PER_LEVEL === 5 && C.franchiseSlots(save) === 0);
+
+check('C17b hasAsset = hasM game.js 66: fixture punya gudang/kos/lahan, TIDAK punya goreng/inkubator/freezer',
+  C.hasAsset(save, 'gudang') && C.hasAsset(save, 'kos') && C.hasAsset(save, 'lahan')
+  && !C.hasAsset(save, 'goreng') && !C.hasAsset(save, 'inkubator') && !C.hasAsset(save, 'freezer'));
+
+check('C17c buyAsset freezer 30 jt: pay+capex ATOMIK · lvl 0 (bukan kos/gudang) · tanpa occ/ha · aset ke-4 · inv = harga',
+  (() => {
+    const s = clone();
+    const r = C.buyAsset(s, 'freezer', 'sukamaju');
+    const x = s.assets[3];
+    return r.ok && Math.abs(s.cash - (CASH0 - 30e6)) < 1e-6
+      && s.today.capex === 30e6 && s.total.capex === save.total.capex + 30e6
+      && x.type === 'freezer' && x.lvl === 0 && x.city === 'sukamaju' && x.inv === 30e6
+      && x.occ === undefined && x.ha === undefined
+      && r.msg === 'Freezer Industri dibeli.';
+  })());
+
+check('C17d buyAsset kos: lvl 1 + occ 0 (game.js 694 quirk lvl kos/gudang=1, lainnya 0)',
+  (() => {
+    const s = clone();
+    const r = C.buyAsset(s, 'kos', 'sukamaju');
+    const x = s.assets[3];
+    return r.ok && x.type === 'kos' && x.lvl === 1 && x.occ === 0 && Math.abs(x.inv - 90e6) < 1e-6;
+  })());
+
+check('C17e buyAsset lahan: ha 2 (game.js 694) · lvl 0 (buyasset memang menyetel lvl — beda newGame yang tidak)',
+  (() => {
+    const s = clone();
+    const r = C.buyAsset(s, 'lahan', 'cirebon');
+    const x = s.assets[3];
+    return r.ok && x.ha === 2 && x.lvl === 0 && x.city === 'cirebon';
+  })());
+
+check('C17f guard satu-untuk-semua (a.one + hasM 66): goreng yang sudah dipasang → tolak "sudah" TANPA mutasi (padanan tombol "Dimiliki" assetshop 693)',
+  (() => {
+    const s = clone(); s.assets.push({ id: 'xz', type: 'goreng', lvl: 0, city: 'sukamaju', inv: 45e6 });
+    const before = JSON.stringify(s);
+    const r = C.buyAsset(s, 'goreng', 'sukamaju');
+    return !r.ok && r.reason === 'sudah' && r.msg === 'Mesin Penggorengan Otomatis sudah dimiliki.'
+      && JSON.stringify(s) === before;
+  })());
+
+check('C17g guard tipe tak dikenal + dana kurang → tolak tanpa mutasi',
+  (() => {
+    const s = clone();
+    const before = JSON.stringify(s);
+    const rT = C.buyAsset(s, 'pesawat', 'sukamaju');
+    const s2 = clone(); s2.cash = 100;
+    const before2 = JSON.stringify(s2);
+    const rD = C.buyAsset(s2, 'kos', 'sukamaju');
+    return !rT.ok && rT.reason === 'tipe' && JSON.stringify(s) === before
+      && !rD.ok && rD.reason === 'dana' && JSON.stringify(s2) === before2;
+  })());
+
+check('C17h fallback kota terkunci persis legacy 694 (regOpen? U.city : sukamaju): beli lahan di Medan (Sumatera Lv 40, fixture Lv 31) → aset ditempatkan di sukamaju + pesan jujur',
+  (() => {
+    const s = clone();
+    const r = C.buyAsset(s, 'lahan', 'medan');
+    return r.ok && s.assets[3].city === 'sukamaju'
+      && r.msg === 'Lahan Kebun dibeli — wilayah Kota Medan terkunci, aset ditempatkan di Kota Sukamaju.';
+  })());
+
+check('C17i buyAsset TANPA petak persis legacy (petak baru diisi ensureTiles boot berikutnya) — v3 lapisan aplikasi menugaskan freeTile lebih dini',
+  (() => {
+    const s = clone();
+    C.buyAsset(s, 'gudang', 'sukamaju');
+    return s.assets[3].tile === undefined;
+  })());
+
+/* ---------- C18. fase 7 #43 — jual lisensi franchise (sellfr game.js 703) ---------- */
+
+check('C18 guard slot penuh jujur (padanan tombol "+ Jual franchise" nonaktif 548): fixture riset fr 0 → slot 0 → tolak "penuh" tanpa mutasi',
+  (() => {
+    const s = clone();
+    const before = JSON.stringify(s);
+    const r = C.sellFranchise(s, 'bandung');
+    return !r.ok && r.reason === 'penuh' && JSON.stringify(s) === before
+      && r.msg === 'Slot franchise penuh — riset Franchise menambah 5 slot per level.';
+  })());
+
+check('C18b sellFranchise sukses atas riset fr 1 (base = 8e6 × beli kota / 3 — Bandung daya beli 5): fr.push + inc 50 jt "Biaya Franchise" ke BUKU (beda claim yang langsung!) + berita good + XP +5000',
+  (() => {
+    const s = clone(); s.res.fr = 1;
+    const r = C.sellFranchise(s, 'bandung');
+    const f = s.fr[0];
+    return r.ok && f.city === 'bandung' && f.day === s.day
+      && Math.abs(f.base - 8e6 * 5 / 3) < 1e-6                     // CITY.bandung.beli 5
+      && Math.abs(s.cash - (CASH0 + 50e6)) < 1e-6
+      && Math.abs(s.today.inc - 50e6) < 1e-6
+      && Math.abs(s.today.cat['Biaya Franchise'] - 50e6) < 1e-6
+      && s.news[0].t === 'Franchise baru dibuka di Kota Bandung!' && s.news[0].k === 'good'
+      && Math.abs(s.xp - (XP0 + 5000)) < 1e-9;
+  })());
+
+check('C18c guard "sudah" (baris frmodal 702 tak memunculkan kota yang sudah) + guard kota asing + guard wilayah terkunci (Sumatera Lv 40)',
+  (() => {
+    const s = clone(); s.res.fr = 1;
+    C.sellFranchise(s, 'bandung');
+    const before = JSON.stringify(s);
+    const rSudah = C.sellFranchise(s, 'bandung');
+    const s2 = clone(); s2.res.fr = 1;
+    const rTdk = C.sellFranchise(s2, 'batavia');
+    const s3 = clone(); s3.res.fr = 1;
+    const before3 = JSON.stringify(s3);
+    const rKunci = C.sellFranchise(s3, 'medan');
+    return !rSudah.ok && rSudah.reason === 'sudah' && JSON.stringify(s) === before
+      && !rTdk.ok && rTdk.reason === 'tidakada'
+      && !rKunci.ok && rKunci.reason === 'terkunci' && JSON.stringify(s3) === before3;
+  })());
+
+check('C18d misi m9 "Jual franchise pertama" kini TERCAPAI oleh aksi (isDone) — sapuan #43 membuka misi terakhir yang terblokir di sim progression',
+  (() => {
+    const s = clone(); s.res.fr = 1;
+    const m9 = MS.MAIN.find(m => m.id === 'm9');
+    const before = MS.isDone(s, m9);
+    C.sellFranchise(s, 'bandung');
+    return before === false && MS.isDone(s, m9) === true;
+  })());
+
 /* ---------- E. penjaga arsitektur ---------- */
 
 const bundle = fs.readFileSync(path.join(__dirname, '..', 'build', 'ts-bundle.js'), 'utf8');
-check('E1 modul fase 5 tidak bocor ke ts-bundle legacy',
-  !/hireStaff|trainStaff|levelStaff|fireStaff|startResearch|rushResearch|claimMission|takeLoan|repayLoan|renameCompany|resCost|resLocked|loanLimit|maxStaff/.test(bundle));
+check('E1 modul fase 5/7 tidak bocor ke ts-bundle legacy',
+  !/hireStaff|trainStaff|levelStaff|fireStaff|startResearch|rushResearch|claimMission|takeLoan|repayLoan|renameCompany|resCost|resLocked|loanLimit|maxStaff|buyAsset|sellFranchise|refillEnergy|gemsToCash|hasAsset|franchiseSlots/.test(bundle));
 check('E2 entry ts-bundle tidak mengimpor modul company',
   !/company/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'ts', 'index.ts'), 'utf8')));
 
