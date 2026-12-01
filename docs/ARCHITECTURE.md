@@ -615,4 +615,69 @@ baseline regresi, bukan klaim perangkat (KNOWN-ISSUES #28).
 - **Kejujuran arsitektural yang terdokumentasi di header modul**: (a) monitor = keputusan murni dari urutan feed (deterministik, diuji Q5 dua run identik) — tidak ada `Date.now`/timer nyata di modul; (b) ambang 40/66 ms = anggaran 25/15 fps yang dipublikasikan sebagai konstanta, bukan hasil kalibrasi perangkat (perangkat nyata tidak terjangkau lingkungan ini — tidak dipalsukan); (c) guard otomasi webdriver = kebijakan pengujian yang terbuka (menjaga determinisme suite 200+ cek browser), bukan mekanisme tersembunyi — pemain nyata tetap mendapat adaptasi otomatis; (d) `setResolution` sengaja hanya tuas debug/harness: penurunan resolusi OTOMATIS menunggu data perangkat nyata supaya tidak arbitrer (pelajaran "no arbitrary balancing" diterapkan ke kualitas juga).
 - **Keputusan rantai uji (formalisasi fase 8)**: `npm test` TETAP node-deterministik (tanpa dependensi browser/build dist-v3); gerbang milestone yang diformalkan = rantai hijau **+ `test:world:browser` dua run berturut-turut** (disiplin sejak fase 4, kini tercatat di header suite + laporan ini) **+ `npm run profile` untuk angka performa**; suite browser tidak dimasukkan ke rantai karena butuh dist-v3 terbangun + chromium — memasukkannya membuat rantai gagal di fresh clone, padahal rantai node adalah gerbang deterministik utama.
 
+## Input kamera & mobile v3 (fase 8, subsistem 2)
+
+```
+MODUL MURNI src/ts/camerainput.ts (TIDAK masuk ts-bundle legacy
+— dijaga tests/camerainput.test.js E1; tanpa DOM/Pixi):
+  KEY_PAN_SPEED 420 px dunia/dtk · DBL_MS 350 · DBL_DIST 26 px
+  KEY_OF ── ev.key → {w,a,s,d,up,left,down,right} (panah ≡ WASD)
+  keyVec/ketukPanStep(dt) ── tombol → vektor → langkah per frame
+    (tombol berlawanan saling meniadakan; dt=0 diam; clamp bukan
+    urusan modul — plugin pixi-viewport yang menjaga batas dunia)
+  dblTapHit(mark, now, x, y, win=DBL_MS) ── klik ke-2 dalam jendela+radius →
+    ganda (tanda SELALU diganti: klik ke-3 berpasangan dari ke-2,
+    seperti dblclick browser; seragam mouse & sentuh; win opsional =
+    tuas uji setDblMs — produksi 350 ms, lihat #48i)
+
+LAPISAN APLIKASI src/app/world/camera.ts (plugin pixi-viewport):
+  drag() (fase 2) + wheel() (fase 2) + pinch() + decelerate()
+  keydown/keyup ── hanya MENANDAI Set 'held' (guard: fokus di
+    INPUT/TEXTAREA/SELECT/contentEditable diabaikan — mengetik di
+    gerbang/profil tidak menggeser dunia; TOMBOL sengaja tidak
+    dikecualikan supaya WASD tetap hidup pasca klik tombol;
+    blur jendela mengosongkan tanda — tombol tak nyangkut)
+  viewport.on('clicked') ── SATU handler: seleksi biasa (klik-1)
+    LALU dblTapHit → onTileDouble (klik-2 → fokus animate)
+  stepKeys(dt) ── dipanggil SATU ticker main.ts: langkah konstan
+    ×dt; true bila bergerak → minimap segar + tutorial 'camera'
+
+LAPISAN APLIKASI src/app/sheet.ts (bottom sheet mobile):
+  #sheetgr (gagak) + SATU SUMBER keadaan: MutationObserver atas
+    atribut hidden #ctx → kelas .open #rcol (semua jalur menutup
+    panel — tombol ✕ / rail Dunia / klik luar / Escape — ikut
+    otomatis; kelas hanya mengikuti, tidak pernah memutuskan)
+  ketuk gagak = tutup · seret gagak >64 px (DISMISS_PX) = tutup
+    (pointer capture; seret kecil <64 px = kembali via transisi
+    CSS; klik pasca-seret besar dibungkam supaya tidak dobel)
+  onHide() = keputusan pemanggil: panel.clear + rail 'dunia'
+
+CSS RESPONSIVE src/app/index.html (mobile = breakpoint, bukan
+  aplikasi kedua — tampilan #ctx sama di semua ukuran):
+  #stage touch-action:none ── seret/pinch kanvas = kamera, bukan
+    scroll/zoom halaman (spec "no accidental scroll")
+  @media ≤720px ── #rcol jadi lembaran bawah ber-anchor atas bar
+    bawah (max 72vh, #ctx flex gulir di dalam); peek = gagak +
+    ringkasan (minimap disembunyikan) ↔ .open = panel + minimap;
+    #rcol digeser kanan dari rail 58px supaya 10 seksi tetap
+    terjangkau; bar bawah tombol ≥42px; safe-area env() + meta
+    viewport-fit=cover; HUD membungkus dua baris
+  @media ≤560px TINGGI ── lanskap/jendela pendek: kolom kanan jadi
+    KOLOM GULIR (minimap & panel tidak saling menggusur)
+  @media pointer:coarse ── tablet sentuh berlayar lebar: target
+    bar bawah ≥42px TANPA tergantung lebar media
+
+UJI: node tests/camerainput.test.js (K/D/E 11 cek) + browser
+  W116–W117 (desktop: plugin terpasang, guard formulir, WASD/
+  panah NYATA, klik-ganda petak/luar-grid/bangunan, inersia
+  lepas-seret, pinch dua PointerEvent sentuh sintetis — jujur
+  BUKAN perangkat nyata) + W118–W120 (halaman mobile terpisah
+  390×844 isMobile+hasTouch: peek/terbuka/ketuk/seret-tutup/
+  ketuk-ganda/target ≥40px/tanpa overflow + lanskap 844×390 +
+  tablet 768×1024 + ponsel 360×800 & 430×932).
+```
+
+- **Keputusan yang terdokumentasi**: (a) kamera WASD/panah bergerak di **SATU ticker** bersama aktor/jam/ekonomi (spec §Architecture "one animation clock") — keydown hanya menandai, bukan menggerakkan; (b) deteksi klik-ganda dipilik di modul murni (jendela+radius terpublikasi sebagai konstanta UI, bukan warisan legacy — legacy tidak punya klik-ganda) supaya deterministik diuji node dan **seragam untuk mouse & sentuh** lewat event `clicked` pixi-viewport (dblclick native tidak jalan untuk sentuh); (c) klik pertama tetap seleksi biasa — fokus ganda tidak mengubah semantik klik tunggal; mode kota (bangun/pindah) mengonsumsi klik → fokus ganda jujur dinonaktifkan di mode; (d) inersia/pinch/ clamp batas dunia = **plugin resmi pixi-viewport** (`decelerate`/`pinch`/`clamp`/`clampZoom`), bukan implementasi sendiri — yang diuji wiring + perilakunya, bukan matanya; (e) bottom sheet = **pemetaan ulang kolom kanan yang sama** (satu sumber keadaan via MutationObserver) — tidak ada tampilan panel kedua yang bisa terpisah perilakunya; (f) target sentuh ≥40px dipatok di media (≤720px + pointer:coarse) — tablet sentuh berlayar lebar ikut tanpa mengubah layout mengambang desktop; (g) **kejujuran kadens headless terukur** — event loop tersendat 400–1000 ms per macro-task (dblclick nyata → dua `clicked` berjarak 508–795 ms) membuat pasangan input < 350 ms tak deterministik di lingkungan uji, dan jendela internal 100 ms plugin decelerate (hardcoded pixi-viewport) tak terjangkau dari seret nyata headless; karena itu wiring klik-ganda diuji dengan klik NYATA + tuas uji `__W3.debug.setDblMs` (argumen `win` opsional `dblTapHit`, default produksi 350 ms diuji node K1/D2/D6) dan luncur inersia via seret sintetis batch-sinkron — pelengkap alami keputusan ukur-saja webdriver fase 8 subsistem 1 (#47a).
+
+
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
