@@ -89,12 +89,12 @@ Dunia dirombak agar terasa nyata (medan bertekstur menyatu, jalan aspal, sungai/
 
 ## 5c. Pembaruan 2026-12-02 (lanjutan): seluruh sprite dunia jadi model 3D
 
-Atas permintaan pemilik, semua bangunan (14), pohon, lampu, kendaraan, perahu, dan pejalan kaki di dunia dimodelkan 3D secara prosedural dan dirender dengan Blender (`tools/blender/render_sprites.py`); pegunungan latar juga render 3D (`tools/blender/render_backdrop.py`). Atlas v3 memakai `assets/sprites3d/`; jalur legacy tidak berubah. Keterbatasan jujur: model low-poly sederhana, tanah/jalan/air masih gambar kode 2D, potret UI masih ilustrasi lama (KNOWN-ISSUES #55). Hasil test: lihat CHANGELOG entri yang sama. Screenshot: `docs/design/qa/2026-12-02-3d/`.
+Atas permintaan pemilik, semua bangunan (14), pohon, lampu, kendaraan, perahu, dan pejalan kaki di dunia dimodelkan 3D secara prosedural dan dirender dengan Blender (`tools/blender/render_sprites.py`); pegunungan latar juga render 3D (`tools/blender/render_backdrop.py`). Atlas v3 memakai `assets/sprites3d/`; jalur legacy tidak berubah. Menyusul: rumah warga, jembatan, awan, ikon aplikasi, dan bingkai langkah pejalan kaki. Keterbatasan jujur: model low-poly sederhana, tanah/jalan/air masih gambar kode 2D, potret UI masih ilustrasi lama (KNOWN-ISSUES #55). Hasil test: lihat CHANGELOG entri yang sama. Screenshot: `docs/design/qa/2026-12-02-3d/`.
 
 ## 6. Keterbatasan (jujur)
 
 1. **Leaderboard SEMENTARA, belum anti-curang** (KNOWN-ISSUES #49): kekayaan dihitung server, tetapi dari isi save yang dikirim klien. Verifikasi sungguhan butuh ekonomi server-authoritative.
-2. **Tampilan mengikuti susunan referensi, bukan identik.** Referensi adalah lukisan konsep; sejak 2026-12-02 bangunan/pohon/kendaraan/gunung adalah render 3D low-poly buatan repo, sedangkan tanah, jalan, air, jembatan, dan skyline masih gambar vektor buatan kode.
+2. **Tampilan mengikuti susunan referensi, bukan identik.** Referensi adalah lukisan konsep; sejak 2026-12-02 bangunan/pohon/kendaraan/gunung adalah render 3D low-poly buatan repo, sedangkan tanah, jalan, air, sawah, dan skyline masih gambar vektor buatan kode.
 3. **FPS perangkat nyata belum diukur**; semua angka performa dari headless. Kualitas adaptif hanya mengukur di bawah otomasi.
 4. **Email (SMTP) belum diuji dengan server SMTP sungguhan**; tanpa SMTP, tautan verifikasi/reset hanya dicetak di log server.
 5. **Backend belum di-deploy terverifikasi** di VPS pemilik dari sesi ini; jalur uji memakai PostgreSQL lokal.

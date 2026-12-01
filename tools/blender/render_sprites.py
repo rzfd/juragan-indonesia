@@ -967,6 +967,68 @@ def h_taman():
         cyl(x, y, 0.03, 0.008, 0.18, M('3a4a44'), seg=8)
         ball(x, y, 0.225, 0.022, M('fff0b0', emit=2.5), sub=2)
 
+# ------------------------------------------------------------- jembatan
+_flat = {}
+def MF(hx):
+    """Material tanpa bayangan (emisi murni): warna sRGB persis sama dengan jalan yang digambar game."""
+    if hx in _flat:
+        return _flat[hx]
+    m = bpy.data.materials.new('flat' + hx)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes['Principled BSDF'])
+    e = nt.nodes.new('ShaderNodeEmission')
+    e.inputs['Color'].default_value = rgb(hx)
+    e.inputs['Strength'].default_value = 1.0
+    nt.links.new(e.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+    _flat[hx] = m
+    return m
+
+BR_Y1, BR_Y0, BR_Z = 1.64, -1.8, 0.15     # ujung utara (v=7,36), ujung selatan (v=10,8), tinggi dek
+
+def b_jembatan(part=0):
+    """Jembatan batu melengkung di atas sungai (jalan i=4). part 0 = badan + pagar jauh,
+    part 1 = HANYA pagar & lampu sisi dekat (dilapis di atas kendaraan oleh game)."""
+    stone, stone2, cap = M('d9d0bb', kind='brick', hx2='c7bda6', scale=30, rough=0.9), M('b3a385', kind='brick', hx2='a39376', scale=26, rough=0.9), M('ebe5d6')
+    L = BR_Y1 - BR_Y0
+    cy = (BR_Y1 + BR_Y0) / 2
+    def parapet(x):
+        box(x, cy, BR_Z, 0.06, L - 0.5, 0.085, stone, 0.006)
+        box(x, cy, BR_Z + 0.085, 0.085, L - 0.46, 0.018, cap, 0.004)
+        n = 7
+        for k in range(n + 1):
+            y = BR_Y0 + 0.25 + (L - 0.5) * k / n
+            box(x, y, BR_Z, 0.085, 0.085, 0.125, stone, 0.008)
+            if k in (1, n - 1):                                               # lampu jembatan
+                cyl(x, y, BR_Z + 0.125, 0.01, 0.22, M('3a4a44', rough=0.5), seg=8)
+                ball(x, y, BR_Z + 0.37, 0.03, M('fff0b0', emit=3.0), sub=2)
+    if part == 1:
+        parapet(0.47)
+        return
+    parapet(-0.47)
+    # balok sisi di bawah dek (kedua sisi) + pangkal jembatan di tepi sungai
+    piers = (-0.85, 0.35)
+    for x0 in (-0.47, 0.47):
+        box(x0, cy, 0.06, 0.06, L - 0.5, BR_Z - 0.06, stone2, 0.006)
+    for ya in (BR_Y0 + 0.42, BR_Y1 - 0.3):
+        box(0, ya, -0.02, 1.0, 0.3, BR_Z, stone2, 0.01)
+    for y in piers:                                                           # pilar + pemecah arus
+        box(0, y, -0.02, 1.0, 0.2, BR_Z, stone2, 0.01)
+        solid([(0.5, y - 0.1, -0.02), (0.5, y + 0.1, -0.02), (0.62, y, -0.02), (0.5, y - 0.1, 0.07), (0.5, y + 0.1, 0.07), (0.62, y, 0.07)],
+              [(0, 2, 1), (3, 4, 5), (0, 3, 5, 2), (1, 2, 5, 4), (0, 1, 4, 3)], stone)
+    box(0, cy, BR_Z - 0.05, 1.0, L - 0.5, 0.05, stone, 0.004)                   # pelat dek
+    # permukaan jalan TANPA bayangan supaya menyatu dengan jalan game: trotoar, kerb, aspal, marka
+    def strip(hw, hx, dz):
+        y0, y1 = BR_Y0 + 0.25, BR_Y1 - 0.25
+        solid([(-hw, y0, BR_Z + dz), (hw, y0, BR_Z + dz), (hw, y1, BR_Z + dz), (-hw, y1, BR_Z + dz)], [(0, 1, 2, 3)], MF(hx))
+        for (ya, yb) in ((BR_Y0, y0), (BR_Y1, y1)):                            # landaian ke jalan
+            solid([(-hw, ya, dz), (hw, ya, dz), (hw, yb, BR_Z + dz), (-hw, yb, BR_Z + dz)], [(0, 1, 2, 3)], MF(hx))
+    strip(0.5, 'ebe5d6', 0.001); strip(0.36, 'cfc7b6', 0.002); strip(0.33, 'aab1b7', 0.003)
+    y = BR_Y0 + 0.3
+    while y < BR_Y1 - 0.4:
+        solid([(-0.012, y, BR_Z + 0.004), (0.012, y, BR_Z + 0.004), (0.012, y + 0.18, BR_Z + 0.004), (-0.012, y + 0.18, BR_Z + 0.004)], [(0, 1, 2, 3)], MF('fffdf3'))
+        y += 0.32
+
 # ------------------------------------------------------- alam & properti
 def p_pohon1():
     cyl(0, 0, 0, 0.05, 0.32, M('7a5230', rough=0.9), r2=0.035, seg=12)
@@ -1197,6 +1259,8 @@ MODELS = {
     'kos': (b_kos, 122), 'gudang': (b_gudang, 130), 'pabrik': (b_pabrik, 122), 'lahan': (b_lahan, 150),
     'ternak': (b_ternak, 140), 'sapi': (b_sapi, 140),
     'rumah1': (h_rumah1, 122), 'rumah2': (h_rumah2, 122), 'rumah3': (h_rumah3, 122), 'ruko': (h_ruko, 122), 'taman': (h_taman, 122),
+    # jembatan: (fungsi, lebar tampil, skala model, px dunia di bawah titik asal yang ikut dibingkai)
+    'jembatan': (lambda: b_jembatan(0), 260, 1.0, 82), 'jembatan_depan': (lambda: b_jembatan(1), 260, 1.0, 82),
     'pohon1': (p_pohon1, None), 'pohon2': (p_pohon2, None), 'pohon3': (p_pohon3, None), 'kelapa': (p_kelapa, None),
     'lampu': (p_lampu, None), 'payung': (p_payung, None),
     'angkot': (v_angkot, None), 'truck': (v_truck, None), 'motor': (v_motor, None), 'kurir': (v_kurir, None),
@@ -1266,19 +1330,22 @@ UPV = Vector((-0.5 / math.sqrt(2), 0.5 / math.sqrt(2), math.cos(math.radians(30)
 
 def render(key, icon=False):
     """icon=True: render besar (512 px) model yang sama untuk ikon PWA -> assets/sprites3d/icon/."""
-    fn, disp = MODELS[key]
+    fn, disp = MODELS[key][:2]
+    scale = MODELS[key][2] if len(MODELS[key]) > 2 else BSCALE
+    below = MODELS[key][3] if len(MODELS[key]) > 3 else 31 + 8 / 3
     _mats.clear()
+    _flat.clear()
     s, cam = setup()
     fn()
     if disp:                       # skala bangunan: alas sedikit melebihi petak (konvensi sprite lama, lebar 122)
         bpy.context.view_layer.update()
-        sc = Matrix.Scale(BSCALE, 4)
+        sc = Matrix.Scale(scale, 4)
         for o in list(s.collection.objects):
             if o.type in ('MESH', 'FONT'):
                 o.matrix_world = sc @ o.matrix_world
     if disp:                       # bangunan: bingkai tetap = lebar tampil, sudut depan petak 6 px di atas tepi bawah
         W, H = disp * 3, 840 if key == 'bianglala' else 600
-        up_px = H / 2 - 31 * 3 - 8
+        up_px = H / 2 - below * 3
     else:                          # properti: bingkai longgar, dipotong bbox setelah render
         W, H = 420, 520
         up_px = H / 2 - 150

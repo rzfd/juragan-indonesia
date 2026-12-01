@@ -11,6 +11,7 @@ Permintaan pemilik: "buat jadi 3D desainnya semua". Plugin `blender-skills` tida
 - **Pegunungan latar = render 3D** (`tools/blender/render_backdrop.py`): medan ber-noise ter-seed dengan gunung api berkawah + asap, punggungan berhutan, puncak bersalju berkabut; dimuat sebagai `gunung.webp` (gunung vektor lama jadi cadangan bila berkas gagal dimuat).
 - **Lingkungan warga**: tetangga NPC kini rumah kampung, rumah dua lantai ber-carport, rumah joglo, deret ruko, dan taman air mancur (model 3D sendiri) — bukan lagi salinan bangunan bisnis pemain.
 - **Pejalan kaki melangkah**: dua bingkai langkah 3D berganti menurut jarak tempuh (diam = berdiri). **Awan** jadi gumpalan 3D. **Ikon aplikasi (PWA)** memakai render 3D warung 656×542 (sebelumnya sprite 220×186).
+- **Jembatan 3D** di atas sungai (dek, pilar, pagar batu, lampu); pagar sisi dekat dilapis di atas kendaraan sehingga mobil tampak melintas DI DALAM jembatan. Permukaan jalannya memakai warna jalan game persis (material tanpa bayangan).
 - Atlas v3 (`tools/build_atlas.py`) memakai `assets/sprites3d/` bila ada; **jalur legacy tidak disentuh** (`assets/sprites/` utuh, `dist/index.html` tetap byte-identik).
 - Papan nama memakai nama jenis usaha generik dari katalog (WARUNG, KOPI, RESTO, MINI MARKET, GAME CENTER, HOTEL, GUDANG, PABRIK) — tidak ada merek nyata.
 - Juga: kilas berita game, kunang-kunang malam di sekitar air/sawah, mode foto (tombol **H**).

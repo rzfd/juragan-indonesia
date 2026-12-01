@@ -177,7 +177,7 @@ export function createCityStage(scene: CitySceneModel, sheet: Spritesheet): City
   let hoverKey = '';
   root.addChild(
     backdrop.root,
-    createTerrain(),
+    createTerrain(sheet),
     water.layer,
     sprites.shadows,
     hoverG,
@@ -660,7 +660,7 @@ function grassTexture(): Texture {
   return t;
 }
 
-function createTerrain(): Container {
+function createTerrain(sheet?: Spritesheet): Container {
   const B = SCENE_BOUNDS;
   const root = new Container();
   root.zIndex = -25;
@@ -727,6 +727,8 @@ function createTerrain(): Container {
   // ---------- jembatan batu (jalan i=4 menyeberangi sungai) ----------
   const bu0 = ROAD_I - 0.5, bu1 = ROAD_I + 0.5, bv0 = RV0 - 0.14, bv1 = RV1 + 0.3, lift = 9;
   const up = (pts: number[]): number[] => pts.map((n, k) => (k % 2 ? n - lift : n));
+  const bridgeTex = sheet?.textures['jembatan'];   // jembatan 3D (render Blender) menggantikan versi vektor
+  if (!bridgeTex) {
   // bayangan jembatan di air + dinding sisi (tebal) + pilar
   g.poly(quad(bu0 + 0.1, bv0, bu1 + 0.22, bv1)).fill({ color: '#1f5878', alpha: 0.28 });
   { const a = TP(bu1, bv0), b2 = TP(bu1, bv1); g.poly([a[0], a[1] - lift, b2[0], b2[1] - lift, b2[0], b2[1] + 2, a[0], a[1] + 2]).fill('#b3a385'); }
@@ -745,6 +747,9 @@ function createTerrain(): Container {
     }
   }
   g.stroke({ width: 2.2, color: '#8f7d5d', cap: 'round' });
+  } else {
+    g.poly(quad(bu0 + 0.1, bv0, bu1 + 0.25, bv1)).fill({ color: '#1f5878', alpha: 0.3 });   // bayangan di air
+  }
 
   // ---------- marka jalan ----------
   const dash = (u0: number, v0: number, u1: number, v1: number, dy = 0): void => {
@@ -755,7 +760,7 @@ function createTerrain(): Container {
   dash(ROAD_I + 0.62, ROAD_J, U1, ROAD_J);
   dash(ROAD_I, U0, ROAD_I, ROAD_J - 0.62);
   dash(ROAD_I, ROAD_J + 0.62, ROAD_I, bv0);
-  dash(ROAD_I, bv0, ROAD_I, bv1, lift);
+  if (!bridgeTex) dash(ROAD_I, bv0, ROAD_I, bv1, lift);
   dash(ROAD_I, bv1, ROAD_I, U1);
   g.stroke({ width: 2.4, color: '#fffdf3', alpha: 0.95 });
   // zebra cross di empat mulut persimpangan
@@ -807,7 +812,24 @@ function createTerrain(): Container {
       }
     }
   }
+  if (bridgeTex) {
+    const sp = bridgeSprite(bridgeTex);
+    sp.eventMode = 'none';
+    root.addChild(sp);
+  }
   return root;
+}
+
+/** Sprite jembatan 3D: titik asal model = pusat petak (ROAD_I, 9); bingkai render
+ *  260 px dunia lebar dengan 82 px di bawah titik asal (tools/blender/render_sprites.py). */
+export function bridgeSprite(tex: Texture): Sprite {
+  const [x, y] = tpos(ROAD_I, 9);
+  const sp = new Sprite(tex);
+  sp.anchor.set(0.5, 1);
+  sp.width = 260;
+  sp.height = 260 * (tex.height / tex.width);
+  sp.position.set(x, y + 82);
+  return sp;
 }
 
 /** Tetangga NPC (bangunan warga, bukan milik pemain): di sisi jalan yang

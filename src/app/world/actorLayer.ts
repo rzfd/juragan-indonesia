@@ -7,7 +7,7 @@
 // hujan (payung) tanpa membuang sprite.
 import { Container, Sprite, type Spritesheet } from 'pixi.js';
 import type { ActorView } from '../../ts/actors';
-import { softGlowTexture } from './cityStage';
+import { bridgeSprite, softGlowTexture } from './cityStage';
 
 export interface ActorLayer {
   container: Container;
@@ -25,6 +25,14 @@ export interface ActorLayer {
 export function createActorLayer(sheet: Spritesheet): ActorLayer {
   const container = new Container();
   container.sortableChildren = true;
+  // pagar sisi dekat jembatan 3D: dilapis DI ATAS kendaraan yang melintas (z di atas semua aktor di jembatan)
+  const railTex = sheet.textures['jembatan_depan'];
+  if (railTex) {
+    const rail = bridgeSprite(railTex);
+    rail.eventMode = 'none';
+    rail.zIndex = 15400;
+    container.addChild(rail);
+  }
   container.eventMode = 'none'; // aktor tidak boleh menelan klik kamera
   const active = new Map<number, Sprite>();
   /** Fase 9 — arah hadap halus per aktor: -1..1, berbalik dalam ±0,16 dtk

@@ -14,6 +14,7 @@ Model 3D **prosedural buatan repo ini** (tanpa aset pihak ketiga), dirender Blen
 | Pejalan dunia | `staf3d` `bos3d` `payung3d` (potret UI `staf`/`bos`/… tetap ilustrasi `assets/sprites/`) | 24–66 px |
 | Lingkungan NPC (bingkai tetap) | `rumah1` `rumah2` `rumah3` `ruko` `taman` | 366 px lebar |
 | Bingkai langkah pejalan | `staf3d_a/_b` `bos3d_a/_b` `payung3d_a/_b` (kanvas tetap 40×64 / 70×84) | — |
+| Jembatan (bingkai tetap 260 px dunia, 82 px di bawah titik asal) | `jembatan` `jembatan_depan` | 780 px → 450 px di atlas |
 | Awan | `awan1` `awan2` `awan3` (dari `render_backdrop.py awan`) | 215–391 px |
 | Ikon PWA | `icon/warung.png` (656×542, `render_sprites.py --icon`) → `tools/build_pwa.py` | bukan atlas |
 | Latar | `backdrop/gunung.webp` (2560×547, alfa) | disalin ke publicDir, bukan atlas |
