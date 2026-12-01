@@ -1092,6 +1092,9 @@ async function main(): Promise<void> {
     const w = weatherOf(clock.day, wseed);
     const light = cityLight(clock.hour);
     const alerts = alertsOf(state, clock.hour, claimableOf(state));
+    // fase 9 — badge merah rail: kelompokkan peringatan yang sama per seksi.
+    const railAlerts: Record<string, number> = {};
+    for (const a of alerts) railAlerts[a.rail] = (railAlerts[a.rail] || 0) + 1;
     shell.update({
       day: clock.day, hour: clock.hour,
       clock: `Hari ${clock.day} · ${clockStr(clock.hour)}`,
@@ -1103,6 +1106,7 @@ async function main(): Promise<void> {
       xpPct: (state.xp / need(state.lvl)) * 100,
       fps: Math.round(fps) + ' fps',
       badge: alerts.length,
+      railAlerts,
       name: state.name,
       tut: tutCard(state),              // fase 7 — kartu tutorial mengikuti state
     });

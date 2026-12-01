@@ -6,6 +6,10 @@ Audit fase 0; diperbarui fase 2 (atlas Pixi). Inventaris aset nyata di repo + ca
 
 30 frame dari sprite/render yang SAMA dengan tabel di atas (peta `spr` + `ternak`/`kopi`/`warung` HD): crop bbox + lebar maks identik dengan `tools/build_assets.py` (300/140/420 px — tanpa upscale), dipack shelf-packing (padding 2 px) ke `build/atlas-v3/atlas.png` (1024×1174, RGBA) + `atlas.json` format spritesheet Pixi v8. Di-build ulang tiap `npm run dev`/`build:vite`, disalin `publicDir` Vite ke `dist-v3/`. Kunci frame = kunci PACK (resto, kopi, warung, mini, karaoke, ternak, sapi, pabrik, gudang, kos, lahan, gerobak, bianglala, kios, truck, angkot, motor, koki, bos, staf, opbiru, ophijau, petani, kurir, pohon1-3, kelapa, lampu, payung). Avatar dan SVG patch v0.2 belum masuk atlas (dipakai UI, fase 4+).
 
+## Ikon PWA (fase 8 subsistem 3, `tools/build_pwa.py`)
+
+Dari frame atlas `warung` (220×186 — sprite yang sama dengan pack legacy): icon-32 (favicon) · 180 (apple-touch) · 192 · 512 (manifest any) · 512 maskable (aman-area). **Penskalaan jujur pixel-art**: NEAREST saat membesar, LANCZOS saat mengecilkan (keterbacaan favicon) — TANPA klaim "HD baru" (aturan manifest ini). Artefak `build/pwa-icons/` (pola atlas: artefak build, tidak dikomit), disalin ke `dist-v3/icons/` oleh plugin vite `pwa-static` (ikon belum dibangun = galat eksplisit build).
+
 ## Aset terpakai (dipakai `tools/build_assets.py` → `build/pack.js`, 51 kunci)
 
 | Grup | Sumber | Kunci PACK | Pemakaian |
