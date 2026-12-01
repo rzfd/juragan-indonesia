@@ -568,6 +568,51 @@ LAPISAN APLIKASI (wiring per tempat legacy; save-on-success #42):
 - **Kejujuran arsitektural yang terdokumentasi di header modul**: (a) `buyAsset` TIDAK menugaskan petak (persis legacy — petak baru diisi `ensureTiles()` MIGRATE saat boot berikutnya); lapisan aplikasi v3 menjalankan `freeTile` saat pembelian supaya dunia menampilkannya TANPA reload — fungsi legacy yang sama, hanya lebih dini; (b) `newgame` v3 selalu mencadangkan save lama byte-asli ke `…:backup:newgame` sebelum menimpa (legacy menimpa langsung — never delete progress); (c) `gem2cash`/`sellfr` dua KEBIJAKAN buku yang berbeda dan keduanya persis legacy: gem2cash LANGSUNG tanpa inc (buku steril), sellfr LEWAT inc (masuk buku — sampai membuka misi harian m5/d4 di W114o); (d) pengalih `toast` diizinkan modul (paritas state) tanpa tombol v3 — tidak ada tombol tanpa efek.
 - **Penutup rantai**: aksi ini adalah yang diramalkan sim progression (`docs/BALANCING.md`) sebagai pembuka m9 + loop royalti; bukti end-to-end-nya di browser W114n/o/p (jual → siap-diklaim → klaim tersimpan). Setelah sapuan ini TIDAK ada lagi aksi legacy tanpa tombol di cangkang v3 (#43 habis) — jalur permainan penuh dari game baru sampai franchise hidup di satu shell.
 
-## Target arsitektur (spec, fase 5+)
+## Profil & kualitas adaptif v3 (fase 8, subsistem 1)
+
+```
+MODUL MURNI src/ts/quality.ts (TIDAK masuk ts-bundle legacy —
+dijaga tests/quality.test.js E1; tanpa DOM/Pixi/timer nyata):
+  createQualityMonitor() ── ring 64 frame (feed ms/frame) →
+    avg → qTargetOf: >66 ms → 0 · >40 ms → 1 · sehat → 2
+    histeresis: turun setelah 3000 ms bertahan (boleh lompat ke
+    target) · naik SATU level per 6000 ms sehat · jepit 250 ms
+  Q_DENSITY [0.3, 0.6, 1] ── level → skala densitas AMBIENT
+  (konstanta terpublikasi = anggaran waktu-frame, bukan angka
+   karangan; kalibrasi perangkat nyata jujur belum ada — lihat
+   docs/PERFORMANCE-REPORT.md "Yang TIDAK diukur")
+
+KNOB AMBIENT src/ts/actors.ts ActorSys.q (opsional):
+  q=1/undefined ── rumus spawn ASLI apa adanya (identik byte —
+                   penjaga A1: q eksplisit ≡ tanpa q, JSON kanonik)
+  q<1 ─────────── interval spawn kendaraan/pejalan ambient ÷ q
+                   (hanya traffic+resident; pelanggan/kurir =
+                   representasi sim — spawnDelivery TANPA q sama
+                   sekali, diuji A4/A5)
+
+LAPISAN APLIKASI main.ts (wiring dalam SATU ticker):
+  quality.feed(t.deltaMS) → level → applyQuality → world.q
+  otomasi (navigator.webdriver, Playwright): MENGUKUR + melapor
+    lewat __W3.perf() TANPA menerapkan otomatis — suite browser
+    tetap deterministik; pemain nyata mendapat adaptasi
+  __W3.perf() ── level terukur · level diterapkan · faktor ·
+    avg ms · fps ticker · resolusi · flag webdriver · ring
+    sampel (pemakaian: harness tools/profile.mjs + W115)
+  __W3.debug.setQuality(0..2|null) ── paksaan eksplisit jalur
+    penerapan (berlaku juga di bawah otomasi — teruji W115b)
+  __W3.debug.setResolution(r) ── tuas resolution scaling
+    (renderer.resize; backing px = CSS × r, autoDensity menjaga
+    ukuran layar — data A/B di PERFORMANCE-REPORT.md: 4× piksel
+    → fps dinding 8,7→1,5 di headless)
+
+HARNESS QA tools/profile.mjs (npm run profile, DI LUAR rantai
+npm test — butuh dist-v3 + chromium): 9 breakpoint spec ×
+boot segar progres nyata Hari 62 + puncak 4x + A/B resolusi;
+keluaran tabel + build/perf-report.json; angka headless =
+baseline regresi, bukan klaim perangkat (KNOWN-ISSUES #28).
+```
+
+- **Kejujuran arsitektural yang terdokumentasi di header modul**: (a) monitor = keputusan murni dari urutan feed (deterministik, diuji Q5 dua run identik) — tidak ada `Date.now`/timer nyata di modul; (b) ambang 40/66 ms = anggaran 25/15 fps yang dipublikasikan sebagai konstanta, bukan hasil kalibrasi perangkat (perangkat nyata tidak terjangkau lingkungan ini — tidak dipalsukan); (c) guard otomasi webdriver = kebijakan pengujian yang terbuka (menjaga determinisme suite 200+ cek browser), bukan mekanisme tersembunyi — pemain nyata tetap mendapat adaptasi otomatis; (d) `setResolution` sengaja hanya tuas debug/harness: penurunan resolusi OTOMATIS menunggu data perangkat nyata supaya tidak arbitrer (pelajaran "no arbitrary balancing" diterapkan ke kualitas juga).
+- **Keputusan rantai uji (formalisasi fase 8)**: `npm test` TETAP node-deterministik (tanpa dependensi browser/build dist-v3); gerbang milestone yang diformalkan = rantai hijau **+ `test:world:browser` dua run berturut-turut** (disiplin sejak fase 4, kini tercatat di header suite + laporan ini) **+ `npm run profile` untuk angka performa**; suite browser tidak dimasukkan ke rantai karena butuh dist-v3 terbangun + chromium — memasukkannya membuat rantai gagal di fresh clone, padahal rantai node adalah gerbang deterministik utama.
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.
