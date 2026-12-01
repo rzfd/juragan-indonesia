@@ -1,6 +1,6 @@
 # PERFORMANCE REPORT
 
-Pembaruan terakhir: 2026-12-01 (**Fase 8 subsistem 1 — profiling NYATA + monitor kualitas adaptif**, milestone fase 8). Seluruh angka di bawah adalah **output nyata** dari harness `npm run profile` (`tools/profile.mjs`) di mesin pengembangan ini — bukan perkiraan, bukan klaim perangkat. Reproduksi: `npm run build:vite && npm run profile` (butuh dist-v3 + chromium Playwright). Artefak lengkap: `build/perf-report.json`.
+Pembaruan terakhir: 2026-12-01 (**Fase 9 — tes akhir lintas breakpoint**; laporan angka tetap milik run fase 8 subsistem 1 di bawah). Tambahan fase 9: sweep W128 pada **seluruh 9 breakpoint spec di atas halaman hidup yang sama** (bukan konteks segar per baris) — dunia tetap dirender, HUD terisi, **overflow-x NOL di semua**, HUD desktop satu baris 54 px, HUD ponsel (≤720px) membungkus dua baris tertib ≤112 px, **error konsol/halaman NOL sepanjang sweep** (browser W129) — konsisten dengan pengukuran fase 8 di bawah. Tidak ada perubahan mesin render fase 9 (hanya CSS cangkang: HUD 3 zona, badge rail, aksen Bangun, kartu kinerja kiri-bawah — tanpa efek frame-time yang terukur: puncak-4x pun tidak membebani). Angka di bawah adalah **output nyata** harness `npm run profile` (`tools/profile.mjs`) di mesin pengembangan ini — bukan perkiraan, bukan klaim perangkat. Reproduksi: `npm run build:vite && npm run profile` (butuh dist-v3 + chromium Playwright). Artefak lengkap: `build/perf-report.json`.
 
 ## Metode
 

@@ -4823,7 +4823,144 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
   }
 
-  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF + INPUT KAMERA & MOBILE + PWA/INDEXEDDB fase 6–8)',
+  /* ---------- FASE 9 (W126–W128): QA visual vs referensi pemilik + tes
+   * akhir lintas breakpoint + screenshot + konsol bersih ----------
+   * Referensi resmi: docs/design/references/master-gameplay.png + README.md
+   * (disetujui pemilik 2026-11-30). Yang diuji = SUSUNAN yang terprogram:
+   * zona HUD (kiri identitas/tengah kas+energi/kanan jam+cuaca+bel+gear),
+   * rail vertikal berikon+label dengan badge merah, bar bawah TENGah
+   * dengan Bangun ber-aksen emas, kartu "Kinerja hari ini" KIRI-BAWAH,
+   * minimap KANAN-BAWAH bernama wilayah, dunia tetap PRIMER (titik tengah
+   * layar = kanvas dunia, bukan panel). Fitur di gambar yang belum ada di
+   * game TIDAK dipalsukan (README: tanpa tombol/angka palsu) — tren %
+   * sengaja tidak ditambah (hari BERJALAN vs kemarin TUTUP-BUKU akan
+   * menyesatkan), panah ganti wilayah menyusul fitur multi-kota-scene
+   * (#26), gelembung status bangunan dicatat jujur di KNOWN-ISSUES.
+   * Pembandingan nuansa warna vs gambar referensi = STATISTIK PIKSEL
+   * terprogram tools/visualqa.py (di luar suite — butuh PIL), bukan
+   * klaim mata. */
+  {
+    // dunia deterministik untuk QA tata letak: save fixture segar (tamu,
+    // lastTs segar — tanpa tawaran offline), jam dunia SIANG supaya dunia
+    // hidup untuk screenshot, panel tertutup, kamera reset.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(st => {
+      localStorage.clear(); sessionStorage.clear();
+      localStorage.setItem('juragan-indonesia-v3:prefs', JSON.stringify({ guest: true }));
+      localStorage.setItem('juragan-indonesia-v3', st);
+    }, freshJson());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__W3, null, { timeout: 15000 });
+    await page.evaluate(() => window.__W3.debug.setHour(12));
+    await page.click('#reset');
+    await page.waitForTimeout(2200);   // aktor ambient muncul di jam siang
+
+    // W126 — geometri tata letak vs referensi (satu evaluate, sub-cek a–f).
+    const geo = await page.evaluate(() => {
+      const r = el => { const b = el.getBoundingClientRect();
+        return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, cx: b.left + b.width / 2 }; };
+      const q = s => document.querySelector(s);
+      const buildBtn = q('#bbar [data-bb="build"]');
+      const bs = getComputedStyle(buildBtn);
+      return {
+        iw: innerWidth, ih: innerHeight,
+        hud: r(document.getElementById('hud')),
+        hleft: r(q('#hud .hleft')), hcenter: r(q('#hud .hcenter')), hright: r(q('#hud .hright')),
+        kas: r(document.getElementById('hudcash').closest('.chip')),
+        clock: r(document.getElementById('hudclock').closest('.chip')),
+        rail: r(document.getElementById('rail')),
+        railItems: [...document.querySelectorAll('#rail .ritem')].map(el => ({
+          label: (el.querySelector('.rlabel') || {}).textContent || '',
+          icon: !!el.querySelector('svg.ic'),
+        })),
+        badges: [...document.querySelectorAll('#rail .ritem')].filter(el => !el.querySelector('.rbadge').hidden)
+          .map(el => ({ rail: el.dataset.rail, n: el.querySelector('.rbadge').textContent })),
+        bbar: r(document.getElementById('bbar')),
+        build: r(buildBtn), buildBg: bs.backgroundColor, buildFw: bs.fontWeight,
+        sum: r(document.getElementById('sum')),
+        sumTitle: (document.querySelector('#sum .sumhead small') || {}).textContent || '',
+        mmap: r(document.getElementById('mmap')),
+        city: (document.getElementById('city') || {}).textContent || '',
+        centerEl: (() => { const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return e ? e.tagName : ''; })(),
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    check('W126a HUD tiga zona referensi: KIRI identitas (kiri x=' + Math.round(geo.hleft.l) + ') · TENGAH kas+energi terpusat (cx ' + Math.round(geo.hcenter.cx) + ' vs layar ' + Math.round(geo.iw / 2) + ') · KANAN jam/cuaca+bel+gear (kanan x=' + Math.round(geo.hright.r) + ') · satu baris ' + Math.round(geo.hud.h) + 'px',
+      geo.hleft.l <= 16 && Math.abs(geo.hcenter.cx - geo.iw / 2) <= 90 && geo.kas.cx > geo.hleft.r
+      && geo.hright.r >= geo.iw - 16 && geo.clock.l > geo.hcenter.r && geo.hud.h <= 60);
+    check('W126b rail kiri vertikal berikon+label (10 seksi) + badge merah peringatan seksi (logistik armada rusak fixture)',
+      geo.rail.l <= 4 && geo.rail.w >= 148 && geo.rail.w <= 156 && geo.rail.t >= 54
+      && geo.railItems.length === 10 && geo.railItems.every(it => it.icon && it.label.trim())
+      && geo.badges.some(b => b.rail === 'logistik' && Number(b.n) >= 1),
+      geo.badges.map(b => b.rail + '=' + b.n).join(' '));
+    check('W126c bar bawah TENGAH + tombol Bangun AKSEN EMAS & pertama (referensi "tombol besar Bangun, aksen kuning")',
+      Math.abs(geo.bbar.cx - geo.iw / 2) <= 90 && geo.build.l <= geo.bbar.l + 14
+      && geo.buildBg === 'rgb(220, 195, 151)' && (geo.buildFw === '700' || geo.buildFw === 'bold')
+      && geo.build.h >= 34 && geo.build.w >= 70,
+      'bg=' + geo.buildBg + ' fw=' + geo.buildFw);
+    check('W126d kartu "Kinerja hari ini" KIRI-BAWAH (kanan rail, atas bar bawah — tanpa tumpang-tindih)',
+      geo.sum.l >= geo.rail.r && geo.sum.l <= 300 && geo.sum.b >= geo.ih - 130 && geo.sum.b <= geo.bbar.t - 4
+      && geo.sumTitle.trim() === 'Kinerja hari ini',
+      'x=' + Math.round(geo.sum.l) + ' bawah=' + Math.round(geo.sum.b) + ' vs bar.top=' + Math.round(geo.bbar.t));
+    check('W126e minimap KANAN-BAWAH + nama wilayah (mmaphd kota aktif dari data CITY)',
+      geo.mmap.r >= geo.iw - 24 && geo.mmap.b >= geo.ih - 120 && geo.city.includes('Sukamaju'),
+      geo.city);
+    check('W126f dunia PRIMER: titik tengah layar = KANVAS dunia (bukan panel) + tanpa scroll halaman (spec "no page scrolling", "world is interactive and primary")',
+      geo.centerEl === 'CANVAS' && geo.overflowX <= 0,
+      'tengah=' + geo.centerEl + ' overflowX=' + geo.overflowX);
+
+    // W127 — screenshot final 1280×720 (produk fase 9) + sanity piksel
+    // (pola W27: HUD krem, dunia tengah BUKAN krem — dunia tetap primer).
+    const shot9 = path.join(ROOT, 'build', 'world-v3-final-1280x720.png');
+    await page.screenshot({ path: shot9 });
+    const buf9 = fs.readFileSync(shot9);
+    const px9 = await page.evaluate(async url => {
+      const img = new Image(); img.src = url; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const at = (x, y) => { const d = g.getImageData(x, y, 1, 1).data; return [d[0], d[1], d[2]]; };
+      return { hud: at(img.width / 2, 27), world: at(img.width / 2, Math.round(img.height * .58)) };
+    }, 'data:image/png;base64,' + buf9.toString('base64'));
+    const isCream9 = p => p[0] >= 225 && p[1] >= 222 && p[2] >= 212;
+    const diff9 = Math.max(Math.abs(px9.world[0] - px9.hud[0]), Math.abs(px9.world[1] - px9.hud[1]), Math.abs(px9.world[2] - px9.hud[2]));
+    check('W127 screenshot final 1280×720 (' + Math.round(buf9.length / 1024) + ' KB, ' + buf9.readUInt32BE(16) + '×' + buf9.readUInt32BE(20) + ') — HUD krem [' + px9.hud + '] · dunia tengah beda [' + px9.world + '] (dunia primer, bukan dasbor)',
+      buf9.readUInt32BE(16) === 1280 && buf9.readUInt32BE(20) === 720 && buf9.length > 60 * 1024
+      && isCream9(px9.hud) && (diff9 > 14 || !isCream9(px9.world)));
+    console.log('screenshot:', path.relative(ROOT, shot9));
+
+    // W128 — tes akhir lintas SELURUH 9 breakpoint spec §Performance and QA
+    // (desktop 1920×1080/1440×900/1366×768/1280×720 · mobile 390×844/
+    // 360×800/430×932 · tablet 768×1024/1024×768) di halaman HIDUP yang
+    // sama: dunia tetap dirender, HUD terisi, TANPA overflow-x, HUD ponsel
+    // ≤720px membungkus dua baris tertib (≤112px), screenshot tiap ukuran
+    // disimpan untuk pemilik, dan KONSOL BERSIH sepanjang sweep.
+    const errBefore = errors.length;
+    const BP = [[1920, 1080], [1440, 900], [1366, 768], [1280, 720],
+      [390, 844], [360, 800], [430, 932], [768, 1024], [1024, 768]];
+    const rowsBP = [];
+    for (const [w, h] of BP) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(750);
+      const st = await page.evaluate(() => ({
+        canvas: !!document.querySelector('#stage canvas') && document.querySelector('#stage canvas').width > 0,
+        cash: /^Rp /.test((document.getElementById('hudcash') || {}).textContent || ''),
+        hudH: document.getElementById('hud').getBoundingClientRect().height,
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+      }));
+      const shotBP = path.join(ROOT, 'build', 'world-v3-final-' + w + 'x' + h + '.png');
+      await page.screenshot({ path: shotBP });
+      console.log('screenshot:', path.relative(ROOT, shotBP));
+      rowsBP.push({ w, h, ...st });
+    }
+    check('W128 sweep 9 breakpoint spec: dunia hidup + HUD terisi + TANPA overflow-x di semua + HUD ponsel dua-baris ≤112px + screenshot final tersimpan',
+      rowsBP.every(r => r.canvas && r.cash && r.overflowX <= 0 && (r.w > 720 || r.hudH <= 112))
+      && rowsBP.filter(r => r.w > 720).every(r => r.hudH <= 60),
+      rowsBP.map(r => r.w + '×' + r.h + (r.overflowX <= 0 ? '·ok' : '·OVERFLOW')).join(' '));
+    check('W129 konsol bersih sepanjang QA visual + sweep 9 breakpoint (fase 9 "console/network checks")',
+      errors.length === errBefore, (errors.length - errBefore) + ' pesan baru');
+  }
+
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF + INPUT KAMERA & MOBILE + PWA/INDEXEDDB + QA VISUAL FASE 9 fase 6–9)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();

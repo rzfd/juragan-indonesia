@@ -679,5 +679,81 @@ UJI: node tests/camerainput.test.js (K/D/E 11 cek) + browser
 
 - **Keputusan yang terdokumentasi**: (a) kamera WASD/panah bergerak di **SATU ticker** bersama aktor/jam/ekonomi (spec §Architecture "one animation clock") — keydown hanya menandai, bukan menggerakkan; (b) deteksi klik-ganda dipilik di modul murni (jendela+radius terpublikasi sebagai konstanta UI, bukan warisan legacy — legacy tidak punya klik-ganda) supaya deterministik diuji node dan **seragam untuk mouse & sentuh** lewat event `clicked` pixi-viewport (dblclick native tidak jalan untuk sentuh); (c) klik pertama tetap seleksi biasa — fokus ganda tidak mengubah semantik klik tunggal; mode kota (bangun/pindah) mengonsumsi klik → fokus ganda jujur dinonaktifkan di mode; (d) inersia/pinch/ clamp batas dunia = **plugin resmi pixi-viewport** (`decelerate`/`pinch`/`clamp`/`clampZoom`), bukan implementasi sendiri — yang diuji wiring + perilakunya, bukan matanya; (e) bottom sheet = **pemetaan ulang kolom kanan yang sama** (satu sumber keadaan via MutationObserver) — tidak ada tampilan panel kedua yang bisa terpisah perilakunya; (f) target sentuh ≥40px dipatok di media (≤720px + pointer:coarse) — tablet sentuh berlayar lebar ikut tanpa mengubah layout mengambang desktop; (g) **kejujuran kadens headless terukur** — event loop tersendat 400–1000 ms per macro-task (dblclick nyata → dua `clicked` berjarak 508–795 ms) membuat pasangan input < 350 ms tak deterministik di lingkungan uji, dan jendela internal 100 ms plugin decelerate (hardcoded pixi-viewport) tak terjangkau dari seret nyata headless; karena itu wiring klik-ganda diuji dengan klik NYATA + tuas uji `__W3.debug.setDblMs` (argumen `win` opsional `dblTapHit`, default produksi 350 ms diuji node K1/D2/D6) dan luncur inersia via seret sintetis batch-sinkron — pelengkap alami keputusan ukur-saja webdriver fase 8 subsistem 1 (#47a).
 
+## PWA & persistensi IndexedDB v3 (fase 8, subsistem 3)
+
+```
+PRODUKSI (http(s) + import.meta.env.PROD):
+main.ts registerServiceWorker ── sw.js VANILLA (tanpa build step,
+  source ter-commit src/app/pwa/) ── gagal = console.info, PWA
+  TIDAK PERNAH mematikan boot
+  ├─ install: precache app shell (./ + index.html + atlas.json/png
+  │   + manifest — Promise.allSettled: satu gagal tidak membatalkan)
+  ├─ navigasi: NETWORK-FIRST (online selalu versi terbaru; cache
+  │   = penyelamat offline saja)
+  ├─ aset same-origin: stale-while-revalidate (nama file hash
+  │   berubah bersama isi; atlas bernama mengejar lewat revalidate)
+  ├─ /api/* + non-GET + lintas-origin: SELALU jaringan (meng-cache
+  │   auth/sinkron = bug kebenaran, bukan optimasi)
+  └─ activate: purga cache versi lama + clients.claim()
+
+manifest.webmanifest ── display fullscreen · lang id · start ./
+  · latar/theme cream #F7F4EE · ikon any 192/512 + maskable 512
+ikon ── tools/build_pwa.py: sprite ASLI warung 220×186 → 32/180/
+  192/512 (NEAREST membesar / LANCZOS mengecilkan — jujur
+  pixel-art, BUKAN klaim HD) → build/pwa-icons/ (artefak, pola
+  atlas) → dist-v3 oleh plugin vite pwa-static (ikon belum
+  dibangun = galat eksplisit, bukan dist setengah jadi)
+
+DEVELOPEN: TANPA SW by design (cache basi tidak mengganggu
+  pengembangan); file:// jujur tanpa SW.
+
+INDEXEDDB = CERMIN PEMULIHAN — localStorage TETAP KANONIS
+  (kompatibilitas save VER 3 key juragan-indonesia-v3 dijaga):
+src/ts/idb.ts (MURNI, ctor IndexedDB dibaca per panggilan —
+  pola ctxCtor audio.ts; open→transaksi→close per operasi;
+  fail-soft total: tak ada/gagal = null/false TANPA lempar)
+createIdbMirror ── penulis coalescing latest-wins (penawaran
+  saat busy menimpa antrean; galat dihitung tanpa melempar)
+persist.ts makePersister(origin, keyOf, mirror?) ── cermin
+  ditawarkan SETIAP save SETELAH localStorage, BAHKAN saat
+  localStorage menolak kuota (IndexedDB berkuota jauh lebih
+  besar → progres tetap awet); fixture demo TIDAK PERNAH
+  dicerminkan (origin 'local' saja)
+boot recoverSaveFromIdb(key) ── SEBELUM loadSave, HANYA saat
+  key aktif benar-benar KOSONG (save yang ada — sehat maupun
+  versi asing — TIDAK PERNAH ditimpa dari cermin; aturan
+  never-overwrite fase 6 tetap) → tulis-balik gagal kuota =
+  console.info + cermin tetap utuh
+```
+
+- **Keputusan yang terdokumentasi**: (a) navigasi network-first — pemain online selalu mendapat versi terbaru, cache murni penyelamat offline (SWR dipakai hanya untuk aset, bukan dokumen); (b) `/api/*` tidak pernah di-cache — backend `server/` (auth/cloud/leaderboard) adalah kebenaran live; (c) IndexedDB sengaja dibuat CERMIN, bukan kanonis — memindahkan kanonisitas akan memecah kompatibilitas save legacy yang telah terjaga sejak fase 1, dan pemulihan dibatasi key kosong supaya aturan never-delete-progress/never-overwrite fase 6 tetap utuh; konsekuensi jujur: cermin hanya key aktif (key cadangan migrasi/cloud/newgame tetap localStorage-saja) dan "reset via hapus localStorage" kini dihidupkan lagi oleh cermin — dicatat di KNOWN-ISSUES #49; (d) pendaftaran SW hanya produksi + http(s) — dev tanpa SW supaya cache basi tidak pernah mengganggu pengembangan; (e) ikon = penskalaan sprite asli (pixel-art jujur), bukan aset baru/HD. Uji: `tests/idb.test.js` 17 cek (I1–I8b modul murni + R1–R6 integrasi persist realm jsdom + E1/E2 penjaga) + browser W121–W125 (manifest byte-IHDR, SW terkendali + precache, cermin IndexedDB Chromium asli byte-sama, pemulihan byte-identik, offline emulasi boot + ekonomi maju).
+
+## QA visual fase 9 vs referensi pemilik (penyelarasan cangkang)
+
+Referensi `docs/design/references/master-gameplay.png` + `README.md` (disetujui pemilik 2026-11-30) menyelaraskan SUSUNAN cangkang tanpa memfabrikasi fitur:
+
+```
+HUD 3 ZONA (src/app/shell/shell.ts + CSS): .hleft identitas
+  (avatar+nama+Lv+XP) · .hcenter kas+energi terpusat · .hright
+  jam/cuaca/suhu + fps + bell + gear — elemen & id TIDAK berubah
+  (test memilih via id), hanya pengelompokan markup + CSS flex.
+RAIL ── badge merah per seksi (.rbadge; sumber = alertsOf yang
+  SAMA dengan lonceng — tanpa dekorasi palsu, nol = disembunyikan).
+BAR BAWAH ── tombol Bangun ber-aksen emas #DCC397 + font 700 +
+  padding lebih besar ("tombol besar Bangun (aksen kuning)").
+KARTU KINERJA ── judul "Kinerja hari ini" + posisi fixed KIRI-
+  BAWAH area dunia (kanan rail, diangkat 72px di atas bar bawah
+  supaya tidak bertabrakan di 1280px; DOM tetap anak #rcol supaya
+  peek lembaran mobile tetap memuat ringkasan — @media ≤720px
+  mengembalikannya mengalir statis di lembaran).
+MINIMAP ── sudah kanan-bawah + judul nama wilayah (mmaphd "Kota
+  Sukamaju" dari data CITY) sejak fase 4.
+```
+
+- **Yang diuji** (browser W126a–f): zona HUD via bounding box, rail 10 seksi berikon+label + badge logistik/sdm/riset/misi, bar bawah terpusat + aksen emas terbaca `getComputedStyle`, kartu kinerja kiri-bawah tanpa tumpang-tindih bar, minimap kanan-bawah bernama wilayah, dan **dunia tetap primer** — `elementFromPoint(tengah layar) === CANVAS`, tanpa scroll halaman.
+- **Yang jujur TIDAK dipalsukan dari gambar referensi** (README: fitur belum ada tidak boleh ditampilkan): gelembung status di atas bangunan, panah ganti wilayah (menunggu fitur multi-kota-scene #26), kartu event mengambang kanan-atas, tombol pintasan Leaderboard/Pencapaian (sudah tercakup seksi rail Peringkat), tren % di kartu kinerja (hari BERJALAN vs kemarin TUTUP-BUKU akan menyesatkan — spec melarang tampilan menyesatkan), logo merek di HUD (identitas pemain dipakai sebagai jangkar kiri; nama game tampil di gerbang + judul tab). Semua dicatat di KNOWN-ISSUES #50.
+- **Pembandingan nuansa** = statistik piksel terprogram `tools/visualqa.py` (sebaran keluarga palet resmi, dominasi dunia di tengah, lapisan UI di tepi) atas screenshot final `build/world-v3-final-*.png` vs gambar referensi — angka di `docs/TEST-RESULTS.md`; perbandingan mata subjektif tetap milik pemilik (screenshot asli tersimpan).
+
+
 
 Migrasi bertahap, legacy tetap hidup sampai paritas: TypeScript + Vite (fase 1), PixiJS v8 + viewport + atlas + depth-sort + culling (fase 2), sistem world terpisah (renderer/camera/world/entities/simulation/economy/logistics/UI/auth/persistence/workers), satu jam animasi delta-time, ekonomi fixed-step independen FPS, React+Zustand untuk UI tanpa re-render per frame, IndexedDB + cloud untuk persistensi (cloud = backend sendiri `server/` Fastify+PostgreSQL menggantikan Supabase — keputusan pemilik `782a33c`), Vitest/Playwright untuk QA. Jangan membuang jalur build/test legacy sebelum paritas tercapai.

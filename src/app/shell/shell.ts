@@ -106,6 +106,10 @@ export interface ShellInfo {
   clock: string; wx: string; temp: number;
   cash: string; energy: string; xpPct: number;
   fps: string; badge: number;
+  /** Fase 9 — jumlah peringatan per seksi rail (badge merah item rail,
+   *  padanan "badge merah untuk item yang perlu perhatian" referensi
+   *  pemilik; sumber = alertsOf yang sama dengan lonceng notifikasi). */
+  railAlerts: Record<string, number>;
   /** Nama perusahaan (rename fase 6 — HUD mengikuti state.name). */
   name: string;
   /** Kartu tutorial fase 7 (tutCard murni src/ts/tutorial.ts; null = sembunyi). */
@@ -153,28 +157,40 @@ export function createShell(d: ShellDeps): Shell {
   let account: { username: string; email: string; verified: boolean } | null = null;
 
   /* ---------- HUD atas ---------- */
+  /* Fase 9 — tiga zona HUD mengikuti referensi pemilik
+   * docs/design/references/master-gameplay.png: atas-KIRI identitas
+   * (avatar+nama+level+XP), atas-TENGAH kas+energi, atas-KANAN
+   * jam/cuaca/suhu + notifikasi + pengaturan. Elemen & id tidak berubah
+   * (test memilih via id) — hanya pengelompokan + CSS. */
   const hud = document.createElement('header');
   hud.id = 'hud';
   hud.innerHTML = `
-    ${avatarHTML(d)}
-    <div class="who">
-      <b id="hudname">${esc(state.name)}</b>
-      <span class="pill" id="hudlvl"></span>
-      <div class="xpbar" aria-label="Progress level"><i id="hudxp"></i></div>
+    <div class="hgroup hleft">
+      ${avatarHTML(d)}
+      <div class="who">
+        <b id="hudname">${esc(state.name)}</b>
+        <span class="pill" id="hudlvl"></span>
+        <div class="xpbar" aria-label="Progress level"><i id="hudxp"></i></div>
+      </div>
     </div>
-    <div class="chip">${I_CASH}<div><small>Kas</small><b id="hudcash">—</b></div></div>
-    <div class="chip" id="gemshopbtn" title="Toko permata — isi energi / tukar permata" style="cursor:pointer">${I_BOLT}<div><small>Energi</small><b id="hudenergy">—</b></div></div>
-    <div class="chip grow"><div><b id="hudclock">—</b><small id="hudwx">—</small></div></div>
-    <small class="fps" id="fps">— fps</small>
-    <button class="hbtn" id="bell" aria-label="Notifikasi">🔔<span class="badge" id="hudbadge" hidden></span></button>
-    <button class="hbtn" id="gear" aria-label="Pengaturan">⚙</button>`;
+    <div class="hgroup hcenter">
+      <div class="chip">${I_CASH}<div><small>Kas</small><b id="hudcash">—</b></div></div>
+      <div class="chip" id="gemshopbtn" title="Toko permata — isi energi / tukar permata" style="cursor:pointer">${I_BOLT}<div><small>Energi</small><b id="hudenergy">—</b></div></div>
+    </div>
+    <div class="hgroup hright">
+      <div class="chip"><div><b id="hudclock">—</b><small id="hudwx">—</small></div></div>
+      <small class="fps" id="fps">— fps</small>
+      <button class="hbtn" id="bell" aria-label="Notifikasi">🔔<span class="badge" id="hudbadge" hidden></span></button>
+      <button class="hbtn" id="gear" aria-label="Pengaturan">⚙</button>
+    </div>`;
 
   /* ---------- rail kiri ---------- */
   const rail = document.createElement('nav');
   rail.id = 'rail';
   rail.innerHTML = `<button id="railtoggle" aria-label="Ciutkan/lebarkan rail">«</button>`
     + RAIL.map(it => `<button class="ritem" data-rail="${it.id}" title="${it.label}">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${it.icon}</svg><span class="rlabel">${it.label}</span></button>`).join('');
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${it.icon}</svg><span class="rlabel">${it.label}</span>
+        <span class="rbadge" hidden></span></button>`).join('');
 
   /* ---------- bar bawah ---------- */
   const bbar = document.createElement('div');
@@ -201,7 +217,7 @@ export function createShell(d: ShellDeps): Shell {
   sum.className = 'card';
   sum.innerHTML = `
     <button id="sumtoggle" aria-expanded="false" aria-label="Buka ringkasan hari">▸</button>
-    <div class="sumhead"><small>Hari ini · laba</small><b id="sumnet">—</b></div>
+    <div class="sumhead"><small>Kinerja hari ini</small><b id="sumnet">—</b></div>
     <div id="sumbody" hidden></div>`;
 
   /* ---------- popover notifikasi & pengaturan ---------- */
@@ -382,6 +398,14 @@ export function createShell(d: ShellDeps): Shell {
       const badge = $('hudbadge');
       badge.hidden = info.badge <= 0;
       badge.textContent = String(info.badge);
+      // fase 9 — badge merah per seksi rail (jumlah peringatan yang sama
+      // dengan lonceng; disembunyikan bila nol — tanpa dekorasi palsu).
+      rail.querySelectorAll<HTMLElement>('.ritem').forEach(el => {
+        const rb = el.querySelector('.rbadge') as HTMLElement;
+        const n = (info.railAlerts && info.railAlerts[el.dataset.rail ?? '']) || 0;
+        rb.hidden = n <= 0;
+        rb.textContent = String(n);
+      });
       document.title = 'Juragan Indonesia 3.0 — ' + info.clock;
       paintTutorial(info.tut);                // fase 7 — kartu tutorial mengikuti state
     },
