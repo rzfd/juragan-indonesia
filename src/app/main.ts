@@ -61,6 +61,12 @@
 // dunia boot; salinan asli byte-persis ke key `…:backup:migrate`
 // (never delete progress); versi asing tetap ditolak jujur (paritas
 // start() legacy).
+// Fase 8 (subsistem 1): PROFIL & KUALITAS ADAPTIF — monitor frame-time
+// murni src/ts/quality.ts diberi makan tiap frame; level → skala
+// densitas AMBIENT dunia (world.q — aktor lalu-lalang saja, sim tak
+// tersentuh); hook __W3.perf()/debug.setQuality/setResolution untuk
+// harness profiling (tools/profile.mjs) + uji browser; otomasi uji
+// (webdriver) = ukur-saja demi determinisme suite.
 // - Jam dunia (src/app/clock.ts): 1 jam game per detik pada 1x (konvensi
 //   legacy loop()); jeda/1x/2x/4x di bar bawah menggerakkan jam DAN
 //   simulasi aktor bersama (dt × kecepatan) — hujan/awan tetap hidup saat
@@ -97,6 +103,7 @@ import {
 } from '../ts/market';
 import { newGameSave } from '../ts/newgame';
 import { offlinePending } from '../ts/offline';
+import { createQualityMonitor, Q_DENSITY, type QualityMonitor } from '../ts/quality';
 import { TUT, tutCard, tutEvent, tutReset, tutSkip, type TutAdvance } from '../ts/tutorial';
 import { createAudio, type AudioEngine } from '../ts/audio';
 import { createOffline, type OfflineUI } from './offline';
@@ -1156,6 +1163,28 @@ async function main(): Promise<void> {
     // Dunia hidup fase 3 — sistem aktor di atas model scene yang sama.
     const world = createActorSys(state, CITY_ID, envHour);
     sys = world;
+
+    /* ---------- fase 8 — kualitas adaptif (monitor frame-time) ----------
+     * Spec §Performance and QA "adaptive low-end quality": monitor murni
+     * src/ts/quality.ts (ring 64 frame + histeresis) diberi makan tiap
+     * frame; level → skala densitas AMBIENT dunia (world.q — kendaraan/
+     * pejalan lalu-lalang SAJA; pelanggan/antrean/kurir pengiriman adalah
+     * representasi sim dan TIDAK pernah disembunyikan). KEJUJURAN UJI:
+     * di bawah otomasi (navigator.webdriver — Playwright) monitor tetap
+     * MENGUKUR + melapor via __W3.perf() tetapi TIDAK menerapkan
+     * otomatis supaya suite browser tetap deterministik; pemain nyata
+     * mendapatkan adaptasi. Paksa level lewat __W3.debug.setQuality
+     * (berlaku juga di bawah otomasi — jalur penerapan tetap teruji).
+     * Kalibrasi ambang terdokumentasi di docs/PERFORMANCE-REPORT.md. */
+    const quality: QualityMonitor = createQualityMonitor();
+    const automation = navigator.webdriver === true;
+    let qForced: number | null = null;
+    let qApplied = 2;
+    const applyQuality = (lvl: number): void => {
+      qApplied = lvl;
+      world.q = Q_DENSITY[lvl];
+    };
+
     const act = createActorLayer(sheet);
     actors = act;
     stg.spriteLayer.addChild(act.container);
@@ -1298,6 +1327,23 @@ async function main(): Promise<void> {
         resumes: audio.resumes(),
         calls: audio.calls(),
       }),
+      /** Hook uji fase 8 — profil & kualitas adaptif: level keputusan
+       *  monitor (murni dari frame nyata), level yang BENAR-BENAR
+       *  diterapkan + faktor densitas ambient dunia, rata-rata frame,
+       *  fps ticker, resolusi renderer, flag otomasi (webdriver →
+       *  ukur-saja), paksaan debug, dan ring sampel frame terakhir. */
+      perf: () => ({
+        level: quality.level(),
+        applied: qApplied,
+        factor: world.q ?? 1,
+        avgMs: Math.round(quality.avg() * 10) / 10,
+        fpsTicker: Math.round(app.ticker.FPS * 10) / 10,
+        resolution: app.renderer.resolution,
+        webdriver: automation,
+        forced: qForced,
+        transitions: quality.transitions(),
+        samples: quality.snapshot(),
+      }),
       snap: () => ({
         cash: state.cash, energy: state.energy, biz: state.biz.length, uid: state.uid,
         news: state.news.length, news0: state.news.length ? state.news[0].t : null,
@@ -1379,6 +1425,24 @@ async function main(): Promise<void> {
         advance(sec: number) {
           for (let k = 0; k < sec; k += 0.1) stepActorSys(world, Math.min(0.1, sec - k), env);
         },
+        /** Fase 8 — paksa level kualitas (0..2; null = kembali otomatis).
+         *  Berlaku JUGA di bawah otomasi supaya jalur penerapan teruji;
+         *  null di bawah otomasi kembali ke ukur-saja (level penuh). */
+        setQuality(lvl: number | null) {
+          qForced = lvl;
+          if (lvl !== null) applyQuality(Math.max(0, Math.min(2, Math.round(lvl))));
+          else applyQuality(automation ? 2 : quality.level());
+          return { applied: qApplied, factor: world.q ?? 1, forced: qForced };
+        },
+        /** Fase 8 — resolusi renderer (resolution scaling, spec
+         *  §Performance QA): dipakai harness profiling untuk A/B angka
+         *  NYATA (docs/PERFORMANCE-REPORT.md). autoDensity menjaga ukuran
+         *  CSS kanvas; nilai kembali = resolusi efektif renderer. */
+        setResolution(r: number) {
+          const stgEl = document.getElementById('stage');
+          app.renderer.resize(stgEl ? stgEl.clientWidth : app.renderer.width, stgEl ? stgEl.clientHeight : app.renderer.height, r);
+          return app.renderer.resolution;
+        },
         rainOffset: () => amb.rainOffset(),
         rainDist: () => amb.rainDist(),
         raining: () => env.rain,
@@ -1411,6 +1475,12 @@ async function main(): Promise<void> {
     let tsAcc = 0;                     // kadens lastTs (lihat komentar di ticker)
     app.ticker.add(t => {
       const dt = Math.min(t.deltaMS / 1000, 0.1);
+      // Fase 8 — kualitas adaptif: satu frame = satu feed ke monitor murni
+      // (ring + histeresis, src/ts/quality.ts). Penerapan otomatis hanya
+      // untuk pemain nyata (bukan otomasi uji — lihat komentar blok quality
+      // di atas); paksaan debug selalu menang.
+      quality.feed(t.deltaMS);
+      if (!automation && qForced === null && quality.level() !== qApplied) applyQuality(quality.level());
       const simDt = clock.paused ? 0 : dt * clock.speed;
       stepActorSys(world, simDt, env);
       act.sync(actorView(world));

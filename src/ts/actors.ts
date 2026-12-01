@@ -299,6 +299,12 @@ export interface ActorSys {
   ops: { served: Record<string, number>; inside: Record<string, number>; delivered: Record<string, number>; cargo: Record<string, number> };
   doors: Record<string, DoorInfo>;   // target pelanggan (shop) + kurir (gudang+biz)
   timers: { traffic: number; resident: number; customer: number };
+  /** Skala densitas AMBIENT fase 8 (kualitas adaptif — src/ts/quality.ts):
+   *  1/undefined = penuh (PERILAKU IDENTIK bila tak diisi — penjaga
+   *  tests/quality.test.js A1); < 1 = spawn kendaraan/pejalan ambient
+   *  lebih jarang (interval dibagi q). Pelanggan, antrean, dan kurir
+   *  pengiriman TIDAK tersentuh — semuanya representasi sim. */
+  q?: number;
 }
 
 const MAX_VEH = 9, MAX_RESIDENT = 10, MAX_CUSTOMER = 12;
@@ -513,14 +519,16 @@ export function stepActorSys(sys: ActorSys, dt: number, env: ActorEnv): void {
   if (d <= 0) return;
 
   if ((sys.timers.traffic -= d) <= 0) {
-    sys.timers.traffic = spawnVeh(sys)
-      ? TRAFFIC_BASE / (trafficFactor(env.hour) * (env.rain ? .75 : 1)) * (.7 + .6 * rnd(sys))
-      : .4;
+    // Fase 8: q (kualitas adaptif) hanya memperlambat spawn AMBIENT —
+    // q===1/undefined memakai rumus asli apa adanya (identik byte).
+    const qs = sys.q !== undefined && sys.q > 0 && sys.q <= 1 ? sys.q : 1;
+    const iv = TRAFFIC_BASE / (trafficFactor(env.hour) * (env.rain ? .75 : 1)) * (.7 + .6 * rnd(sys));
+    sys.timers.traffic = spawnVeh(sys) ? (qs === 1 ? iv : iv / qs) : .4;
   }
   if ((sys.timers.resident -= d) <= 0) {
-    sys.timers.resident = spawnResident(sys)
-      ? RESIDENT_BASE / (pedFactor(env.hour) * (env.rain ? .35 : 1)) * (.7 + .6 * rnd(sys))
-      : .6;
+    const qs = sys.q !== undefined && sys.q > 0 && sys.q <= 1 ? sys.q : 1;
+    const iv = RESIDENT_BASE / (pedFactor(env.hour) * (env.rain ? .35 : 1)) * (.7 + .6 * rnd(sys));
+    sys.timers.resident = spawnResident(sys) ? (qs === 1 ? iv : iv / qs) : .6;
   }
   if ((sys.timers.customer -= d) <= 0) {
     sys.timers.customer = env.demand > 0 && spawnCustomer(sys, env)

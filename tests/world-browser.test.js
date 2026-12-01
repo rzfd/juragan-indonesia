@@ -88,8 +88,12 @@
 // window.__T.set S legacy); tombol kecepatan (was W19) diuji di blok
 // ekonomi hidup (W55). dist-v3 di-serve lokal → semua diuji di WebGL
 // sungguhan. Jalankan: npm run test:world:browser (butuh dist-v3 hasil
-// build:vite). Tidak masuk rantai `npm test` (butuh browser terpasang) —
-// fase 8 akan memformalkan profiling Playwright.
+// build:vite). FASE 8 — formalisasi keputusan: suite ini TETAP di luar
+// rantai `npm test` (rantai = node deterministik tanpa dependensi
+// browser/build; gerbang milestone = rantai hijau + suite ini DUA run
+// berturut-turut, disiplin yang sudah dipakai sejak fase 4) + harness
+// angka profil `npm run profile` (tools/profile.mjs, laporan
+// docs/PERFORMANCE-REPORT.md) — W115 memverifikasi hook fase 8.
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
@@ -1401,12 +1405,23 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
   // W55 tombol kecepatan (was W19, dipindah: kecepatan kini menggerakkan
   // EKONOMI juga — diuji di atas ekonomi hidup, jam dipin jauh dari
   // tengah malam supaya bebas dari flake timing cold-start).
+  // Kambuhan kelas #28 run segar 2026-12-01 (fase 8): tidur tetap 1,2 dtk
+  // berasumsi ≥10 frame rAF headless; mesin berbeban hanya menjalankan
+  // 8–9 frame → jam +3 (gagal-palsu padahal ekonomi terbukti berjalan).
+  // Dikeraskan mengikuti pola W53a: POLL sampai ≥4 jam SUNGGUHAN berlalu
+  // (timeout 12 dtk, margin besar) — asersi TETAP KUAT: ≥4 jam + speed 4
+  // + ekonomi ikut bergerak.
   const h0 = await page.evaluate(() => window.__W3.clock());
   await page.click('#bbar [data-speed="4"]');
-  await page.waitForTimeout(1200);
+  const t4x = Date.now();
+  await page.waitForFunction(base => {
+    const c = window.__W3.clock();
+    return (c.day - base.day) * 24 + (c.hour - base.hour) >= 4;
+  }, h0, { timeout: 12000 });
   const h4x = await page.evaluate(() => ({ clock: window.__W3.clock(), snap: window.__W3.snap() }));
   const d4 = (h4x.clock.day - h0.day) * 24 + (h4x.clock.hour - h0.hour);
-  check('W55a 4x: jam +' + d4 + ' dalam 1,2 dtk (≥4) — ekonomi ikut 4x (today.inc ' +
+  const ms55 = (Date.now() - t4x) / 1000;
+  check('W55a 4x: jam +' + d4 + ' dalam ' + ms55.toFixed(1) + ' dtk nyata (≥4 — poll pola W53a) — ekonomi ikut 4x (today.inc ' +
     Math.round(h4x.snap.todayInc / 1e6) + ' jt)',
     d4 >= 4 && h4x.clock.speed === 4);
   await page.click('#bbar [data-speed="0"]');
@@ -4000,7 +4015,53 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS' : 'GAGAL') + ' —
     }
   }
 
-  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO fase 6–7)',
+  /* ---------- FASE 8 SUBSISTEM 1 — profil & kualitas adaptif (W115) ----------
+   * Monitor frame-time murni (src/ts/quality.ts) diberi makan tiap frame
+   * oleh ticker; hook __W3.perf() membuktiukur sampel NYATA. Kejujuran
+   * otomasi: navigator.webdriver (Playwright) → monitor MENGUKUR saja,
+   * TIDAK menerapkan densitas otomatis — suite tetap deterministik;
+   * pemain nyata mendapat adaptasi. Jalur penerapan tetap teruji lewat
+   * paksaan debug setQuality (berlaku juga di bawah otomasi). Harness
+   * angka lengkap 9 breakpoint: tools/profile.mjs (docs/PERFORMANCE-REPORT.md). */
+  {
+    // Ring monitor terisi dari rAF NYATA (headless ±10 fps → 64 frame ≈ 6,4 s
+    // dari boot game baru W114z2) — POLL sampai penuh (pola W53a: jangan
+    // tidur tetap yang berasumsi mesin cepat; asersi tetap KUAT: ring 64).
+    await page.waitForFunction(() => window.__W3.perf().samples.length >= 64, null, { timeout: 30000 });
+    const pf = await page.evaluate(() => window.__W3.perf());
+    check('W115a hook perf fase 8 hidup: sampel frame NYATA terkumpul (ring 64 penuh) + level terukur + kejujuran otomasi (webdriver → ukur-saja, applied tetap penuh supaya suite deterministik)',
+      pf.samples.length === 64 && pf.avgMs > 0 && pf.fpsTicker > 0
+      && pf.level >= 0 && pf.level <= 2 && pf.level === Math.round(pf.level)
+      && pf.webdriver === true && pf.applied === 2 && pf.factor === 1,
+      'avg ' + pf.avgMs + ' ms · ' + pf.samples.length + ' sampel · level terukur ' + pf.level + ' (headless lambat — bukan klaim perangkat)');
+
+    const q0 = await page.evaluate(() => window.__W3.debug.setQuality(0));
+    const q2 = await page.evaluate(() => window.__W3.debug.setQuality(2));
+    check('W115b paksa level kualitas (debug) — jalur penerapan NYATA: level 0 → densitas ambient 0,3 · kembali 2 → penuh 1 (pelanggan/kurir sim tak tersentuh — tests/quality.test.js A3–A5)',
+      q0.applied === 0 && Math.abs(q0.factor - 0.3) < 1e-9 && q0.forced === 0
+      && q2.applied === 2 && q2.factor === 1 && q2.forced === 2);
+
+    const resBefore = (await page.evaluate(() => window.__W3.perf())).resolution;
+    const r2 = await page.evaluate(() => window.__W3.debug.setResolution(2));
+    await page.waitForTimeout(400);
+    const after2 = await page.evaluate(() => ({
+      resolution: window.__W3.perf().resolution,
+      bmp: document.querySelector('#stage canvas').width,
+      css: document.querySelector('#stage canvas').clientWidth,
+      live: !!document.querySelector('#stage canvas') && document.querySelector('#stage canvas').width > 0,
+    }));
+    const r1back = await page.evaluate(r => window.__W3.debug.setResolution(r), resBefore);
+    await page.waitForTimeout(400);
+    const afterBack = await page.evaluate(() => ({
+      resolution: window.__W3.perf().resolution,
+      live: document.querySelector('#stage canvas').width > 0,
+    }));
+    check('W115c resolution scaling (spec §Performance QA "resolution scaling") — backing px × resolusi, ukuran CSS tetap (autoDensity), dunia tetap hidup, kembali ke res awal',
+      r2 === 2 && after2.resolution === 2 && after2.bmp === after2.css * 2 && after2.css > 0 && after2.live
+      && r1back === resBefore && afterBack.resolution === resBefore && afterBack.live);
+  }
+
+  check('W111 tanpa error halaman/konsol sepanjang suite (termasuk cloud save + migrasi tamu + konflik + profil/pengaturan + leaderboard + MIGRASI SAVE LAMA + TUTORIAL KONTEKSTUAL + MESIN AUDIO + KUALITAS ADAPTIF fase 6–8)',
     errors.length === 0, errors.slice(0, 3).join('; '));
 
   await browser.close();
